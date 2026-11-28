@@ -1,6 +1,6 @@
 # HANDOFF — OpenTome
 
-## The MyAnimeList id round + the Re:Zero finding + original-size covers -- **BUILT 2026-11-28, three local offline rebuilds green (stage 0 all suites incl. the private replay, audit 0 defects, contract 0 FAIL, the new 8c2 replay on the NEW artifact ok, library gate ok); COMMITTED on main, Nick's push owed; then build-only CI -> publish -> Mangarr MetadataUpdate**
+## The MyAnimeList id round + the Re:Zero finding + original-size covers -- **PUBLISHED 2026-11-28 15:14 CST as opentome-2026-11-28 (the label's second publish today; publish run 46190012214 after the green build-only run 46189091569; sha256 7f2b5c30…, 36,958,208 B, 13,159 lines / 121,973 volumes, mal_id on 10,184 lines, 0 sized Open Library URLs); main 1f9452c PUSHED by Nick ~14:55 CST; Mangarr on it (15:24 CST, FlightLog entry + backup `before-20261128-malid`); NOTHING OWED on the round, nothing to post**
 
 Nick, 11-28: "let's add it just to have it for future cases" (the MyAnimeList id), then "I still see blurry covers of
 books, series, volumes and LN's out there in my library" (the cover part of this round; the Mangarr half is in
@@ -55,8 +55,18 @@ replays `replay-sibling-rule{,-2}.log` in the scratchpad. Privacy check on the d
 appear in the pin reasons and code comments (catalogue names; `Re:Zero (Truth of Zero)` has been the public arc
 example in the code since 09-24) -- Nick's call if he wants them reworded before the push.
 
-**Next:** Nick's push -> build-only CI (`-f publish=false`; ~102 AniList requests once) -> on green publish ->
-Mangarr MetadataUpdate + FlightLog line + backup. Nothing to post on Discord.
+**Status 15:30 CST.** Build-only 46189091569 green in 9.5 min (5,076 MyAnimeList lookups fetched once in CI, cache
+saved; stage lines = the local rebuild except the usual one-volume refresh-window difference, 121,973); publish
+46190012214 green; site manifest matched at once. Mangarr MetadataUpdate command 478699 at 21:24:00Z: version
+opentome-2026-11-28, 13,159 / 121,973, health [], file sha 7f2b5c30…, Truth of Zero = 87259 in production. Local
+carry `build/manga-metadata.sqlite.published` = this artifact. Nick's Grok second-opinion rule (shared memory,
+set 15:09 today, after this round's decisions) was applied after the fact: Grok's read of the alias rule (file
+brief, no web) flags two limits worth knowing -- a lone arc line (no same-base English sibling) still searches the
+bare work name, and very short overlapping arc / alias keys can slip the containment test -- and proposes an
+"alias ownership" principle (an alias belongs to the one sibling whose arc it names; shared aliases are searched
+by none); that principle would still have searched the work's translated title for the Sanctuary line, so the
+arc-mention rule stays, the two limits noted. The covers question got no answer (Grok wanted web search, which
+this session's permission mode blocks for the wrapper).
 
 ## The close-out round: the main-line tie-break + the French main article -- **PUBLISHED 2026-11-28 as opentome-2026-11-28 (publish run 46166733829 after the green build-only run 46164891823; sha256 b6a79253…, 36,958,208 B, 13,159 lines / 121,973 volumes); main f14d381 PUSHED by Nick 11-28 ~10:20 CST; Mangarr on it (10:51 CST, FlightLog entry + backup `before-20261128-closeout`); NOTHING OWED on the round, nothing to post**
 
