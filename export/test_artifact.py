@@ -247,8 +247,11 @@ def run(path):
     # cover: tier1/covers.py drops it at the source (2026-09-24, 15 volumes).
     placeholder = db.execute("""SELECT COUNT(*) FROM volumes
                                 WHERE cover_url LIKE '%covers.openlibrary.org/b/id/-%'
-                                   OR cover_url LIKE '%covers.openlibrary.org/b/id/0-%'""").fetchone()[0]
+                                   OR cover_url LIKE '%covers.openlibrary.org/b/id/0-%'
+                                   OR cover_url LIKE '%covers.openlibrary.org/b/id/0.%'""").fetchone()[0]
     rule("Open Library placeholder covers (id <= 0) in the artifact", placeholder)
+    rule("Open Library covers still at a scaled -S/-M/-L size (the artifact carries the original upload, 2026-11-28)",
+         g("SELECT COUNT(*) FROM volumes WHERE cover_url LIKE '%covers.openlibrary.org/b/%' AND cover_url GLOB '*-[SML].jpg'"))
 
     # status / covers (schema_version 2 additions)
     rule("licensed line 'completed' while behind its same-named original-market line",
@@ -365,6 +368,20 @@ def run(path):
     print("  info  lines with anilist_id by language: " + (", ".join(
         "%s %s" % (lang or "?", format(n, ",")) for lang, n in db.execute(
             "SELECT language, COUNT(*) FROM series WHERE anilist_id IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1")) or "none"))
+    # The MyAnimeList id (export/resolve_anilist.py mal_ids(), 2026-11-28): AniList's idMal beside anilist_id --
+    # never on a line without one, one value per AniList id, and present at all (the stage ran).
+    if "mal_id" in _cols(db, "series"):
+        with_al = g("SELECT COUNT(*) FROM series WHERE anilist_id IS NOT NULL")
+        with_mal = g("SELECT COUNT(*) FROM series WHERE mal_id IS NOT NULL")
+        rule("mal_id on a line without an anilist_id", g("SELECT COUNT(*) FROM series WHERE mal_id IS NOT NULL AND anilist_id IS NULL"))
+        rule("anilist_id carrying two different mal_ids", g("""SELECT COUNT(*) FROM (SELECT anilist_id FROM series
+                 WHERE anilist_id IS NOT NULL GROUP BY anilist_id HAVING COUNT(DISTINCT COALESCE(mal_id, -1)) > 1)"""))
+        rule("mal_id empty on every line although anilist_id is set (the --mal-ids stage did not run)",
+             1 if with_al and not with_mal else 0)
+        print("  info  lines with mal_id: %s / %s with anilist_id (AniList ids with a MyAnimeList id: %s / %s)" % (
+            format(with_mal, ","), format(with_al, ","),
+            format(g("SELECT COUNT(DISTINCT anilist_id) FROM series WHERE mal_id IS NOT NULL"), ","),
+            format(g("SELECT COUNT(DISTINCT anilist_id) FROM series WHERE anilist_id IS NOT NULL"), ",")))
     # The JP binding (export/resolve_anilist.py resolve_jp(), 2026-11-13): a Japanese main line of a family
     # with no English line, bound by native title -- the resolver's own binding, counted so the number is
     # read every build (a measure-gate floor can follow once it is known).

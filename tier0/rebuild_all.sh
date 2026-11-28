@@ -72,6 +72,8 @@
 #                      AniList-id collisions of works created in this build (build/krcn-duplicates.tsv), then
 #                      the work's id onto its NULL lines by name or main line (--spread,
 #                      build/anilist-spread.tsv; 2026-11-13), then
+#                      series.mal_id, AniList's idMal beside every anilist_id (--mal-ids, cached per id;
+#                      2026-11-28), then
 #                      the DISPLAY-ONLY fallback (display_anilist_id -- never a binding) for lines
 #                      still NULL, then build/anilist-covers.json for the final ids (pinned and
 #                      display ids included)
@@ -200,6 +202,7 @@ echo "== 8a. anilist ids ==";      python3 export/resolve_anilist.py "$ART.new" 
                                    python3 tier2/corrections.py --anilist "$ART.new"
                                    python3 export/resolve_anilist.py "$ART.new" --krcn-duplicates
                                    python3 export/resolve_anilist.py "$ART.new" --spread
+                                   python3 export/resolve_anilist.py "$ART.new" --mal-ids
                                    python3 export/resolve_anilist.py "$ART.new" --display
                                    python3 export/resolve_anilist.py "$ART.new" --covers-only
 # Carry curated aliases forward from the previous artifact. Measured: this is
@@ -211,6 +214,13 @@ if [ -n "$PREV" ] && [ -f "$PREV" ]; then
 fi
 echo "== 8c. artifact contract tests =="
 python3 export/test_artifact.py "$ART.new" "$FINAL" "$ID_CARRY"
+# 8c2. The audited lines (a real library's AniList audit; private, unpacked by CI) replayed on the NEW
+# artifact: the stage-0 run reads the carry, so a pick that moves in THIS build would only fail the
+# next one (2026-11-28: opentome-2026-11-28 shipped Truth of Zero bound to the Sanctuary arc's id).
+if [ -f export/private/test_resolve_anilist_recorded.py ]; then
+  echo "== 8c2. audited lines on the new artifact =="
+  OPENTOME_ART="$ART.new" suite "anilist recorded (new artifact)" export/private/test_resolve_anilist_recorded.py
+fi
 # 8d measures the NEW artifact before it replaces the old one, like 8c: a failed
 # gate leaves the last good artifact in place.
 echo "== 8d. measure gate =="

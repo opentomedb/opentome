@@ -197,6 +197,34 @@ search. `export/test_artifact.py` asserts "non-EN line whose anilist_id is not i
 = 0: every non-English id is carried by an English line of the same work and family, or is
 the lift's one id over the work's main lines, or is pinned.
 
+## 2026-11-28 — `series.mal_id` (AniList's `idMal`, following `anilist_id`)
+
+`series.mal_id INTEGER` is the MyAnimeList id of the AniList entry in `anilist_id`, on every
+line that carries one (bound, pinned, lifted or spread): AniList publishes its own
+cross-reference as `idMal`, and the catalogue stores it beside the id it already stores, so a
+consumer keyed on MyAnimeList (the Komga / Kavita metadata plugins, the Mihon trackers,
+MangaUpdates) gets a second handle on the work without a lookup of its own. It is **not a
+binding of its own**: it is set exactly where `anilist_id` is set and means what AniList's
+`idMal` means; NULL where AniList names no MyAnimeList entry (AniList-only entries: light-novel
+parts, new titles), cleared when a line loses its `anilist_id`; `display_anilist_id` never gets
+one (display only). Stage 8a fills it after the spread and before the display fallback
+(`export/resolve_anilist.py --mal-ids`, `mal_ids()`): one `id_in` lookup per distinct AniList
+id, 50 per request, cached per id under `.cache/anilist/` (the entries without one too), so a
+rebuild asks AniList only about ids it has not seen. Measured on `opentome-2026-11-28`: 5,074
+distinct AniList ids, 4,941 with a MyAnimeList id (97 %), 10,184 of the 10,355 lines with an
+`anilist_id`; 102 requests, 3.5 min, once.
+
+`volumes.cover_url` (same day): an Open Library cover is carried at its original upload size,
+`covers.openlibrary.org/b/id/<id>.jpg`, instead of the `-L` variant (500 px tall at most; the
+original is never smaller and was 600 px or wider for half of a real library's sample). A
+consumer that cached the `-L` URL sees a new URL and re-downloads on its next refresh. The
+contract refuses a `-S`/`-M`/`-L` Open Library URL in the artifact.
+
+`export/test_artifact.py` asserts: no `mal_id` on a line without an `anilist_id`; one `mal_id`
+per `anilist_id`; and the column is not empty while `anilist_id` is set (the stage ran). Mangarr
+is unchanged: its reader names its columns, so an extra one is ignored (`mangaupdates_id` and
+`mangadex_id`, both NULL on every row, keep their places).
+
 ## 2026-09-24 — the German market from DNB: `projected` dates, `volumes.release_date_type`
 
 `volume.release_date_type` gains **`projected`**: a planned publication month (MARC `263`,

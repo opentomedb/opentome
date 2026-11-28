@@ -1,5 +1,63 @@
 # HANDOFF — OpenTome
 
+## The MyAnimeList id round + the Re:Zero finding + original-size covers -- **BUILT 2026-11-28, three local offline rebuilds green (stage 0 all suites incl. the private replay, audit 0 defects, contract 0 FAIL, the new 8c2 replay on the NEW artifact ok, library gate ok); COMMITTED on main, Nick's push owed; then build-only CI -> publish -> Mangarr MetadataUpdate**
+
+Nick, 11-28: "let's add it just to have it for future cases" (the MyAnimeList id), then "I still see blurry covers of
+books, series, volumes and LN's out there in my library" (the cover part of this round; the Mangarr half is in
+Mangarr's HANDOFF).
+
+**1. `series.mal_id` (`export/resolve_anilist.py mal_ids()`, `--mal-ids` in stage 8a after `--spread`; column in
+`export/to_mangarr.py`; rules + coverage line in `export/test_artifact.py`; `docs/schema-v1.md` section; README).**
+AniList's `idMal` beside every `anilist_id`: one `id_in` lookup per distinct AniList id, 50 per request, cached per
+id under `.cache/anilist/` (`mal-id-<id>-*.json`, entries without one cached too). Measured on opentome-2026-11-28:
+5,074 distinct ids, 4,941 with a MyAnimeList id (97 %), 10,184 of 10,355 lines; 102 requests, 3.5 min, once (the
+rebuilds after fetched 3 and 0). Contract: no `mal_id` without an `anilist_id`, one per `anilist_id`, not empty
+while `anilist_id` is set. Mangarr unchanged (its reader names its columns). CI fetches the ~102 requests once on
+its first run, then the cache carries them.
+
+**2. The Re:Zero finding (found by the private replay once the carry was the 11-28 artifact; fixed at the root).**
+opentome-2026-11-28 shipped `Re:Zero (Truth of Zero)` (rl_dd64915ea67e, EN main since the tie-break) bound to
+112218, the Sanctuary arc's id, and the JA line followed by the spread; `Re:Zero (The Sanctuary and the Witch of
+Greed)` (rl_1a70f4644d4d) lost its id. Cause: the main slot moved to Truth of Zero and with it the work's
+list-article aliases (`Re:Zero`, `Memory Snow`, `Re: Life in a Different World from Zero`...); the alias walk
+searched the bare work name and bound the arc entry whose synonym is "ReZero" (112218), the same lucky path that
+had bound Sanctuary (volumes NULL on AniList, so the arc tier cannot) until 11-26. Fix (`alias_terms` +
+`load_line` sibling_bases): an arc line beside a same-base sibling in its family walks only the aliases that carry
+its arc (either key contains the other, the arc's plural against the alias's singular; the bare base never); a
+dash-cut qualifier (edition / publisher) and a part / ordinal / year qualifier (`(First part)`, `(Part 2: ...)`,
+`(2004-2010`) are no arc for this rule. A plain filter was far too broad -- `arc_parts` calls every `: Subtitle` an
+arc (567 EN lines, 279 with aliases it would drop: Demon Slayer-style names would lose their own names) -- hence
+the sibling condition; and the first draft lost 13 binds, 11 right (`export/replay_anilist.py --base HEAD` on
+the 11-28 artifact), hence the containment / dash / partition refinements. Final replay: 2 binds change, both to
+the line's own arc (Truth of Zero -> 87259; `Umineko When They Cry (Alliance of the Golden Witch)` 103290 -> 46144,
+Episode 4), 1 lost (`Jing: King of Bandits (Original series)`, bound to its sequel 30394), nothing else moves. A
+V2 loosening (a blank AniList count binds when it is the only base+arc title) was tried and REFUTED by the recorded
+audit (the Magia Record rule) -- reverted; Sanctuary is pinned instead. Pins (corrections/anilist.json, 57):
+rl_1a70f4644d4d -> 112218; rl_51b4b29ecd7e -> 30472 (`Jing: King of Bandits`, 1995, 7 vols, checked live). Tests:
+`export/test_resolve_anilist.py` (arc-line + sibling cases, fictional names), the private recorded test unchanged
+and green (its SEVEN entry still binds Sanctuary via the constructed aliases: no sibling_bases there). Module
+docstring carries the rule and the measurement. **The gap that let it ship:** the private 44-line replay runs at
+stage 0 against the CARRY, so a pick that moves in THIS build only fails the NEXT one -> `tier0/rebuild_all.sh`
+8c2 now replays it on `$ART.new` too (OPENTOME_ART), guarded on the private file's presence. Mangarr is on the
+11-28 artifact with the wrong id until this round publishes (one series' AniList link / cover source).
+
+**3. Open Library covers at original size (`export/to_mangarr.py original_cover_url()`, contract rule, 12,233
+volumes).** The artifact carried `covers.openlibrary.org/b/id/<id>-L.jpg`: -L caps at 500 px tall, and a real
+library had 813 book covers + 35 posters from it at 300-449 px wide (soft at 250 CSS px on a 2x display). The
+unsuffixed id URL serves the original upload -- never smaller, 849x1200 for one of three checked, >= 600 px wide
+for 20 of 40 of that library's covers. Mangarr re-downloads a cover when its URL changes, on the series' next
+refresh after its catalogue update. Contract: no -S/-M/-L Open Library URL in the artifact; the placeholder rule
+knows both forms.
+
+**Measured (third rebuild, carry = the published 11-28):** 13,159 lines / 121,974 volumes / 90,789 aliases; works
+unchanged; mal_id as above; cover_url: 12,233 Open Library originals, 0 sized. Logs `build/rebuild-malid{,2,3}.log`;
+replays `replay-sibling-rule{,-2}.log` in the scratchpad. Privacy check on the diff: the Re:Zero arc line names
+appear in the pin reasons and code comments (catalogue names; `Re:Zero (Truth of Zero)` has been the public arc
+example in the code since 09-24) -- Nick's call if he wants them reworded before the push.
+
+**Next:** Nick's push -> build-only CI (`-f publish=false`; ~102 AniList requests once) -> on green publish ->
+Mangarr MetadataUpdate + FlightLog line + backup. Nothing to post on Discord.
+
 ## The close-out round: the main-line tie-break + the French main article -- **PUBLISHED 2026-11-28 as opentome-2026-11-28 (publish run 46166733829 after the green build-only run 46164891823; sha256 b6a79253…, 36,958,208 B, 13,159 lines / 121,973 volumes); main f14d381 PUSHED by Nick 11-28 ~10:20 CST; Mangarr on it (10:51 CST, FlightLog entry + backup `before-20261128-closeout`); NOTHING OWED on the round, nothing to post**
 
 Nick, 11-26 ~12:00 CST: "go ahead with that so we can close everything" (the two items the Kurogane round deferred).

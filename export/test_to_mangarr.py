@@ -77,12 +77,22 @@ def run():
     # ---- pick_cover: a correction picks a cover, or removes a wrong one (2026-10-20) ----
     OL = "https://covers.openlibrary.org/b/id/1-L.jpg"
     PICK = "https://example.org/cover.jpg"
-    eq("one ISBN lookup: it is the cover", pick_cover({"openlibrary": OL}, "EN"), (OL, "openlibrary"))
+    eq("one ISBN lookup: it is the cover (at its original size, below)", pick_cover({"openlibrary": OL}, "EN"),
+       ("https://covers.openlibrary.org/b/id/1.jpg", "openlibrary"))
     eq("JP prefers openBD", pick_cover({"openlibrary": OL, "openbd": PICK}, "JP"), (PICK, "openbd"))
     eq("a picked cover wins", pick_cover({"openlibrary": OL, "correction": PICK}, "EN"), (PICK, "correction"))
     eq("a 'none' correction removes the lookup's cover",
        pick_cover({"openlibrary": OL, "correction": corr.NO_COVER}, "EN"), (None, None))
     eq("no claim: no cover", pick_cover({}, "EN"), (None, None))
+    # 2026-11-28: Open Library's -L variant caps at 500 px tall; the unsuffixed id URL serves the original
+    # upload (849x1200 for one of three checked; never smaller than -L). The artifact carries the original.
+    eq("an Open Library -L cover ships as the original-size URL",
+       pick_cover({"openlibrary": "https://covers.openlibrary.org/b/id/8746614-L.jpg"}, "EN"),
+       ("https://covers.openlibrary.org/b/id/8746614.jpg", "openlibrary"))
+    eq("an Open Library ISBN-keyed -L cover too; other hosts untouched",
+       (pick_cover({"openlibrary": "https://covers.openlibrary.org/b/isbn/9781234567897-L.jpg"}, "EN")[0],
+        pick_cover({"openbd": "https://cover.openbd.jp/9784088701234.jpg"}, "JP")[0], pick_cover({"correction": PICK}, "EN")[0]),
+       ("https://covers.openlibrary.org/b/isbn/9781234567897.jpg", "https://cover.openbd.jp/9784088701234.jpg", PICK))
 
     # ---- prefix_run: a line numbered only "Ex, Ex2 ... Ex6" reads as volumes 1..6 (2026-10-20) ----
     eq("Re:Zero Ex: bare prefix is 1", prefix_run(["Ex", "Ex2", "Ex3", "Ex4", "Ex5", "Ex6"]),

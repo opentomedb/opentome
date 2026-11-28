@@ -182,7 +182,19 @@ def pick_cover(claims, market):
            next(iter(claims), None))
     if src is None or claims[src] == NO_COVER:
         return None, None
-    return claims[src], src
+    return original_cover_url(claims[src]), src
+
+
+OL_SIZED = re.compile(r"^(https?://covers\.openlibrary\.org/b/(?:id|isbn|olid)/[^/]+)-[SML]\.jpg$")
+
+
+def original_cover_url(url):
+    """An Open Library cover URL at its original upload size: the -S/-M/-L variants are scaled copies
+    (-L caps at 500 px tall; a 300x450 poster shown at 250 CSS px is soft on any 2x display), and the
+    unsuffixed id URL serves the upload itself -- never smaller than -L, and 849x1200 for one of three
+    checked, >= 600 px wide for 20 of 40 covers of a real library (2026-11-28). Other hosts untouched."""
+    m = OL_SIZED.match(url or "")
+    return m.group(1) + ".jpg" if m else url
 
 
 def pick_origin(medium, markets, first_dated_by_market):
@@ -295,6 +307,7 @@ CREATE TABLE IF NOT EXISTS series (
     is_omnibus INTEGER NOT NULL DEFAULT 0, volume_count INTEGER NOT NULL DEFAULT 0,
     status TEXT, orig_series_id INTEGER,
     anilist_id INTEGER, mangaupdates_id INTEGER, mangadex_id TEXT,
+    mal_id INTEGER,              -- AniList's idMal for anilist_id, every line that carries one (2026-11-28, resolve_anilist.py --mal-ids)
     -- OpenTome additions (ignored by a C# that names its columns explicitly)
     medium TEXT,                 -- manga | light_novel | manhwa | novel | ...
     dated_count INTEGER NOT NULL DEFAULT 0,   -- integer volumes with a day-precision date

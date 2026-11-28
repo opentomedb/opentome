@@ -383,5 +383,19 @@
     "source_url": "https://anilist.co/manga/59447",
     "reason": "Kurogane (JP manga, Shueisha, 2011-12 to 2013-04, 8 volumes, ISBN 978-4-08-870359-6 .. 978-4-08-870651-1; author Haruto Ikezawa): AniList 59447 'Kurogane' (native クロガネ, 2011, 8 volumes) is this series. Its own work since 2026-11-24 (the title-union guard split it from Kei Toume's Kurogane, w_2bdd2c36614d, AniList 31598); the JP binder found the match but refused it as a name collision with Toume's work.",
     "checked": "2026-11-24"
+  },
+  {
+    "line": "rl_1a70f4644d4d",
+    "anilist_id": 112218,
+    "source_url": "https://anilist.co/manga/112218",
+    "reason": "Re:Zero (The Sanctuary and the Witch of Greed) (EN manga, 11 volumes, the fourth arc): AniList 112218 'Re:ZERO -Starting Life in Another World- Chapter 4: The Sanctuary and the Witch of Greed' is this arc, but AniList leaves its volume count blank, so the arc tier (V2: count = the line's) cannot bind it. Until 2026-11-26 it was bound by the work-name alias 'Re:Zero' matching 112218's synonym 'ReZero' -- right by luck; the same path bound the sibling 'Re:Zero (Truth of Zero)' to this id in opentome-2026-11-28 once that line became the main line and took the work's aliases. Since 2026-11-28 an arc line beside a same-base sibling walks only the aliases that carry its arc, so this line resolves nothing by rule and is pinned by hand.",
+    "checked": "2026-11-28"
+  },
+  {
+    "line": "rl_51b4b29ecd7e",
+    "anilist_id": 30472,
+    "source_url": "https://anilist.co/manga/30472",
+    "reason": "Jing: King of Bandits (Original series) (EN manga, 7 volumes, Tokyopop's release of the 1995 original): AniList 30472 'Jing: King of Bandits' (Ou Dorobou JING, 1995, 7 volumes, FINISHED) is this series; 30394 'Jing: King of Bandits - Twilight Tales' (1999, 7 volumes) is the sequel, the sibling line 'Jing: King of Bandits (Twilight Tales)'. The name search returns nothing for the '(Original series)' form and the one alias, 'King of Bandit Jing', is 30394's romaji title, so until 2026-11-28 the original was bound to its sequel; since then an arc line beside a same-base sibling walks only the aliases that carry its arc, so this line resolves nothing by rule and is pinned by hand (checked live 2026-11-28).",
+    "checked": "2026-11-28"
   }
 ]

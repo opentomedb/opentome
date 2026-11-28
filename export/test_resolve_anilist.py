@@ -542,6 +542,105 @@ eq("jp_collisions: two main lines of one work and family disagreeing are both co
 eq("write_jp: the agreeing pair is written", R.write_jp(_gdb, _glines, False), 2)
 R.CACHE = _jcache_saved
 
+# ---- arc lines (2026-11-28, the Re:Zero finding): an alias without the arc names the work, not the line ----
+ARC_ALIASES = ["Nullpoint", "nullpoint", "Memory Snow", "Null: Life From Nothing", "Sanctum Arc", "Nullpoint kara: Dai-3 Shou - Sanctum Arc"]
+eq("alias_terms: an arc line beside a same-base sibling walks only the aliases that carry its arc (the bare work "
+   "name, its translations and a sibling's name identify the work, not the arc)",
+   R.alias_terms("Nullpoint (Sanctum Arc)", ARC_ALIASES, sibling_bases={R.key("Nullpoint")}),
+   ["Sanctum Arc", "Nullpoint kara: Dai-3 Shou - Sanctum Arc"])
+eq("alias_terms: the same name with no same-base sibling is a subtitle, every alias walks",
+   R.alias_terms("Nullpoint (Sanctum Arc)", ARC_ALIASES, sibling_bases={R.key("Other Work")}),
+   ["Nullpoint", "Memory Snow", "Null: Life From Nothing", "Sanctum Arc", "Nullpoint kara: Dai-3 Shou - Sanctum Arc"])
+sdb = sqlite3.connect(":memory:")
+sdb.execute("""CREATE TABLE series (gcd_series_id INTEGER PRIMARY KEY, name TEXT, medium TEXT, volume_count INTEGER,
+               anilist_id INTEGER, orig_series_id INTEGER, tome_work_id TEXT, language TEXT)""")
+sdb.execute("CREATE TABLE series_alias (gcd_series_id INTEGER, alias TEXT)")
+sdb.executemany("INSERT INTO series VALUES (?,?,?,?,?,?,?,?)", [
+    (1, "Nullpoint (Sanctum Arc)", "manga", 11, None, None, "w1", "en"),
+    (2, "Nullpoint (Witch Arc)", "manga", 11, None, None, "w1", "en"),
+    (3, "Nullpoint", "light_novel", 30, None, None, "w1", "en"),          # another family: no sibling here
+    (4, "Nullpoint (Sanctum Arc)", "manga", 11, None, None, "w1", "ja"),  # another market: no sibling here
+    (5, "Lone Title: A Subtitle", "manga", 5, None, None, "w2", "en")])
+eq("load_line: sibling_bases = the bases of the work's other EN lines in the line's family",
+   (R.load_line(sdb, 1)["sibling_bases"], R.load_line(sdb, 3)["sibling_bases"], R.load_line(sdb, 5)["sibling_bases"]),
+   ({R.key("Nullpoint")}, set(), set()))
+NP = {R.key("Nullpoint")}
+eq("alias_terms: an alias that is the arc without its franchise prefix carries the arc (kept); the bare base does not",
+   R.alias_terms("Nullpoint (Nullpoint: Even More Arcs on This World!)", ["Even More Arcs on This World!", "Nullpoint"], NP),
+   ["Even More Arcs on This World!"])
+eq("alias_terms: the arc's plural matches the alias's singular",
+   R.alias_terms("Nullpoint (Short story collections)", ["Nullpoint: Short Story Collection", "Nullpoint"], NP),
+   ["Nullpoint: Short Story Collection"])
+eq("alias_terms: a dash-cut qualifier is an edition / publisher, not an arc: every alias walks",
+   R.alias_terms("Nullpoint - English - CMX", ["Nullpoint", "Zero Point Comic"], NP), ["Nullpoint", "Zero Point Comic"])
+eq("alias_terms: a part / ordinal / year qualifier partitions the same work, not an arc: every alias walks",
+   [R.alias_terms(n, ["Nullpoint"], NP) for n in ("Nullpoint (First part)", "Nullpoint (Part 2: Project N)",
+                                                   "Nullpoint (2004\u20132010", "Nullpoint (2nd series)")],
+   [["Nullpoint"]] * 4)
+eq("alias_terms: a line without an arc walks every alias as before",
+   R.alias_terms("Lone Title", ["Lone Title", "The Other Name"], sibling_bases={R.key("Lone Title")}), ["The Other Name"])
+eq("alias_terms: an edition-qualified name (R6) has no arc, its aliases all walk",
+   R.alias_terms("The Wallflower (Chapter and volume list)", ["Yamato Nadeshiko Shichihenge"]), ["Yamato Nadeshiko Shichihenge"])
+
+def arc_line(name, aliases, vc=11):
+    return {"id": 1, "name": name, "medium": "manga", "volume_count": vc, "anilist_id": None,
+            "aliases": [name] + list(aliases), "novel": False, "orig_vc": None, "sibling_bases": {R.key("Nullpoint")}}
+
+def manga_page(term, page):
+    R._cache_put(R._cache_path("search", "manga", term), page)
+
+ch3 = media(9001, english="Nullpoint: Starting Over, Chapter 3: Sanctum Arc", volumes=11)
+ch4 = media(9002, english="Nullpoint: Starting Over, Chapter 4: Witch Arc", volumes=None, synonyms=["Nullpoint"])
+manga_page("Nullpoint (Sanctum Arc)", [ch3])
+manga_page("Nullpoint", [ch4, ch3])
+manga_page("Sanctum Arc", [])
+manga_page(R.deslug("Nullpoint (Sanctum Arc)"), []); manga_page(R.deslug("Nullpoint (Witch Arc)"), [])
+ln = arc_line("Nullpoint (Sanctum Arc)", ["Nullpoint", "Sanctum Arc"])
+R.resolve([ln])
+eq("an arc line that is its work's main line (so it carries the work-name alias) binds its own arc, not the sibling "
+   "arc whose synonym is the bare work name", ((ln["pick"] or {}).get("id"), ln["via"]), (9001, "arc"))
+manga_page("Nullpoint (Witch Arc)", [ch4])
+ln = arc_line("Nullpoint (Witch Arc)", [])
+R.resolve([ln])
+eq("V2 arc: a title AniList leaves uncounted binds nothing, even alone (the audit's Magia Record rule; a hand-checked "
+   "id is a pin, corrections/anilist.json)", ln["pick"], None)
+manga_page("Nullpoint (Witch Arc)", [ch4, media(9004, english="Nullpoint: Starting Over, Chapter 4: Witch Arc", volumes=11)])
+ln = arc_line("Nullpoint (Witch Arc)", [])
+R.resolve([ln])
+eq("V2 arc: a blank count never outranks the title whose count is the line's", ((ln["pick"] or {}).get("id"), ln["via"]), (9004, "arc"))
+
+# ---- the MyAnimeList id (mal_ids(), 2026-11-28): AniList's idMal on every line that carries an anilist_id ----
+def mal_db(rows):
+    """In-memory artifact rows (sid, tome_id, anilist_id, mal_id)."""
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE series (gcd_series_id INTEGER PRIMARY KEY, tome_id TEXT, anilist_id INTEGER, mal_id INTEGER)")
+    db.executemany("INSERT INTO series VALUES (?,?,?,?)", rows)
+    return db
+
+def mal_cache(aid, idmal):
+    R._cache_put(R._cache_path("mal", "id", str(aid)), {"idMal": idmal})
+
+eq("mal query: the ids by id_in, type MANGA, id + idMal only, MAL_BATCH per page",
+   all(x in R._mal_query() for x in ("id_in: $ids", "type: MANGA", "{ id idMal }", "perPage: %d" % R.MAL_BATCH)), True)
+mal_cache(100, 1000); mal_cache(200, None)
+db = mal_db([(1, "rl_a", 100, None), (2, "rl_b", 100, None), (3, "rl_c", 200, None), (4, "rl_d", None, 77), (5, "rl_e", 100, 1000)])
+res = R.mal_ids(db)
+eq("mal_ids: every line of a bound AniList id carries its MyAnimeList id; an entry without one stays NULL; "
+   "a line without an anilist_id is cleared",
+   dict(db.execute("SELECT tome_id, mal_id FROM series")), {"rl_a": 1000, "rl_b": 1000, "rl_c": None, "rl_d": None, "rl_e": 1000})
+eq("mal_ids: counts (distinct AniList ids, with a MAL id, lines written, cleared, fetched)",
+   (res["ids"], res["with_mal"], res["written"], res["cleared"], res["fetched"]), (2, 1, 2, 1, 0))
+res = R.mal_ids(db)
+eq("mal_ids: a second run writes nothing", (res["written"], res["cleared"], res["fetched"]), (0, 0, 0))
+db = mal_db([(1, "rl_s", 100, 5)])
+R.mal_ids(db)
+eq("mal_ids: a stale mal_id follows the line's current anilist_id", db.execute("SELECT mal_id FROM series").fetchone()[0], 1000)
+try:
+    R.mal_ids(mal_db([(1, "rl_x", 300, None), (2, "rl_y", 100, None)]))
+    eq("mal_ids offline: an uncached AniList id raises OfflineMiss naming it (cached ids are not named)", "no raise", [300])
+except R.OfflineMiss as e:
+    eq("mal_ids offline: an uncached AniList id raises OfflineMiss naming it (cached ids are not named)", e.terms, [300])
+
 def summary():
     print()
     if FAILS:

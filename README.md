@@ -180,6 +180,10 @@ bound work therefore carries the same id as its English sibling, and a consumer 
 any line; an arc beside a bound main line, an English line without an English donor, and an
 artbook never take one. See `docs/schema-v1.md`.
 
+`series.mal_id` is AniList's `idMal` for the line's `anilist_id`, on every line that carries one:
+the same entry's MyAnimeList id, for consumers keyed on MyAnimeList (it follows `anilist_id`, it is
+never a binding of its own; 2026-11-28).
+
 `series.display_anilist_id` (with `display_anilist_via`, `parent` | `medium`) is **not** a
 binding: a cover / synopsis source for an English line whose `anilist_id` stayed NULL — the
 id of its bound same-work parent line (an arc or side story), or the manga entry of a novel

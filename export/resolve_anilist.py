@@ -106,7 +106,17 @@ hinted catalogue line's own name, never an alias or arc title it was matched by:
     list-article names skipped), each ranked against the page the name search already fetched
     at no cost, and a fresh search only for the first ALIAS_LIMIT = 3 that miss that page,
     ranked against its own page (Mangarr's AniListService.FindSeries: aliases are walked, only
-    SEARCHES are capped). There is no fuzzy pass: the fallback tiers each demand an exact
+    SEARCHES are capped). An arc line beside a same-base sibling in its family (`Re:Zero (Truth
+    of Zero)` beside `Re:Zero (The Sanctuary and the Witch of Greed)`; load_line's sibling_bases,
+    alias_terms, 2026-11-28) walks only the aliases that carry its arc: the bare work name, its
+    translations and a sibling's name identify the work, and a work-name search binds whichever
+    arc entry lists that name as a synonym -- the main line's list-article aliases bound Truth
+    of Zero to the Sanctuary arc's 112218 (synonym "ReZero") in opentome-2026-11-28 once the
+    main slot moved to it. A dash-cut qualifier (an edition / publisher) and a part, ordinal or
+    year qualifier (`(First part)`, `(Part 2: ...)`, `(2004-2010`) are no arc for this rule.
+    Measured (export/replay_anilist.py on opentome-2026-11-28): 2 binds change, both to the
+    line's own arc entry (Truth of Zero, Umineko Episode 4); 1 bind is lost, an original
+    series bound to its sequel; nothing else moves. There is no fuzzy pass: the fallback tiers each demand an exact
     title or an exact volume count, and a line none of them reaches stays NULL for Mangarr's
     own ranked search at add time. A guess here would be pinned by every future add.
   * post-walk tiers (round 2, 2026-09-24; post_walk()): only for a line STILL unbound after the whole
@@ -356,17 +366,39 @@ def pick(cands, term, volume_count, own_name=True, fallback=True):
     return best, via, rejected
 
 
-def alias_terms(name, aliases):
+PARTITION = re.compile(r"^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(st|nd|rd|th)\b|part\b|\d{4}\b)", re.I)
+
+
+def alias_terms(name, aliases, sibling_bases=()):
     """The alias walk: every alias in stored order, one per normalized form, never the name
     itself, never a Wikipedia list-article name. Not capped -- only fresh searches are
     (ALIAS_LIMIT, in resolve). `seen` starts with the name's key, its de-slugged key and the key of
     the exporter's ASCII normalize() form (to_mangarr.normalize: "Fushigi Y\u00fbgi" -> "fushigi y gi"),
-    so a stored, already-normalized copy of the name never burns a fresh search (2026-09-24)."""
+    so a stored, already-normalized copy of the name never burns a fresh search (2026-09-24).
+    sibling_bases (load_line): the bases of the work's other English lines in the line's family."""
     seen, out = {key(name), key(deslug(name)), key(ascii_normalize(name))}, []
+    # An arc line beside a same-base sibling (`Re:Zero (Truth of Zero)` beside `Re:Zero (The Sanctuary ...)`)
+    # walks only the aliases that carry its arc: the bare work name, its translations and a sibling's
+    # name identify the WORK, and a work-name search binds whichever arc entry lists that name as a
+    # synonym (2026-11-28: the main line's list-article aliases bound Truth of Zero to the Sanctuary arc,
+    # 112218's synonym "ReZero"). A subtitle with no same-base sibling (`Title: Subtitle`, the work's one English
+    # line in the family) is no arc here: its aliases name the line. The same >= 4 threshold as V2.
+    # Only a parenthetical or colon cut is an arc here: a dash cut is an edition / publisher qualifier
+    # (`Title - English - CMX`), and a part, ordinal or year qualifier (`(First part)`, `(Part 2: ...)`,
+    # `(2004-2010`) partitions the same work -- measured 2026-11-28 on opentome-2026-11-28 (export/replay_anilist.py):
+    # without these the filter lost 13 binds, 11 of them right; with them it changes 2 wrong binds and loses 1 wrong one.
+    base, arc = arc_parts(name)
+    cut = for_search(name)[len(base):len(base) + 2] if arc else ""
+    ka = key(arc) if (arc and key(base) in sibling_bases and cut in (" (", ": ") and not PARTITION.match(arc)) else ""
+    kas, kb = ka.rstrip("s"), key(base)   # the arc's plural against the alias's singular (`Short story collections`)
     for a in aliases:
         a = for_search(a)
         k = key(a)
         if not k or k in seen or a.lower().startswith(LIST_PREFIXES):
+            continue
+        # an alias carries the arc when either contains the other (the arc without its franchise prefix counts);
+        # the bare base never does, even inside an arc that repeats the franchise name
+        if len(ka) >= 4 and (k == kb or not (kas in k or (len(k) >= 4 and k in ka))):
             continue
         seen.add(k)
         out.append(a)
@@ -546,6 +578,17 @@ def load_line(db, sid):
     o = db.execute("""SELECT o.volume_count FROM series s JOIN series o ON o.gcd_series_id = s.orig_series_id
                       WHERE s.gcd_series_id=? AND o.gcd_series_id != s.gcd_series_id""", (sid,)).fetchone()
     ln["orig_vc"] = o[0] if o and o[0] else None   # the origin (JP) line's count, for the post-walk tiers
+    # The bases (arc_parts) of the work's OTHER English lines in this line's family: an arc line with a
+    # same-base sibling (`Re:Zero (Truth of Zero)` beside `Re:Zero (The Sanctuary ...)`) walks only the
+    # aliases that carry its arc (alias_terms, 2026-11-28). A test db without the columns has none.
+    cols = {r[1] for r in db.execute("PRAGMA table_info(series)")}
+    ln["sibling_bases"] = set()
+    if {"tome_work_id", "language"} <= cols:
+        fam = family(ln["medium"])
+        ln["sibling_bases"] = {key(arc_parts(n)[0]) for n, med in db.execute(
+            """SELECT o.name, o.medium FROM series s JOIN series o ON o.tome_work_id = s.tome_work_id
+               WHERE s.gcd_series_id=? AND o.gcd_series_id != s.gcd_series_id AND o.language='en'""", (sid,))
+            if family(med) == fam}
     return ln
 
 
@@ -584,7 +627,7 @@ def _next_alias_search(ln):
     name page at no cost (a hit binds the line and stops); a miss is the next fresh search
     while the line still has one of its ALIAS_LIMIT searches, otherwise the walk goes on
     page-ranking the remaining aliases. Returns the term to search, or None."""
-    terms = alias_terms(ln["name"], ln["aliases"])
+    terms = alias_terms(ln["name"], ln["aliases"], ln.get("sibling_bases", ()))
     while ln["cursor"] < len(terms):
         t = terms[ln["cursor"]]
         ln["cursor"] += 1
@@ -1308,6 +1351,51 @@ def covers(db, path):
     return len(have), len(todo)
 
 
+# ---------------------------------------------------------------- the MyAnimeList id (2026-11-28): AniList's idMal beside anilist_id
+
+MAL_BATCH = 50   # AniList's perPage ceiling; an id_in lookup of two scalars is cheap, so one request per 50 ids
+
+
+def _mal_query():
+    return ("query ($ids: [Int]) { Page(perPage: %d) { media(id_in: $ids, type: MANGA) { id idMal } } }"
+            % MAL_BATCH)
+
+
+def mal_ids(db):
+    """series.mal_id = AniList's idMal for the line's anilist_id, on every line that carries one (bound,
+    pinned, lifted or spread): NULL where AniList names no MyAnimeList entry, cleared where the line
+    has no anilist_id. Not a binding of its own -- it follows anilist_id and means what AniList's
+    idMal means, the same entry's MyAnimeList id -- so a consumer keyed on MyAnimeList gets a second
+    handle on the work for free. One lookup per distinct AniList id, cached per id (mal-id-<id>-*.json;
+    an entry without one is cached too), the misses fetched MAL_BATCH per request. Returns the counts."""
+    ids = [i for (i,) in db.execute("SELECT DISTINCT anilist_id FROM series WHERE anilist_id IS NOT NULL ORDER BY 1")]
+    have, todo = {}, []
+    for aid in ids:
+        c = _cache_get(_cache_path("mal", "id", str(aid)))
+        if c is None:
+            todo.append(aid)
+        else:
+            have[aid] = c.get("idMal")
+    if todo and OFFLINE:
+        raise OfflineMiss(todo)
+    for i in range(0, len(todo), MAL_BATCH):
+        chunk = todo[i:i + MAL_BATCH]
+        data = _post({"query": _mal_query(), "variables": {"ids": chunk}})
+        if data.get("errors") and not data.get("data"):
+            raise RuntimeError("AniList: %s" % data["errors"][0].get("message"))
+        got = {m["id"]: m.get("idMal") for m in (((data.get("data") or {}).get("Page") or {}).get("media") or [])}
+        for aid in chunk:
+            _cache_put(_cache_path("mal", "id", str(aid)), {"idMal": got.get(aid)})
+            have[aid] = got.get(aid)
+    written = 0
+    for aid, mid in have.items():
+        written += db.execute("UPDATE series SET mal_id=? WHERE anilist_id=? AND mal_id IS NOT ?", (mid, aid, mid)).rowcount
+    cleared = db.execute("UPDATE series SET mal_id=NULL WHERE anilist_id IS NULL AND mal_id IS NOT NULL").rowcount
+    db.commit()
+    return {"ids": len(ids), "with_mal": sum(1 for v in have.values() if v), "written": written,
+            "cleared": cleared, "fetched": len(todo)}
+
+
 # ---------------------------------------------------------------- the spread (2026-11-13): a work's id onto its NULL lines
 
 SPREAD_VIAS = ("name", "main")
@@ -1416,6 +1504,9 @@ def main(argv):
     ap.add_argument("--spread", action="store_true",
                     help="stage 8a: the work's id onto its NULL lines by name or main line (spread(); "
                          "<build>/anilist-spread.tsv); after the pins and --krcn-duplicates, before --display")
+    ap.add_argument("--mal-ids", action="store_true",
+                    help="resolve nothing, only fill series.mal_id (AniList's idMal) for every line with an "
+                         "anilist_id (mal_ids(); cached per id) -- stage 8a runs it after --spread, before --display")
     ap.add_argument("--krcn-duplicates", action="store_true",
                     help="resolve nothing, only write the AniList-id collisions of works created in this build "
                          "into <build>/krcn-duplicates.tsv -- stage 8a runs it after the pins")
@@ -1436,6 +1527,12 @@ def main(argv):
         rows = krcn_collisions(db)
         write_krcn_duplicates(dpath, rows)
         print("anilist: %d AniList-id collision(s) of works created in this build -> %s" % (len(rows), dpath))
+        db.close()
+        return
+    if a.mal_ids:
+        r = mal_ids(db)
+        print("anilist: mal ids -> %d distinct AniList id(s), %d with a MyAnimeList id (%d fetched); "
+              "%d line(s) written, %d cleared" % (r["ids"], r["with_mal"], r["fetched"], r["written"], r["cleared"]))
         db.close()
         return
     if a.spread:
