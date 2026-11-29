@@ -290,7 +290,7 @@ def test_best_cover_skips_an_excluded_source():
     U.write_covers("G", [1, 2, 3])
     U.write_size(1, {"ok": True, "width": 300, "height": 450, "source_url": ""})
     U.write_size(2, {"ok": True, "width": 2300, "height": 3630, "source_url": "https://archive.org/download/x/page/cover.jpg"})
-    U.write_size(3, {"ok": True, "width": 400, "height": 620, "source_url": "https://blackwells.co.uk/jacket/l/9781974702626.jpg"})
+    U.write_size(3, {"ok": True, "width": 600, "height": 930, "source_url": "https://blackwells.co.uk/jacket/l/9781974702626.jpg"})
     assert U.best_cover("G", 1) == 3
 
 
@@ -308,6 +308,19 @@ def test_fetch_records_the_source_url():
     U.write_covers("S", [1, 2])
     U.fetch({"S": 1}, budget=10)
     assert U.read_size(2) == {"ok": True, "width": 600, "height": 900, "source_url": "https://blackwells.co.uk/jacket/l/x.jpg"}
+
+
+def test_best_cover_wants_a_real_gain():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-gain-")
+    U.write_covers("H", [1, 2, 3])
+    U.write_size(1, {"ok": True, "width": 333, "height": 500, "source_url": ""})
+    U.write_size(2, {"ok": True, "width": 334, "height": 500, "source_url": ""})   # one pixel: not worth a re-download
+    assert U.best_cover("H", 1) is None
+    U.write_size(3, {"ok": True, "width": 500, "height": 750, "source_url": ""})   # 1.5x: worth it
+    assert U.best_cover("H", 1) == 3
+    U.write_size(1, {"ok": False, "status": 404})                                  # a dead current takes any gain
+    U.write_covers("H", [1, 2])
+    assert U.best_cover("H", 1) == 2
 
 
 if __name__ == "__main__":

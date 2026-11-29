@@ -24,6 +24,7 @@ import verify as _V
 
 CACHE_DIR = os.path.join(_V.CACHE, "ol-covers")
 THRESHOLD = 450          # a current cover narrower than this is "small"
+MIN_GAIN = 1.5           # an upload must be this many times wider to be worth every reader's re-download
 NEG_REFRESH_DAYS = 60    # a not-ok size record is asked again after this many days (mtime)
 
 
@@ -127,7 +128,7 @@ def best_cover(isbn, current_id):
     if is_ok(current):
         if current["width"] >= THRESHOLD:
             return None
-        floor = current["width"]
+        floor = current["width"] * MIN_GAIN - 1    # 23 of 57 swaps measured on 2026-11-29 gained under 25 %
     else:
         floor = 0                      # a dead or unusable current: any portrait upload is better
     best = None
