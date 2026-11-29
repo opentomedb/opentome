@@ -256,6 +256,19 @@ def test_swap_url_never_raises():
     assert C.swap_url(url, "K") == url
 
 
+def test_warning_line_only_in_ci_and_only_for_an_error():
+    os.environ.pop("OPENTOME_CI", None)
+    assert U.warning_line({"stopped": "URLError"}) is None
+    os.environ["OPENTOME_CI"] = "1"
+    try:
+        assert U.warning_line({"stopped": None}) is None
+        assert U.warning_line({"stopped": "budget"}) is None
+        assert U.warning_line({"stopped": "throttled"}) is None
+        assert U.warning_line({"stopped": "URLError"}).startswith("::warning::")
+    finally:
+        del os.environ["OPENTOME_CI"]
+
+
 if __name__ == "__main__":
     names = [n for n in dir() if n.startswith("test_")]
     for n in names:

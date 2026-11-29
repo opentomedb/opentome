@@ -305,6 +305,16 @@ def current_covers(dbpath):
     return out
 
 
+def warning_line(report):
+    """-> a GitHub Actions warning annotation when the run stopped on an error under OPENTOME_CI
+    (like the DNB/LoC reachability steps), else None. A spent budget or a throttling source is
+    the expected shape of a cold run, not a warning."""
+    stopped = report.get("stopped")
+    if not os.environ.get("OPENTOME_CI") or stopped in (None, "budget", "throttled", "offline"):
+        return None
+    return "::warning::cover uploads stopped on %s -- Open Library read from the cache; the fill resumes next build" % stopped
+
+
 def main(dbpath):
     """The build stage: fetch within the budget, then say what the next `4b. covers` will swap."""
     budget = int(os.environ.get("OL_COVER_BUDGET", "600"))
@@ -320,6 +330,9 @@ def main(dbpath):
           % (format(len(current), ","), format(multi, ","), format(held, ","), format(r["left_ids"], ","),
              format(r["left_isbns"], ","), r["requests"], r["details_batches"], r["sizes"],
              time.time() - t0, r["stopped"] or "none", format(swaps, ",")))
+    warn = warning_line(r)
+    if warn:
+        print(warn)
     return swaps
 
 
