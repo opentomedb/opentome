@@ -1,5 +1,54 @@
 # HANDOFF — OpenTome
 
+## The larger Open Library upload per edition -- **BUILT 2026-11-29 evening (main 1bf1d3c local, 7 commits ahead of github/main, NOT pushed -- Nick's push, then a green build-only CI run, then publish on his go); CI cache seed REGENERATED and uploaded (seed-cache run 46325967095)**
+
+Nick, after the Mangarr cover measurement: "I'd rather have it out of the way." The catalogue names one Open
+Library cover per volume -- the id the `jscmd=data` record declares, the edition's FIRST upload -- and a
+real library's measurement (Mangarr HANDOFF, 11-29) found 289 of its 653 Open Library covers under 450 px
+wide with a larger upload of the same edition for about one in ten. Spec and plan under docs/superpowers
+(git-ignored here, so the design is recorded in this section).
+- **What it does.** New stage `4a2. cover uploads (Open Library)` = `tier1/cover_uploads.py "$DB"` before
+  `4b. covers`. Two caches under `.cache/ol-covers/` (a subdirectory, so covers.py's flat `*.json` sniffing
+  never sees them; whole-or-nothing writes): `isbn-<isbn>.json` = the edition's cover ids from the batched
+  `api/books?...&jscmd=details` call (50 ISBNs a request; `/isbn/<isbn>.json` per edition would have been
+  12,000 requests for the same answer), and `id-<id>.json` = `covers.openlibrary.org/b/id/<id>.json` ->
+  `{"ok", "width", "height", "source_url"}` or `{"ok": false, "status"}` (re-asked after 60 days; an ok
+  record never). Sizes are asked only for editions with two or more ids. `best_cover(isbn, current)`:
+  when the current cover is under 450 px wide (or dead), the widest portrait upload of the SAME edition that
+  is at least 1.5x as wide and not an excluded source; else nothing. `covers.swap_url` puts that id into the
+  `-L` claim URL (to_mangarr still strips the suffix); stage prints "swapped N cover ids".
+- **Budget and politeness.** 1 request/s, `OL_COVER_BUDGET` (default 600) per run, `OL_COVER_OFFLINE=1` =
+  zero requests, backoff doubling to 60 s on 429/5xx and the run gives up after 5 throttled answers in a row
+  (`stopped: throttled` -- a CI build has a 180-minute timeout), a refused or unparsable details batch is
+  skipped and asked again next run, a URLError is tried once more, a `::warning::` under OPENTOME_CI when the
+  run stops on an error. The stage never fails the build (the `__main__` guard); `swap_url` never raises.
+  The details endpoint is slow (~2.6 s a batch), so a cold CI run with the default budget costs ~26 min --
+  moot with the seed regenerated. 27 tests in `tier1/test_cover_uploads.py` (in the unit-test list).
+- **Warm-up on the Mac (whole catalogue, 12,072 Open Library volumes):** 242 details batches + 1,126 size
+  lookups (the first pass stopped twice on a timeout before the retry existed; the second pass re-fetched the
+  1,126 to add `source_url`), ~55 min of requests in all. 543 editions (4.5 %) have more than one upload.
+- **The two spot checks changed the rule (the review had declined to judge this; I had ruled it safe --
+  wrong):** first five swaps by eye: Haruhi Suzumiya 1 took the BACK cover (a Barnes & Noble `_p2_` image),
+  Zombiepowder 4 a title page (archive.org `page/title.jpg`), Zodiac P.I. 3 the back cover from archive.org
+  `page/cover` (the scan's "cover" leaf is the back of an unflipped manga as often as the front; Tokyo Ghoul
+  7's `page/cover.jpg` was right), Dr. Stone 2 right. So `excluded_source`: any archive.org scan page, any
+  `images-bn.com` `_p[1-9]_`. Second check, six swaps: five right (Stardust Crusaders 7 199 -> 1,400 px,
+  Qwan 1 128 -> 334, Hell's Paradise 3, The Devil Is a Part-Timer! 3 dead -> Amazon, One-Punch Man 18), one
+  wrong (The Wallflower 6 took volume 1's cover, a user upload on the same edition, a 333 -> 334 px swap).
+  23 of 57 swaps gained under 25 %, so `MIN_GAIN = 1.5`. **Result: 32 swaps catalogue-wide** (4 of them dead
+  current covers), current median 190 px wide -> 1,400 px. `build/cover-swaps.tsv` lists them. The remaining
+  risk is a wrong-volume user upload among the 32; corrections/volumes.json `cover_url` is the escape hatch.
+- **Seed:** `tar --zstd -cf opentome-cache.tar.zst -C .cache .` from the FULL local cache (13,199 ol-covers
+  entries; 152.5 MB), uploaded over the private `opentomedb/opentome-cache` `seed` asset, `seed-cache`
+  dispatched (run 46325967095). The next catalogue build restores it: zero cover-upload requests.
+- **Next (Nick):** push main (`git push github main` from ~/Claude/repos/opentome); a build-only catalogue
+  run (Sunday's, or dispatch without publish) must be green; publish on his go. Mangarr then re-downloads
+  only the 32 changed covers, once (the beta.9 `.source` check).
+- **Review (fresh reviewer, 11-29):** 1 Critical (sustained throttling vs the CI timeout), 2 Important (a bad
+  details batch froze the queue; swap_url unguarded), 4 Minor deferred (no fetch-level test for deleted/failed;
+  rebuild_all.sh header comment lacks 4a2; the cold-run budget cost; an empty cover list is cached forever).
+  Grok: not consulted for this round (four timeouts earlier the same day).
+
 ## The MyAnimeList id round + the Re:Zero finding + original-size covers -- **PUBLISHED 2026-11-28 15:14 CST as opentome-2026-11-28 (the label's second publish today; publish run 46190012214 after the green build-only run 46189091569; sha256 7f2b5c30…, 36,958,208 B, 13,159 lines / 121,973 volumes, mal_id on 10,184 lines, 0 sized Open Library URLs); main 1f9452c PUSHED by Nick ~14:55 CST; Mangarr on it (15:24 CST, FlightLog entry + backup `before-20261128-malid`); NOTHING OWED on the round, nothing to post**
 
 Nick, 11-28: "let's add it just to have it for future cases" (the MyAnimeList id), then "I still see blurry covers of
