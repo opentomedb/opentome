@@ -153,6 +153,34 @@ def test_offline_and_zero_budget_make_no_requests():
         del os.environ["OL_COVER_OFFLINE"]
 
 
+def test_covers_run_swaps_the_claim_url():
+    import json, sqlite3
+    import covers as C, verify as V
+    flat = tempfile.mkdtemp(prefix="ol-flat-")
+    C.CACHE = V.CACHE = flat
+    U.CACHE_DIR = os.path.join(flat, "ol-covers")
+    with open(os.path.join(flat, "batch.json"), "w") as f:
+        json.dump({"ISBN:9781974714773": {"cover": {"large": "https://covers.openlibrary.org/b/id/14848881-L.jpg"}}}, f)
+    U.write_covers("9781974714773", [14848881, 14827114])
+    U.write_size(14848881, {"ok": True, "width": 250, "height": 375})
+    U.write_size(14827114, {"ok": True, "width": 1000, "height": 1500})
+    assert C.swap_url("https://covers.openlibrary.org/b/id/14848881-L.jpg", "9781974714773") == \
+        "https://covers.openlibrary.org/b/id/14827114-L.jpg"
+    assert C.swap_url("https://example.com/x.jpg", "9781974714773") == "https://example.com/x.jpg"
+    db = os.path.join(flat, "t.db")
+    con = sqlite3.connect(db)
+    con.executescript("""CREATE TABLE volume(id TEXT PRIMARY KEY, isbn13 TEXT);
+        CREATE TABLE claim(entity TEXT NOT NULL, entity_id TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL,
+                           source TEXT NOT NULL, source_url TEXT, licence TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+                           via TEXT NOT NULL DEFAULT '', PRIMARY KEY(entity, entity_id, field, source, via));
+        INSERT INTO volume VALUES ('v_1', '9781974714773');""")
+    con.commit()
+    con.close()
+    assert C.run(db, verbose=False) == 1
+    row = sqlite3.connect(db).execute("SELECT value, source FROM claim").fetchone()
+    assert row == ("https://covers.openlibrary.org/b/id/14827114-L.jpg", "openlibrary")
+
+
 if __name__ == "__main__":
     names = [n for n in dir() if n.startswith("test_")]
     for n in names:

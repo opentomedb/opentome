@@ -156,6 +156,7 @@ suite to_mangarr  export/test_to_mangarr.py
 suite "display names" export/test_display_names.py
 suite dnb         tier0/test_dnb.py
 suite "carried ids" tier0/test_carried_ids.py
+suite "cover uploads" tier1/test_cover_uploads.py
 suite "comic medium" tier0/test_comic_medium.py
 suite krcn        tier0/test_krcn.py
 suite "round C merge" tier0/test_round_c_merge.py
@@ -178,6 +179,7 @@ echo "== 4. enrichment ==";        python3 tier1/enrich.py "$DB"
                                    # batches against a source we are asked to be polite to,
                                    # for 4 records and 0 claims (rebuild2.log).
                                    python3 tier1/enrich_more.py "$DB" both
+echo "== 4a2. cover uploads (Open Library) =="; python3 tier1/cover_uploads.py "$DB"
 echo "== 4b. covers ==";           python3 tier1/covers.py "$DB"
 echo "== 4b2. comic medium (KR/CN) =="; python3 tier0/comic_medium.py "$DB"
 echo "== 4c. merged works ==";     python3 tier0/carried_ids.py merge "$DB" "$ID_CARRY"

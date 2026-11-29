@@ -84,16 +84,38 @@ def covers_from_cache(verbose=True):
     return out
 
 
+_OL_SIZED_ID = re.compile(r"(/b/id/)(\d+)(-[SML]\.jpg)$")
+
+
+def swap_url(url, isbn):
+    """An Open Library -L URL with the id of the edition's larger upload in place of the current
+    one, when tier1/cover_uploads.best_cover names one (a small current cover, a larger portrait
+    upload of the SAME edition, both measured); otherwise the URL as given. Same -L form, so
+    export/to_mangarr.original_cover_url still turns it into the original-size route."""
+    m = _OL_SIZED_ID.search(url or "")
+    if not m or "covers.openlibrary.org" not in url:
+        return url
+    import cover_uploads as _CU
+    best = _CU.best_cover(isbn, int(m.group(2)))
+    if best is None:
+        return url
+    return url[:m.start(2)] + str(best) + url[m.end(2):]
+
+
 def run(dbpath, verbose=True):
     db = sqlite3.connect(dbpath, timeout=60)
     covers = covers_from_cache(verbose)
     rows = db.execute("SELECT id, isbn13 FROM volume WHERE isbn13 IS NOT NULL").fetchall()
-    ins = 0
+    ins = swapped = 0
     for vid, isbn in rows:
         hit = covers.get(isbn)
         if not hit:
             continue
         url, src = hit
+        if src == "openlibrary":
+            larger = swap_url(url, isbn)
+            if larger != url:
+                url, swapped = larger, swapped + 1
         db.execute("""INSERT OR REPLACE INTO claim
             (entity,entity_id,field,value,source,source_url,licence,retrieved_at)
             VALUES('volume',?,'cover_url',?,?,?,?,?)""",
@@ -101,8 +123,8 @@ def run(dbpath, verbose=True):
         ins += 1
     db.commit()
     if verbose:
-        print("  volumes with an ISBN %s -> cover_url claims %s (%.1f%%)"
-              % (format(len(rows), ","), format(ins, ","), 100.0 * ins / max(1, len(rows))))
+        print("  volumes with an ISBN %s -> cover_url claims %s (%.1f%%); swapped %s cover ids for a larger upload"
+              % (format(len(rows), ","), format(ins, ","), 100.0 * ins / max(1, len(rows)), format(swapped, ",")))
     return ins
 
 
