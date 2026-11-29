@@ -20,8 +20,8 @@ def test_covers_round_trip():
 def test_size_round_trip_and_staleness():
     U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-size-")       # its own root: id 1 is used by other tests
     assert U.size_needs_fetch(1) is True
-    U.write_size(1, {"ok": True, "width": 250, "height": 375})
-    assert U.read_size(1) == {"ok": True, "width": 250, "height": 375}
+    U.write_size(1, {"ok": True, "width": 250, "height": 375, "source_url": None})
+    assert U.read_size(1) == {"ok": True, "width": 250, "height": 375, "source_url": None}
     assert U.size_needs_fetch(1) is False
     U.write_size(2, {"ok": False, "status": 404})
     assert U.size_needs_fetch(2) is False
@@ -92,7 +92,7 @@ def test_plan_includes_current_id():
     U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-plan-")
     U.write_covers("P", [71, 72])          # current 70 is not in the list
     U.write_covers("Q", [80])              # single upload: nothing to size
-    U.write_size(72, {"ok": True, "width": 10, "height": 20})
+    U.write_size(72, {"ok": True, "width": 10, "height": 20, "source_url": None})
     isbns, ids = U.plan({"P": 70, "Q": 80, "R": 90})
     assert isbns == ["R"] and ids == [70, 71]
 
@@ -138,7 +138,7 @@ def test_fetch_caches_404_and_backs_off_on_429():
     U.get, U.sleep = lambda url: next(answers), waits.append
     U.write_covers("W", [1, 2])
     r = U.fetch({"W": 1}, budget=10)
-    assert r["sizes"] == 2 and U.read_size(1) == {"ok": True, "width": 1, "height": 2}
+    assert r["sizes"] == 2 and U.read_size(1) == {"ok": True, "width": 1, "height": 2, "source_url": None}
     assert U.read_size(2) == {"ok": False, "status": 404}
     assert max(waits) >= 2 * U.INTERVAL           # the 429 doubled the wait
 
@@ -267,6 +267,47 @@ def test_warning_line_only_in_ci_and_only_for_an_error():
         assert U.warning_line({"stopped": "URLError"}).startswith("::warning::")
     finally:
         del os.environ["OPENTOME_CI"]
+
+
+# ── the spot check's finding (2026-11-29): same-edition uploads include back covers and title
+# pages. An archive.org scan page is any leaf (and "cover" is the BACK of an unflipped manga as
+# often as not); a Barnes & Noble image names its side (_p0_ front, _p2_ back). ────────────────
+
+def test_excluded_source_names_the_unsafe_uploads():
+    assert U.excluded_source("https://archive.org/download/zombiepowdervol400tite/zombiepowdervol400tite/page/title.jpg")
+    assert U.excluded_source("https://archive.org/download/zodiacpi03ando/page/cover")
+    assert U.excluded_source("https://archive.org/download/tokyoghoul70000ishi/page/cover.jpg")
+    assert U.excluded_source("https://prodimage.images-bn.com/pimages/9780316039017_p2_v1_s600x595.jpg")
+    assert not U.excluded_source("https://prodimage.images-bn.com/pimages/9780316039017_p0_v1_s600x595.jpg")
+    assert not U.excluded_source("https://blackwells.co.uk/jacket/l/9781974702626.jpg")
+    assert not U.excluded_source("https://m.media-amazon.com/images/P/B01DVAQSDI.01._SCLZZZZZZZ_SX500_.jpg")
+    assert not U.excluded_source("")
+    assert not U.excluded_source(None)
+
+
+def test_best_cover_skips_an_excluded_source():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-excl-")
+    U.write_covers("G", [1, 2, 3])
+    U.write_size(1, {"ok": True, "width": 300, "height": 450, "source_url": ""})
+    U.write_size(2, {"ok": True, "width": 2300, "height": 3630, "source_url": "https://archive.org/download/x/page/cover.jpg"})
+    U.write_size(3, {"ok": True, "width": 400, "height": 620, "source_url": "https://blackwells.co.uk/jacket/l/9781974702626.jpg"})
+    assert U.best_cover("G", 1) == 3
+
+
+def test_a_size_record_without_a_source_is_fetched_again():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-migrate-")
+    U.write_size(1, {"ok": True, "width": 300, "height": 450})          # the first warm-up's shape
+    assert U.size_needs_fetch(1) is True
+    U.write_size(1, {"ok": True, "width": 300, "height": 450, "source_url": None})
+    assert U.size_needs_fetch(1) is False
+
+
+def test_fetch_records_the_source_url():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-src-")
+    U.get, U.sleep = lambda url: (200, b'{"width": 600, "height": 900, "source_url": "https://blackwells.co.uk/jacket/l/x.jpg"}'), lambda s: None
+    U.write_covers("S", [1, 2])
+    U.fetch({"S": 1}, budget=10)
+    assert U.read_size(2) == {"ok": True, "width": 600, "height": 900, "source_url": "https://blackwells.co.uk/jacket/l/x.jpg"}
 
 
 if __name__ == "__main__":

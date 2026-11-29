@@ -16,7 +16,7 @@ bounded by a per-run budget (`OL_COVER_BUDGET`, default 600): a cold cache fills
 warm one costs nothing. `OL_COVER_OFFLINE=1`, a budget of 0 or any error makes zero requests and
 leaves the caches as they are; the step never fails the build.
 """
-import json, os, sys, time, urllib.error, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -83,7 +83,7 @@ def size_needs_fetch(cid):
     if rec is None:
         return True
     if rec.get("ok"):
-        return False
+        return "source_url" not in rec        # the first warm-up's records lack the source: ask again once
     return (time.time() - os.path.getmtime(p)) / 86400 > NEG_REFRESH_DAYS
 
 
@@ -96,6 +96,23 @@ def is_ok(rec):
 
 
 # ── the choice ──────────────────────────────────────────────────────────────────────────────────
+
+_BN_SIDE = re.compile(r"_p[1-9]\d*_")
+
+
+def excluded_source(url):
+    """True for an upload that is often not the front cover (the spot check of 2026-11-29: three of
+    five swaps were a back cover or a title page). An archive.org scan page is any leaf of the
+    book, and its "cover" leaf is the BACK of an unflipped manga as often as the front; a Barnes
+    & Noble image names its side (_p0_ front, _p2_ back). A retailer or publisher jacket, or a
+    plain user upload (no source), is the front."""
+    u = url or ""
+    if "archive.org/" in u:
+        return True
+    if "images-bn.com/" in u and _BN_SIDE.search(u):
+        return True
+    return False
+
 
 def best_cover(isbn, current_id):
     """-> the id of the largest portrait upload of the edition that is wider than the current
@@ -119,6 +136,8 @@ def best_cover(isbn, current_id):
             continue
         rec = read_size(cid)
         if not is_ok(rec) or rec["height"] < rec["width"] or rec["width"] <= floor:
+            continue
+        if excluded_source(rec.get("source_url")):
             continue
         if best is None or rec["width"] > best[0]:
             best = (rec["width"], cid)
@@ -279,7 +298,7 @@ def fetch(current, budget):
                 if isinstance(d, dict):
                     w, h = d.get("width"), d.get("height")
                     if not d.get("deleted") and not d.get("failed") and isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
-                        rec = {"ok": True, "width": w, "height": h}
+                        rec = {"ok": True, "width": w, "height": h, "source_url": d.get("source_url")}
             write_size(cid, rec)
             r["sizes"] += 1
     except Exception as e:                          # a network error twice over: stop, keep the cache
