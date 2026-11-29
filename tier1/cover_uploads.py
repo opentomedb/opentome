@@ -132,6 +132,7 @@ SIZE_URL = "https://covers.openlibrary.org/b/id/%d.json"
 BATCH = 50
 INTERVAL = 1.0           # seconds between requests (CLAUDE.md: be polite to sources)
 BACKOFF_CAP = 60.0
+MAX_THROTTLED = 5        # consecutive 429/5xx answers before the run gives up (stopped: throttled)
 
 sleep = time.sleep       # module names so a test can stand in for the network and the clock
 _last = [0.0]
@@ -155,6 +156,8 @@ def parse_details(asked, answer):
     for isbn in asked:
         rec = (answer or {}).get("ISBN:" + isbn) or {}
         raw = ((rec.get("details") or {}).get("covers")) or []
+        if not isinstance(raw, (list, tuple)):
+            raw = []
         seen, ids = set(), []
         for x in raw:
             try:
@@ -194,66 +197,92 @@ def _paced(url, backoff):
     return get(url)
 
 
+def _json(body):
+    """-> the parsed body, or None when it is not JSON (an HTML error page, an empty body)."""
+    try:
+        return json.loads(body.decode("utf8"))
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        return None
+
+
 def fetch(current, budget):
     """Fill the caches for `current` ({isbn: current id}) with at most `budget` requests: the
-    details batches first, then the size lookups. Pacing, backoff on 429/5xx (doubling, capped),
-    and a stop on the first error -- what was fetched stays. -> the report dict."""
+    details batches first, then the size lookups. Pacing, backoff on 429/5xx (doubling, capped,
+    and at most MAX_THROTTLED in a row), a bad or unparsable details answer skipped (the chunk is
+    asked again next run), and a stop on a network error -- what was fetched stays. -> the report."""
     r = {"requests": 0, "details_batches": 0, "sizes": 0, "left_isbns": 0, "left_ids": 0, "stopped": None}
+    state = {"backoff": 1.0, "throttled": 0}
 
     def left():
         a, b = plan(current)
         r["left_isbns"], r["left_ids"] = len(a), len(b)
         return r
 
+    def ask(url):
+        """One budgeted request. -> (status, body), or None when the run must stop (the reason
+        is already in r["stopped"]): the budget is spent, or the source keeps throttling."""
+        for attempt in (1, 2):                      # a URLError (timeout, reset) is tried once more
+            if r["requests"] >= budget:
+                r["stopped"] = "budget"
+                return None
+            try:
+                status, body = _paced(url, state["backoff"])
+            except urllib.error.URLError:
+                r["requests"] += 1                  # it reached the network: it counts
+                if attempt == 2:
+                    raise
+                sleep(INTERVAL * 2)
+                continue
+            r["requests"] += 1
+            break
+        if status == 429 or status >= 500:
+            state["throttled"] += 1
+            if state["throttled"] >= MAX_THROTTLED:
+                r["stopped"] = "throttled"
+                return None
+            state["backoff"] = min(state["backoff"] * 2, BACKOFF_CAP / INTERVAL)
+            sleep(INTERVAL * state["backoff"])
+            return status, body
+        state["backoff"], state["throttled"] = 1.0, 0
+        return status, body
+
     if os.environ.get("OL_COVER_OFFLINE"):
         r["stopped"] = "offline"
         return left()
-    backoff = 1.0
     try:
         isbns, _ = plan(current)
         for i in range(0, len(isbns), BATCH):
-            if r["requests"] >= budget:
-                r["stopped"] = "budget"
-                return left()
             chunk = isbns[i:i + BATCH]
-            status, body = _paced(DETAILS_URL % ",".join("ISBN:" + x for x in chunk), backoff)
-            r["requests"] += 1
-            if status == 429 or status >= 500:
-                backoff = min(backoff * 2, BACKOFF_CAP / INTERVAL)
-                sleep(INTERVAL * backoff)
-                continue                            # the chunk is asked again on the next run
-            backoff = 1.0
-            for isbn, ids in parse_details(chunk, json.loads(body.decode("utf8"))).items():
+            got = ask(DETAILS_URL % ",".join("ISBN:" + x for x in chunk))
+            if got is None:
+                return left()
+            status, body = got
+            answer = _json(body) if status == 200 else None
+            if not isinstance(answer, dict):
+                continue                            # throttled, refused or unparsable: asked again next run
+            for isbn, ids in parse_details(chunk, answer).items():
                 write_covers(isbn, ids)
             r["details_batches"] += 1
         _, ids = plan(current)
         for cid in ids:
-            if r["requests"] >= budget:
-                r["stopped"] = "budget"
-                return left()
             while True:
-                status, body = _paced(SIZE_URL % cid, backoff)
-                r["requests"] += 1
+                got = ask(SIZE_URL % cid)
+                if got is None:
+                    return left()
+                status, body = got
                 if status == 429 or status >= 500:
-                    backoff = min(backoff * 2, BACKOFF_CAP / INTERVAL)
-                    sleep(INTERVAL * backoff)
-                    if r["requests"] >= budget:
-                        r["stopped"] = "budget"
-                        return left()
-                    continue
-                backoff = 1.0
+                    continue                        # backed off inside ask; the same id again
                 break
+            rec = {"ok": False, "status": status}
             if status == 200:
-                d = json.loads(body.decode("utf8"))
-                w, h = d.get("width"), d.get("height")
-                if not d.get("deleted") and not d.get("failed") and isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
-                    write_size(cid, {"ok": True, "width": w, "height": h})
-                else:
-                    write_size(cid, {"ok": False, "status": 200})
-            else:
-                write_size(cid, {"ok": False, "status": status})
+                d = _json(body)
+                if isinstance(d, dict):
+                    w, h = d.get("width"), d.get("height")
+                    if not d.get("deleted") and not d.get("failed") and isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
+                        rec = {"ok": True, "width": w, "height": h}
+            write_size(cid, rec)
             r["sizes"] += 1
-    except Exception as e:                          # a network error, a non-JSON body: stop, keep the cache
+    except Exception as e:                          # a network error twice over: stop, keep the cache
         r["stopped"] = e.__class__.__name__
     return left()
 

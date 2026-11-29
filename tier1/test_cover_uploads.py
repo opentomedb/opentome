@@ -18,6 +18,7 @@ def test_covers_round_trip():
 
 
 def test_size_round_trip_and_staleness():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-size-")       # its own root: id 1 is used by other tests
     assert U.size_needs_fetch(1) is True
     U.write_size(1, {"ok": True, "width": 250, "height": 375})
     assert U.read_size(1) == {"ok": True, "width": 250, "height": 375}
@@ -179,6 +180,80 @@ def test_covers_run_swaps_the_claim_url():
     assert C.run(db, verbose=False) == 1
     row = sqlite3.connect(db).execute("SELECT value, source FROM claim").fetchone()
     assert row == ("https://covers.openlibrary.org/b/id/14827114-L.jpg", "openlibrary")
+
+
+# ── the review's fix pass (2026-11-29) ───────────────────────────────────────────────────────────
+
+def test_fetch_stops_after_consecutive_throttles():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-throttle-")
+    U.get, U.sleep = lambda url: (429, b""), lambda s: None
+    U.write_covers("T", [1, 2])
+    r = U.fetch({"T": 1}, budget=100)
+    assert r["stopped"] == "throttled" and r["requests"] == U.MAX_THROTTLED
+    assert U.read_size(1) is None
+
+
+def test_fetch_skips_a_bad_details_batch_and_goes_on():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-bad-")
+    saved = U.BATCH
+    U.BATCH = 1
+
+    def answer(url):
+        if "ISBN:A" in url:
+            return 400, b""                                   # a bad batch: re-asked next run
+        if "ISBN:B" in url:
+            return 200, b"<html>not json</html>"             # unparsable: likewise
+        if "ISBN:C" in url:
+            return 200, b'{"ISBN:C": {"details": {"covers": [1, 2]}}}'
+        return 200, b'{"width": 600, "height": 900}'
+    U.get, U.sleep = answer, lambda s: None
+    try:
+        r = U.fetch({"A": 9, "B": 9, "C": 1}, budget=50)
+    finally:
+        U.BATCH = saved
+    assert r["stopped"] is None and r["details_batches"] == 1 and r["left_isbns"] == 2
+    assert U.read_covers("A") is None and U.read_covers("B") is None and U.read_covers("C") == [1, 2]
+    assert r["sizes"] == 2                                   # C's two ids were sized after the bad batches
+
+
+def test_size_answer_that_is_not_json_is_a_not_ok_record():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-sizejunk-")
+    U.get, U.sleep = lambda url: (200, b"<html>"), lambda s: None
+    U.write_covers("J", [1, 2])
+    r = U.fetch({"J": 1}, budget=10)
+    assert r["stopped"] is None and U.read_size(1) == {"ok": False, "status": 200}
+
+
+def test_parse_details_tolerates_a_non_list_covers_value():
+    ans = {"ISBN:1": {"details": {"covers": 5}}, "ISBN:2": {"details": {"covers": "x"}}, "ISBN:3": {"details": {"covers": None}}}
+    assert U.parse_details(["1", "2", "3"], ans) == {"1": [], "2": [], "3": []}
+
+
+def test_fetch_retries_a_url_error_once():
+    import urllib.error
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-urlerr-")
+    n = [0]
+
+    def once_down(url):
+        n[0] += 1
+        if n[0] == 1:
+            raise urllib.error.URLError("timed out")
+        return 200, b'{"width": 600, "height": 900}'
+    U.get, U.sleep = once_down, lambda s: None
+    U.write_covers("R", [1, 2])
+    r = U.fetch({"R": 1}, budget=10)
+    assert r["stopped"] is None and r["sizes"] == 2 and r["requests"] == 3
+
+
+def test_swap_url_never_raises():
+    import json
+    import covers as C
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-corrupt-")
+    os.makedirs(U.CACHE_DIR, exist_ok=True)
+    with open(U.isbn_path("K"), "w") as f:
+        json.dump([1, 2, 3], f)                               # valid JSON, wrong shape
+    url = "https://covers.openlibrary.org/b/id/7-L.jpg"
+    assert C.swap_url(url, "K") == url
 
 
 if __name__ == "__main__":

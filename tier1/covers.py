@@ -95,8 +95,11 @@ def swap_url(url, isbn):
     m = _OL_SIZED_ID.search(url or "")
     if not m or "covers.openlibrary.org" not in url:
         return url
-    import cover_uploads as _CU
-    best = _CU.best_cover(isbn, int(m.group(2)))
+    try:
+        import cover_uploads as _CU
+        best = _CU.best_cover(isbn, int(m.group(2)))
+    except Exception:                  # a corrupt cache file must never fail the cover stage
+        return url
     if best is None:
         return url
     return url[:m.start(2)] + str(best) + url[m.end(2):]
