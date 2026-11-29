@@ -123,3 +123,179 @@ def best_cover(isbn, current_id):
         if best is None or rec["width"] > best[0]:
             best = (rec["width"], cid)
     return best[1] if best else None
+
+
+# ── planning and the budgeted fetch ─────────────────────────────────────────────────────────────
+
+DETAILS_URL = "https://openlibrary.org/api/books?bibkeys=%s&format=json&jscmd=details"
+SIZE_URL = "https://covers.openlibrary.org/b/id/%d.json"
+BATCH = 50
+INTERVAL = 1.0           # seconds between requests (CLAUDE.md: be polite to sources)
+BACKOFF_CAP = 60.0
+
+sleep = time.sleep       # module names so a test can stand in for the network and the clock
+_last = [0.0]
+
+
+def get(url):
+    """-> (status, body) for one GET with the build's User-Agent; an HTTP error is its status."""
+    from enrich_more import UA
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+
+
+def parse_details(asked, answer):
+    """-> {isbn: [positive cover ids, answer order, deduplicated]} for EVERY asked ISBN; one the
+    batch did not answer, or answered without covers, gets []."""
+    out = {}
+    for isbn in asked:
+        rec = (answer or {}).get("ISBN:" + isbn) or {}
+        raw = ((rec.get("details") or {}).get("covers")) or []
+        seen, ids = set(), []
+        for x in raw:
+            try:
+                cid = int(x)
+            except (TypeError, ValueError):
+                continue
+            if cid > 0 and cid not in seen:
+                seen.add(cid)
+                ids.append(cid)
+        out[isbn] = ids
+    return out
+
+
+def plan(current):
+    """current = {isbn: current cover id}. -> (ISBNs with no cover list yet, sorted; cover ids
+    needing a size record, sorted). Sizes are asked only for an edition with two or more
+    distinct ids counting the current one -- a single upload has no alternative."""
+    isbns, ids = [], set()
+    for isbn, cid in current.items():
+        covers = read_covers(isbn)
+        if covers is None:
+            isbns.append(isbn)
+            continue
+        pool = set(covers) | {int(cid)}
+        if len(pool) < 2:
+            continue
+        ids.update(x for x in pool if size_needs_fetch(x))
+    return sorted(isbns), sorted(ids)
+
+
+def _paced(url, backoff):
+    """One paced request: waits out the interval (times the backoff), returns (status, body)."""
+    w = INTERVAL * backoff - (time.time() - _last[0])
+    if w > 0:
+        sleep(w)
+    _last[0] = time.time()
+    return get(url)
+
+
+def fetch(current, budget):
+    """Fill the caches for `current` ({isbn: current id}) with at most `budget` requests: the
+    details batches first, then the size lookups. Pacing, backoff on 429/5xx (doubling, capped),
+    and a stop on the first error -- what was fetched stays. -> the report dict."""
+    r = {"requests": 0, "details_batches": 0, "sizes": 0, "left_isbns": 0, "left_ids": 0, "stopped": None}
+
+    def left():
+        a, b = plan(current)
+        r["left_isbns"], r["left_ids"] = len(a), len(b)
+        return r
+
+    if os.environ.get("OL_COVER_OFFLINE"):
+        r["stopped"] = "offline"
+        return left()
+    backoff = 1.0
+    try:
+        isbns, _ = plan(current)
+        for i in range(0, len(isbns), BATCH):
+            if r["requests"] >= budget:
+                r["stopped"] = "budget"
+                return left()
+            chunk = isbns[i:i + BATCH]
+            status, body = _paced(DETAILS_URL % ",".join("ISBN:" + x for x in chunk), backoff)
+            r["requests"] += 1
+            if status == 429 or status >= 500:
+                backoff = min(backoff * 2, BACKOFF_CAP / INTERVAL)
+                sleep(INTERVAL * backoff)
+                continue                            # the chunk is asked again on the next run
+            backoff = 1.0
+            for isbn, ids in parse_details(chunk, json.loads(body.decode("utf8"))).items():
+                write_covers(isbn, ids)
+            r["details_batches"] += 1
+        _, ids = plan(current)
+        for cid in ids:
+            if r["requests"] >= budget:
+                r["stopped"] = "budget"
+                return left()
+            while True:
+                status, body = _paced(SIZE_URL % cid, backoff)
+                r["requests"] += 1
+                if status == 429 or status >= 500:
+                    backoff = min(backoff * 2, BACKOFF_CAP / INTERVAL)
+                    sleep(INTERVAL * backoff)
+                    if r["requests"] >= budget:
+                        r["stopped"] = "budget"
+                        return left()
+                    continue
+                backoff = 1.0
+                break
+            if status == 200:
+                d = json.loads(body.decode("utf8"))
+                w, h = d.get("width"), d.get("height")
+                if not d.get("deleted") and not d.get("failed") and isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
+                    write_size(cid, {"ok": True, "width": w, "height": h})
+                else:
+                    write_size(cid, {"ok": False, "status": 200})
+            else:
+                write_size(cid, {"ok": False, "status": status})
+            r["sizes"] += 1
+    except Exception as e:                          # a network error, a non-JSON body: stop, keep the cache
+        r["stopped"] = e.__class__.__name__
+    return left()
+
+
+def current_covers(dbpath):
+    """-> {isbn: current Open Library cover id} for the volumes tier1/covers.py would claim from."""
+    import sqlite3
+    import covers as _C
+    from enrich_more import _COVER_ID_RE
+    db = sqlite3.connect(dbpath, timeout=60)
+    isbns = {row[0] for row in db.execute("SELECT isbn13 FROM volume WHERE isbn13 IS NOT NULL")}
+    db.close()
+    out = {}
+    for isbn, (url, src) in _C.covers_from_cache(verbose=False).items():
+        if src != "openlibrary" or isbn not in isbns:
+            continue
+        m = _COVER_ID_RE.search(url)
+        if m and int(m.group(1)) > 0:
+            out[isbn] = int(m.group(1))
+    return out
+
+
+def main(dbpath):
+    """The build stage: fetch within the budget, then say what the next `4b. covers` will swap."""
+    budget = int(os.environ.get("OL_COVER_BUDGET", "600"))
+    current = current_covers(dbpath)
+    t0 = time.time()
+    r = fetch(current, budget)
+    multi = sum(1 for isbn, cid in current.items() if len((set(read_covers(isbn) or [])) | {cid}) >= 2)
+    held = sum(1 for p in os.listdir(CACHE_DIR) if p.startswith("id-")) if os.path.isdir(CACHE_DIR) else 0
+    swaps = sum(1 for isbn, cid in current.items() if best_cover(isbn, cid))
+    print("  Open Library volumes %s; editions with several uploads %s; size records held %s, missing %s; "
+          "cover lists missing %s; requests %s (%s details batches, %s sizes) in %.0fs; stopped: %s; "
+          "claims 4b will swap for a larger upload: %s"
+          % (format(len(current), ","), format(multi, ","), format(held, ","), format(r["left_ids"], ","),
+             format(r["left_isbns"], ","), r["requests"], r["details_batches"], r["sizes"],
+             time.time() - t0, r["stopped"] or "none", format(swaps, ",")))
+    return swaps
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(HERE), "build", "opentome.db"))
+    except Exception as exc:                        # never fails the build: covers stay as they were
+        print("  cover uploads skipped: %s: %s" % (exc.__class__.__name__, exc))

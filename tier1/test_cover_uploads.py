@@ -80,6 +80,79 @@ def test_best_cover_current_not_in_list():
     assert U.best_cover("F", 60) == 61
 
 
+def test_parse_details_shapes():
+    ans = {"ISBN:1": {"details": {"covers": [5, 5, -1, 0, 7]}},
+           "ISBN:2": {"details": {}},
+           "ISBN:3": {}}
+    assert U.parse_details(["1", "2", "3", "4"], ans) == {"1": [5, 7], "2": [], "3": [], "4": []}
+
+
+def test_plan_includes_current_id():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-plan-")
+    U.write_covers("P", [71, 72])          # current 70 is not in the list
+    U.write_covers("Q", [80])              # single upload: nothing to size
+    U.write_size(72, {"ok": True, "width": 10, "height": 20})
+    isbns, ids = U.plan({"P": 70, "Q": 80, "R": 90})
+    assert isbns == ["R"] and ids == [70, 71]
+
+
+def test_fetch_spends_budget_then_resumes():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-fetch-")
+    calls = []
+
+    def fake_get(url):
+        calls.append(url)
+        if "jscmd=details" in url:
+            return 200, b'{"ISBN:X": {"details": {"covers": [1, 2]}}, "ISBN:Y": {"details": {"covers": [3]}}}'
+        return 200, b'{"width": 500, "height": 750, "deleted": false, "failed": false}'
+    U.get, U.sleep = fake_get, lambda s: None
+    r = U.fetch({"X": 1, "Y": 3}, budget=2)
+    assert r["details_batches"] == 1 and r["sizes"] == 1 and r["stopped"] == "budget"
+    assert U.read_covers("X") == [1, 2] and U.read_covers("Y") == [3]
+    assert r["left_ids"] == 1                     # one of X's two ids still unsized
+    r = U.fetch({"X": 1, "Y": 3}, budget=10)
+    assert r["requests"] == 1 and r["stopped"] is None and r["left_ids"] == 0
+    assert len(calls) == 3 and "ISBN:X" in calls[0]
+
+
+def test_fetch_stops_on_error_and_keeps_cache():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-err-")
+    n = [0]
+
+    def flaky(url):
+        n[0] += 1
+        if n[0] == 2:
+            raise OSError("down")
+        return 200, b'{"width": 300, "height": 450, "deleted": false, "failed": false}'
+    U.get, U.sleep = flaky, lambda s: None
+    U.write_covers("Z", [1, 2, 3])
+    r = U.fetch({"Z": 1}, budget=10)
+    assert r["sizes"] == 1 and r["stopped"] == "OSError" and U.read_size(1) is not None
+
+
+def test_fetch_caches_404_and_backs_off_on_429():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-429-")
+    answers = iter([(429, b""), (200, b'{"width": 1, "height": 2}'), (404, b"")])
+    waits = []
+    U.get, U.sleep = lambda url: next(answers), waits.append
+    U.write_covers("W", [1, 2])
+    r = U.fetch({"W": 1}, budget=10)
+    assert r["sizes"] == 2 and U.read_size(1) == {"ok": True, "width": 1, "height": 2}
+    assert U.read_size(2) == {"ok": False, "status": 404}
+    assert max(waits) >= 2 * U.INTERVAL           # the 429 doubled the wait
+
+
+def test_offline_and_zero_budget_make_no_requests():
+    U.CACHE_DIR = tempfile.mkdtemp(prefix="ol-off-")
+    U.get = lambda url: (_ for _ in ()).throw(AssertionError("no requests"))
+    assert U.fetch({"V": 1}, budget=0)["stopped"] == "budget"
+    os.environ["OL_COVER_OFFLINE"] = "1"
+    try:
+        assert U.fetch({"V": 1}, budget=5)["stopped"] == "offline"
+    finally:
+        del os.environ["OL_COVER_OFFLINE"]
+
+
 if __name__ == "__main__":
     names = [n for n in dir() if n.startswith("test_")]
     for n in names:
