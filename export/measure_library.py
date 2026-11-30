@@ -272,7 +272,8 @@ def same_ids(catalogue):
     kept, _ = B.select(recs, allparents)
     groups, _ = B.twins(kept)
     allparents.update(B.split_sections(groups, allparents, home=True))     # as build() does (2026-11-07)
-    now = {m["idn"]: key for key, gs in B.cluster(groups, allparents).items() for g in gs for m in g["members"]}
+    clusters = B.replay_joins(B.cluster(groups, allparents), stats.get("joined"))       # as build() does (2026-11-30)
+    now = {m["idn"]: key for key, gs in clusters.items() for g in gs for m in g["members"]}
     was = dict(C.execute("SELECT idn, line_key FROM dnb_member"))
     # a merged line IS its Wikipedia line and carries that id by design; an adopted line carries the
     # published id it took (build_dnb.adopt_published_ids)

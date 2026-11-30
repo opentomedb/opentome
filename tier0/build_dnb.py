@@ -396,6 +396,79 @@ def cluster(groups, parents):
     return out
 
 
+def join_published_names(clusters, parents, carried_names, carried_isbns=None):
+    """Announcement records join the line they name (2026-11-30). A loose cluster (series- or title-keyed, no
+    set record) whose signature -- folded name, publisher family, medium, edition marker -- is a carried SET
+    line's published name joins that line instead of founding a one-volume twin: Altraverse's Slime Ultra
+    Edition set record is titled like the regular set ("... in einer anderen Welt", 250 "Ultra Edition"), the
+    catalogue published its line under the volumes' series statement "Meine Wiedergeburt als Schleim. Ultra
+    Edition", and the vol 6 announcement carries that statement and no 773, so cluster() matched it to
+    nothing. The set line's published name is the carried line's that holds most of its ISBNs (the id the
+    set continues under is only decided later, adopt_published_ids), else the one of its key-derived id.
+    The numbers must stay disjoint, as cluster() rules for sets; one candidate line only.
+    -> (clusters, [(loose key, set line key)] joined): the joins go to meta dnb:stats, and the measure
+    gate's reload (export/measure_library.same_ids) replays them with replay_joins -- the carry is an
+    input of the build the reload does not have."""
+    if not carried_names:
+        return clusters, []
+    owner = {}                       # isbn -> carried line id
+    for tid, isbns in (carried_isbns or {}).items():
+        for i in isbns:
+            owner.setdefault(i, tid)
+
+    def published_name(key, gs):
+        votes = collections.Counter(owner[i] for g in gs for i in g["isbns"] if i in owner)
+        if votes:
+            top = votes.most_common(2)
+            if len(top) == 1 or top[0][1] > top[1][1]:
+                return carried_names.get(top[0][0])
+        return carried_names.get(_id("rl_", key))
+    by_sig = collections.defaultdict(list)
+    for key, gs in clusters.items():
+        pidn = key[4:]
+        if pidn not in parents:
+            continue
+        name = published_name(key, gs)
+        if not name:
+            continue
+        p = parents[pidn]
+        media = collections.Counter(g["medium"] for g in gs)
+        medium = "light_novel" if media["light_novel"] > media["manga"] else "manga"
+        pubs = collections.Counter(g["publisher"] for g in gs if g["publisher"])
+        pub = M.publisher(p) or (pubs.most_common(1)[0][0] if pubs else None)
+        by_sig[(L.fold(name, False), pubkey(pub), medium, M.edition_marker(p) or "")].append(key)
+    if not by_sig:
+        return clusters, []
+    out, joined = dict(clusters), []
+    for key, gs in clusters.items():
+        if key[4:] in parents:
+            continue
+        rk = raw_key(gs[0])
+        if not rk.startswith(("series:", "title:")):
+            continue
+        sig = tuple(rk.split(":", 1)[1].split("|"))
+        targets = by_sig.get(sig, [])
+        if len(targets) != 1 or targets[0] not in out:
+            continue
+        target = targets[0]
+        if _numbers(out[target]) & _numbers(gs):
+            continue
+        out[target] = out[target] + gs
+        del out[key]
+        joined.append((key, target))
+    return out, joined
+
+
+def replay_joins(clusters, joined):
+    """The reload's half of join_published_names: apply the recorded (loose key, set line key) joins."""
+    out = dict(clusters)
+    for key, target in joined or []:
+        if key in out and target in out:
+            out[target] = out[target] + out[key]
+            del out[key]
+    return out
+
+
 def shape_line(key, gs, parents):
     """Number the line's volumes: one group per number (the deposited, lowest-IDN record
     wins), an unnumbered group is volume 1 of a one-volume line and dropped otherwise.
@@ -473,7 +546,7 @@ def shape_line(key, gs, parents):
 
 
 FORMAT = {"massiv": "omnibus", "mehrfachband": "omnibus", "deluxe": "deluxe", "perfect": "deluxe",
-          "collector": "deluxe", "kanzenban": "deluxe"}
+          "collector": "deluxe", "kanzenban": "deluxe", "ultra": "deluxe"}
 
 
 # ---- 5. Wikipedia DE lines ---------------------------------------------------------------
@@ -624,7 +697,7 @@ def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_i
     vols, drop = select(recs, allparents)
     groups, boxset = twins(vols)
     allparents.update(split_sections(groups, allparents, home=True))
-    clusters = cluster(groups, allparents)
+    clusters, joined = join_published_names(cluster(groups, allparents), allparents, carried_names, carried_isbns)
     lines, lost = [], []
     for key in sorted(clusters):
         ln, l2 = shape_line(key, clusters[key], allparents)
@@ -672,7 +745,8 @@ def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_i
     stats = {"records": len(recs), "parents_known": len(allparents), "kept_records": len(vols),
              "dropped": dict(sorted(drop.items())), "volume_groups": len(groups),
              "twin_records_merged": len(vols) - len(groups), "boxset_isbns": len(boxset),
-             "lines": len(lines), "adopted": len(adopted), "adopted_ids": adopted, "edition_named": edition_named}
+             "lines": len(lines), "adopted": len(adopted), "adopted_ids": adopted, "edition_named": edition_named,
+             "joined": joined}
     return lines, stats, lost
 
 

@@ -429,6 +429,10 @@ EDITION = [
     ("collector", re.compile(r"collector'?s?[’']?s? edition", re.I)),
     ("limited", re.compile(r"limitierte|limited edition|sonderausgabe|special edition", re.I)),
     ("kanzenban", re.compile(r"kanzenban|ultimative edition|ultimate edition", re.I)),
+    # Ultra Edition (2026-11-30): Altraverse's large-format Slime reissue -- a set record with 250 "Ultra Edition" and
+    # the regular set's title shared the regular signature, so the two sets' overlapping numbers kept every loose
+    # regular-edition record from folding into the regular line.
+    ("ultra", re.compile(r"ultra edition", re.I)),
 ]
 
 

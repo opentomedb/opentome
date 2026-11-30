@@ -556,8 +556,11 @@ def run_ids(path, carry):
     # 33 in a week, each reviewed by hand before this rule replaced the reviewed list). A volume whose ISBN is
     # gone, or whose redirect lands on a line or on a volume of another ISBN, still counts; a mass re-key that
     # keeps every ISBN is MAX_MOVED_IDS' business.
-    isbn_carried = dict(C.execute("SELECT tome_id, isbn13 FROM volumes WHERE tome_id IS NOT NULL"))
-    isbn_now = dict(db.execute("SELECT tome_id, isbn13 FROM volumes WHERE tome_id IS NOT NULL"))
+    try:
+        isbn_carried = dict(C.execute("SELECT tome_id, isbn13 FROM volumes WHERE tome_id IS NOT NULL"))
+        isbn_now = dict(db.execute("SELECT tome_id, isbn13 FROM volumes WHERE tome_id IS NOT NULL"))
+    except sqlite3.OperationalError:          # a fixture or artifact from before volumes.isbn13: no re-key exemption
+        isbn_carried, isbn_now = {}, {}
     de = [t for t, (_, lang) in vols.items() if lang == "de"]
     gone = [t for t in de if t not in present
             and not (isbn_carried.get(t) and red.get(t) in isbn_now and isbn_now[red[t]] == isbn_carried[t])]
@@ -1292,22 +1295,13 @@ ALIAS_LOSS_OK.update({
 ALIAS_LOSS_OK.update({
     ("rl_1b66d4b8b80f", "Kurogane"): "Kurogane split (base drift): the bare title names two works now; the line's "
                                      "own name and its '(manga)' aliases stay"})
-# base drift (2026-11-30): DNB catalogued the Slime German regular edition's own records this week (vols 23-31: a new
-# line, rl_c58d6ee6da7e) and the "Ultra Edition" reissue's set record (142569733X; the carried rl_1161ec38bbfc keeps
-# its id under that key, 5 of its 6 ISBNs). The regular edition is the work's German main line and the work's aliases
-# follow it; the reissue had been main only while the regular records were missing -- the rule's own principle, which
-# earlier_sibling cannot apply here because neither line has a day- or month-dated volume. The carried "regular" line
-# rl_95a61dabee18 held the Collector's Edition ISBNs and redirects to that edition's line (volume/correction).
-MAIN_LOSS_OK = {
-    "rl_1161ec38bbfc": "Slime DE (base drift): the regular edition's records arrived 2026-11-29 and take the main slot "
-                       "from the Ultra Edition reissue; the aliases follow the main line"}
-# base drift (2026-11-30): the Ultra Edition's vol 6 (ISBN 978-3-7539-4390-9, IDN 142176573X, announced for 2026) still
-# carries the old series statement "Meine Wiedergeburt als Schleim. Ultra Edition" and no 773 link to the set, so it
-# builds as a one-volume line named like the carried set line (the published name is kept). It joins the set's line
-# when DNB links it; until then the pair is reviewed, not a failure. A third line of that name would fail again.
-NAME_DUP_OK = {
-    ("w_4e16f1c64340", "de", "manga", "meine wiedergeburt als schleim. ultra edition"):
-        "Slime DE Ultra Edition (base drift): vol 6 is an unlinked announcement record of the set"}
+# Reviewed allowances for E1 (main / local_name / alias loss) and for same-name lines, keyed by the rule that consults
+# them; each entry says why. Both emptied 2026-11-30 night: the Slime DE entries of that midday (the Ultra Edition
+# reissue holding the main slot; its vol 6 announcement as a one-volume twin) resolved the same day -- the Ultra
+# Edition marker (dnb_marc.EDITION), build_dnb.join_published_names and the lines.json link_work for the regular set
+# record give the work one 31-volume regular main line under its published id and the reissue its vol 6.
+MAIN_LOSS_OK = {}
+NAME_DUP_OK = {}
 
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order
 # dry run (build/krcn-replay/exportfix): the comic-family origin rule only fills a line whose own medium has no

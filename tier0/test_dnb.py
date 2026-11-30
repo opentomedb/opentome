@@ -148,6 +148,12 @@ eq("a set record 'in Behältnis' is a box",
 eq("no signal -> other", M.classify(rec("1", ("245", [("a", "Naokos Lächeln")]))), "other")
 eq("250 Massiv -> edition", M.edition_marker(rec("1", ("250", [("a", "Massiv")]))), "massiv")
 eq("no edition marker", M.edition_marker(rec("1", ("250", [("a", "1. Auflage")]))), None)
+# Ultra Edition (2026-11-30): Altraverse's Slime reissue -- a set record with 250 "Ultra Edition" and the same title as
+# the regular set shared its signature, so the two sets' overlapping numbers kept every loose regular-edition record
+# from folding into the regular line (the 11-30 publish shipped them as a second main line).
+eq("250 Ultra Edition -> edition", M.edition_marker(rec("1", ("250", [("a", "Ultra Edition")]))), "ultra")
+eq("Ultra Edition in a series statement -> edition", M.edition_marker(rec("1", ("490", [("a", "Meine Wiedergeburt als Schleim. Ultra Edition"), ("v", "6")]))), "ultra")
+eq("ultra alone is no edition", M.edition_marker(rec("1", ("245", [("a", "Ultraman 11")]))), None)
 r = rec("1", ("100", [("a", "Oda, Eiichirō"), ("4", "aut")]), ("700", [("a", "Bockel, Antje"), ("4", "trl")]),
         ("700", [("a", "Dokico"), ("4", "edt")]))
 eq("creators: translator and editor excluded", M.creators(r), ["Oda, Eiichirō"])
@@ -247,6 +253,52 @@ kl = B.cluster(kg, kp)
 eq("one series across publisher rebrands (disjoint numbers) is one line; a set repeating a number stays apart",
    sorted((k, sorted(g["num"] for g in gs)) for k, gs in kl.items()),
    [("dnb:1700000100", ["13", "16", "7"]), ("dnb:1700000400", ["7"])])
+
+# Announcement records join the line they name (2026-11-30). Altraverse's Slime Ultra Edition: the set record is
+# titled like the regular set ("... in einer anderen Welt", 250 "Ultra Edition"), and the catalogue published its line
+# under the volumes' series statement "Meine Wiedergeburt als Schleim. Ultra Edition"; the vol 6 announcement carries
+# that statement and no 773, so its signature matched nothing and it built as a one-volume twin named like the set
+# line. A loose cluster whose signature IS a carried set line's published name (same publisher family, medium,
+# edition; disjoint numbers) joins that line.
+upar = rec("1600000000", JPN, ("245", [("a", "Ragna Crimson in einer anderen Welt")]), ("250", [("a", "Ultra Edition")]),
+           ("264", [("b", "Altraverse GmbH")]), parent=True)
+ur = {r["cf"]["001"]: r for r in (
+    vol("1600000001", "1", "9783753936017", series="Ragna Crimson in einer anderen Welt", parent="1600000000",
+        extra=[("250", [("a", "Ultra Edition")])]),
+    vol("1600000002", "2", "9783753936024", series="Ragna Crimson in einer anderen Welt", parent="1600000000",
+        extra=[("250", [("a", "Ultra Edition")])]),
+    vol("1600000006", "6", "9783753936031", series="Ragna Crimson in einer anderen Welt Ultra 06", ann=True, year=str(Y),
+        extra=[("490", [("a", "Ragna Crimson. Ultra Edition"), ("v", "6")]), ("263", [("a", "%d12" % Y)])]),
+)}
+uk, _ = B.select(ur, {"1600000000": upar})
+ug, _ = B.twins(uk)
+ucl = B.cluster(ug, {"1600000000": upar})
+eq("without a published name the announcement is a cluster of its own",
+   sorted((k, sorted(g["num"] for g in gs)) for k, gs in ucl.items()),
+   [("dnb:1600000000", ["1", "2"]), ("dnb:1600000006", ["6"])])
+joined, made = B.join_published_names(dict(ucl), {"1600000000": upar}, {B._id("rl_", "dnb:1600000000"): "Ragna Crimson. Ultra Edition"})
+eq("the announcement joins the carried set line its series statement names",
+   sorted((k, sorted(g["num"] for g in gs)) for k, gs in joined.items()), [("dnb:1600000000", ["1", "2", "6"])])
+eq("the join is recorded for the measure gate's reload", made, [("dnb:1600000006", "dnb:1600000000")])
+eq("replay_joins repeats it from the record alone",
+   sorted((k, sorted(g["num"] for g in gs)) for k, gs in B.replay_joins(dict(ucl), made).items()), [("dnb:1600000000", ["1", "2", "6"])])
+# the id the set continues under is decided later (adopt_published_ids): the published name is found through the
+# carried line holding the set's ISBNs, as it was live (rl_1161ec38bbfc <- dnb:142569733X)
+joined_by_isbn, _ = B.join_published_names(dict(ucl), {"1600000000": upar}, {"rl_carried_ultra": "Ragna Crimson. Ultra Edition"},
+                                           {"rl_carried_ultra": {"9783753936017", "9783753936024"}})
+eq("the published name is the carried line's that holds the set's ISBNs",
+   sorted((k, sorted(g["num"] for g in gs)) for k, gs in joined_by_isbn.items()), [("dnb:1600000000", ["1", "2", "6"])])
+eq("another published name joins nothing",
+   sorted(B.join_published_names(dict(ucl), {"1600000000": upar}, {B._id("rl_", "dnb:1600000000"): "Ragna Crimson"})[0]), ["dnb:1600000000", "dnb:1600000006"])
+ur2 = dict(ur)
+ur2["1600000006"] = vol("1600000006", "2", "9783753936031", series="Ragna Crimson in einer anderen Welt Ultra 02", ann=True, year=str(Y),
+                        extra=[("490", [("a", "Ragna Crimson. Ultra Edition"), ("v", "2")]), ("263", [("a", "%d12" % Y)])])
+uk2, _ = B.select(ur2, {"1600000000": upar})
+ug2, _ = B.twins(uk2)
+ucl2 = B.cluster(ug2, {"1600000000": upar})
+eq("a number the set already has joins nothing (another edition, as cluster() rules)",
+   sorted(B.join_published_names(dict(ucl2), {"1600000000": upar}, {B._id("rl_", "dnb:1600000000"): "Ragna Crimson. Ultra Edition"})[0]),
+   ["dnb:1600000000", "dnb:1600000006"])
 ln, lost = B.shape_line("dnb:1200000000", lines["dnb:1200000000"], {"1200000000": parent})
 eq("line named from the parent record", ln["name"], "Snowball earth")
 eq("one volume per number", sorted(g["number"] for g in ln["vols"]), ["1", "2", "3", "4"])
