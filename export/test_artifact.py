@@ -551,8 +551,16 @@ def run_ids(path, carry):
     # A redirect keeps an id resolvable; it does not make losing the volume right. More than a
     # handful of carried German volumes gone in one build is a DNB outage, a clustering change or
     # a linker change -- stop and look before it ships (N1, 2026-09-24 re-review).
+    # Gate semantics (2026-11-30): a carried volume whose ISBN this artifact exports under the volume id its
+    # redirect names is the same book re-keyed -- moved, not lost (DNB's set re-cataloguing of 11-23..29 re-keyed
+    # 33 in a week, each reviewed by hand before this rule replaced the reviewed list). A volume whose ISBN is
+    # gone, or whose redirect lands on a line or on a volume of another ISBN, still counts; a mass re-key that
+    # keeps every ISBN is MAX_MOVED_IDS' business.
+    isbn_carried = dict(C.execute("SELECT tome_id, isbn13 FROM volumes WHERE tome_id IS NOT NULL"))
+    isbn_now = dict(db.execute("SELECT tome_id, isbn13 FROM volumes WHERE tome_id IS NOT NULL"))
     de = [t for t, (_, lang) in vols.items() if lang == "de"]
-    gone = [t for t in de if t not in present and t not in RETIRED_OK]
+    gone = [t for t in de if t not in present
+            and not (isbn_carried.get(t) and red.get(t) in isbn_now and isbn_now[red[t]] == isbn_carried[t])]
     rule("more than %d carried German volumes retired in one build" % MAX_RETIRED_DE_VOLUMES,
          0 if len(gone) <= MAX_RETIRED_DE_VOLUMES else len(gone), str(gone[:5]))
     try:
@@ -1284,51 +1292,6 @@ ALIAS_LOSS_OK.update({
 ALIAS_LOSS_OK.update({
     ("rl_1b66d4b8b80f", "Kurogane"): "Kurogane split (base drift): the bare title names two works now; the line's "
                                      "own name and its '(manga)' aliases stay"})
-# base drift (2026-11-30): DNB's set week. Between 2026-11-23 and 2026-11-29 DNB re-catalogued the volumes of a dozen
-# Altraverse / TOKYOPOP series (Edith, Heaven Official's Blessing, Kakegurui, Kemono Jihen, Meine ganz besondere
-# Hochzeit, Der Wolf und die Streunerin, Payback, Bianca, Nezumi, Mein Isekai-Leben, Astelle, Hikaru, Slime) as parts
-# of multi-part set records (773 $w), so each volume left its carried line for the set's and was re-keyed: its ISBN is
-# exported under a new volume id with a volume/correction or duplicate_merge redirect from the carried id (checked
-# ISBN by ISBN against the rebuilt artifact and the live DNB records 2026-11-30). Nothing was lost: the gate's 41 were
-# these 33 re-keys plus 8 records DNB now holds as announcement-only (Chiikawa 6, KINGDOM 10, Ultraman 11: leader/17
-# '8', 263 in 2026-12 / 2027) or files as a Collector's / Limited edition part (Slime 29 and 30, Echt jetzt Tamon 8,
-# Heart Gear 1), which the build holds or drops as it always has. A carried German volume listed here does not count
-# towards MAX_RETIRED_DE_VOLUMES; a later build that loses one of these for another reason still fails on the rest.
-RETIRED_OK = {t: "DNB set re-cataloguing 2026-11-23..29 (base drift): re-keyed, the ISBN is exported under the redirect target"
-              for t in (
-        "v_a8d30815d824",
-        "v_92c67e7a9495",
-        "v_1ac8bb9a9508",
-        "v_a952303c3198",
-        "v_cb9ab731ded8",
-        "v_d7037c30a24d",
-        "v_4f2b6da02eb1",
-        "v_3511922549b9",
-        "v_8d35f7118225",
-        "v_520bd383b8b8",
-        "v_ba6895dee1a0",
-        "v_bd5a73284f69",
-        "v_cd1c12c31f6e",
-        "v_b525c4882e3a",
-        "v_b314f40d2f59",
-        "v_3fca1db804e4",
-        "v_303d917a6025",
-        "v_8cb11d8f5d10",
-        "v_fc7335d7fd76",
-        "v_826a6abc2cb2",
-        "v_a06745f36edc",
-        "v_ea63956d23c7",
-        "v_45a0e1ca043f",
-        "v_3e384c29e018",
-        "v_bd6eaf181015",
-        "v_333d1cf3ad34",
-        "v_2aecef33fc0b",
-        "v_3c34a6d4c500",
-        "v_0233f5140e4d",
-        "v_efb7e5bab469",
-        "v_bfc9386a665a",
-        "v_bf7e5e0978f1",
-        "v_cdc182f8a94e")}
 # base drift (2026-11-30): DNB catalogued the Slime German regular edition's own records this week (vols 23-31: a new
 # line, rl_c58d6ee6da7e) and the "Ultra Edition" reissue's set record (142569733X; the carried rl_1161ec38bbfc keeps
 # its id under that key, 5 of its 6 ISBNs). The regular edition is the work's German main line and the work's aliases

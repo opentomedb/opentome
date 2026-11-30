@@ -642,7 +642,11 @@ def run():
            [r for r in TA.carried_regressions(RA, RC) if r[0] == "rl_b_orig"], [])
     finally:
         del TA.MAIN_LOSS_OK["rl_b_orig"]
-    # the German retirement gate: a carried DE volume gone from the artifact counts -- unless reviewed
+    # the German retirement gate (2026-11-30, gate semantics): a carried DE volume whose ISBN this artifact exports
+    # under the id its redirect names is the same book re-keyed -- moved, not retired (DNB's set re-cataloguing
+    # re-keys dozens in a week); one whose ISBN is gone, or redirected to a line, counts
+    RC.execute("UPDATE volumes SET isbn13='9783000000011' WHERE tome_id='v_rl_e_later_1'")
+    RC.commit()
     RA.execute("DELETE FROM volumes WHERE tome_id='v_rl_e_later_1'")
     RA.commit()
     de_label = "more than %d carried German volumes retired in one build" % 0
@@ -651,15 +655,23 @@ def run():
         TA.FAILS.clear()
         with contextlib.redirect_stdout(io.StringIO()):
             TA.run_ids(rv_art, rv_carry)
-        eq("retired DE volume trips the gate", de_label in TA.FAILS, True)
-        TA.RETIRED_OK["v_rl_e_later_1"] = "test: reviewed"
+        eq("a DE volume whose ISBN is gone trips the gate", de_label in TA.FAILS, True)
+        sid = RA.execute("SELECT gcd_series_id FROM series WHERE tome_id='rl_e_later'").fetchone()[0]
+        RA.execute("INSERT INTO volumes (gcd_series_id, volume_number, isbn13, tome_id) VALUES (?, 1, '9783000000011', 'v_rl_e_later_1_rekeyed')", (sid,))
+        RA.execute("INSERT INTO id_redirect (old_tome_id, new_tome_id, entity, reason) VALUES ('v_rl_e_later_1', 'v_rl_e_later_1_rekeyed', 'volume', 'correction')")
+        RA.commit()
         TA.FAILS.clear()
         with contextlib.redirect_stdout(io.StringIO()):
             TA.run_ids(rv_art, rv_carry)
-        eq("RETIRED_OK takes the reviewed volume out of the count", de_label in TA.FAILS, False)
+        eq("a re-keyed DE volume (its ISBN exported under the redirect target) is not retired", de_label in TA.FAILS, False)
+        RA.execute("UPDATE volumes SET isbn13='9783000000028' WHERE tome_id='v_rl_e_later_1_rekeyed'")
+        RA.commit()
+        TA.FAILS.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            TA.run_ids(rv_art, rv_carry)
+        eq("a redirect to a volume of another ISBN still counts as retired", de_label in TA.FAILS, True)
     finally:
         TA.MAX_RETIRED_DE_VOLUMES = saved_max
-        TA.RETIRED_OK.pop("v_rl_e_later_1", None)
         TA.FAILS.clear()
     # within-work same-name lines: a NEW duplicate group fails -- unless reviewed
     row = RA.execute("SELECT * FROM series WHERE tome_id='rl_e_later'").fetchone()
