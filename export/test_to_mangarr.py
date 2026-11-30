@@ -621,6 +621,72 @@ def run():
        rc_export(True, *gate, carry_rows=[("Gate", "manga", "en", "EN", "w_g1")] * 2)["series"]["rl_g1"]["name"],
        "Gate (novel series)")
 
+    # ---- reviewed base-drift allowances (2026-11-30: DNB's set re-cataloguing week) ------------------------
+    # Each gate keeps tripping on unreviewed drift; an id a person reviewed and recorded with its reason passes.
+    import test_artifact as TA
+    rv_art = fixture_main_tie(artifact=True)
+    rv_carry = rv_art + ".carry"
+    shutil.copy(rv_art, rv_carry)
+    RA, RC = sqlite3.connect(rv_art), sqlite3.connect(rv_carry)
+    RC.execute("UPDATE series SET is_main=1 WHERE tome_id='rl_b_orig'")       # the carry's main
+    RC.execute("UPDATE series SET is_main=0 WHERE tome_id='rl_a_kai'")
+    RC.commit()
+    RA.execute("UPDATE series SET is_main=1 WHERE tome_id='rl_a_kai'")        # lost to the LATER line
+    RA.execute("UPDATE series SET is_main=0 WHERE tome_id='rl_b_orig'")
+    RA.commit()
+    eq("E1: a main lost to a later line is a regression without a reviewed reason",
+       [r[:2] for r in TA.carried_regressions(RA, RC) if r[0] == "rl_b_orig"], [("rl_b_orig", "is_main lost")])
+    TA.MAIN_LOSS_OK["rl_b_orig"] = "test: reviewed"
+    try:
+        eq("E1: MAIN_LOSS_OK explains the lost slot (and the alias rows that follow it)",
+           [r for r in TA.carried_regressions(RA, RC) if r[0] == "rl_b_orig"], [])
+    finally:
+        del TA.MAIN_LOSS_OK["rl_b_orig"]
+    # the German retirement gate: a carried DE volume gone from the artifact counts -- unless reviewed
+    RA.execute("DELETE FROM volumes WHERE tome_id='v_rl_e_later_1'")
+    RA.commit()
+    de_label = "more than %d carried German volumes retired in one build" % 0
+    saved_max, TA.MAX_RETIRED_DE_VOLUMES = TA.MAX_RETIRED_DE_VOLUMES, 0
+    try:
+        TA.FAILS.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            TA.run_ids(rv_art, rv_carry)
+        eq("retired DE volume trips the gate", de_label in TA.FAILS, True)
+        TA.RETIRED_OK["v_rl_e_later_1"] = "test: reviewed"
+        TA.FAILS.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            TA.run_ids(rv_art, rv_carry)
+        eq("RETIRED_OK takes the reviewed volume out of the count", de_label in TA.FAILS, False)
+    finally:
+        TA.MAX_RETIRED_DE_VOLUMES = saved_max
+        TA.RETIRED_OK.pop("v_rl_e_later_1", None)
+        TA.FAILS.clear()
+    # within-work same-name lines: a NEW duplicate group fails -- unless reviewed
+    row = RA.execute("SELECT * FROM series WHERE tome_id='rl_e_later'").fetchone()
+    cols = [r[1] for r in RA.execute("PRAGMA table_info(series)")]
+    d = dict(zip(cols, row))
+    d["gcd_series_id"] = RA.execute("SELECT MAX(gcd_series_id) + 1 FROM series").fetchone()[0]
+    d["tome_id"] = "rl_dup_test"
+    RA.execute("INSERT INTO series(%s) VALUES(%s)" % (",".join(d), ",".join("?" * len(d))), list(d.values()))
+    RA.commit()
+    dup_label = "lines of one work, language and medium sharing a name (new or grown)"
+    dup_key = (d["tome_work_id"], d["language"], d["medium"], d["name"].lower())
+    TA.FAILS.clear()
+    with contextlib.redirect_stdout(io.StringIO()):
+        TA.name_collisions(RA, RC)
+    eq("a new same-name pair trips the round C name gate", dup_label in TA.FAILS, True)
+    TA.NAME_DUP_OK[dup_key] = "test: reviewed"
+    try:
+        TA.FAILS.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            TA.name_collisions(RA, RC)
+        eq("NAME_DUP_OK passes the reviewed pair", dup_label in TA.FAILS, False)
+    finally:
+        del TA.NAME_DUP_OK[dup_key]
+        TA.FAILS.clear()
+    RA.close()
+    RC.close()
+
     if FAILS:
         print("FAILED: " + ", ".join(FAILS))
         sys.exit(1)

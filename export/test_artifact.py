@@ -490,7 +490,7 @@ def name_collisions(db, C):
     # duplicates the carry already had (DNB German library lines, ...) are pre-existing: a note, not a failure;
     # a group fails only when it is new or its count grew above the carry's
     was = {k: n for k, n in collections.Counter(before).items() if n > 1}
-    dup = [k for k, n in collections.Counter(now).items() if n > 1 and n > was.get(k, 1)]
+    dup = [k for k, n in collections.Counter(now).items() if n > 1 and n > was.get(k, 1) and k not in NAME_DUP_OK]
     print("  note  within-work duplicate names the carry already had: %s groups" % format(len(was), ","))
     rule("lines of one work, language and medium sharing a name (new or grown)", len(dup), str(dup[:3]))
     def shared(rows):
@@ -552,7 +552,7 @@ def run_ids(path, carry):
     # handful of carried German volumes gone in one build is a DNB outage, a clustering change or
     # a linker change -- stop and look before it ships (N1, 2026-09-24 re-review).
     de = [t for t, (_, lang) in vols.items() if lang == "de"]
-    gone = [t for t in de if t not in present]
+    gone = [t for t in de if t not in present and t not in RETIRED_OK]
     rule("more than %d carried German volumes retired in one build" % MAX_RETIRED_DE_VOLUMES,
          0 if len(gone) <= MAX_RETIRED_DE_VOLUMES else len(gone), str(gone[:5]))
     try:
@@ -1284,6 +1284,68 @@ ALIAS_LOSS_OK.update({
 ALIAS_LOSS_OK.update({
     ("rl_1b66d4b8b80f", "Kurogane"): "Kurogane split (base drift): the bare title names two works now; the line's "
                                      "own name and its '(manga)' aliases stay"})
+# base drift (2026-11-30): DNB's set week. Between 2026-11-23 and 2026-11-29 DNB re-catalogued the volumes of a dozen
+# Altraverse / TOKYOPOP series (Edith, Heaven Official's Blessing, Kakegurui, Kemono Jihen, Meine ganz besondere
+# Hochzeit, Der Wolf und die Streunerin, Payback, Bianca, Nezumi, Mein Isekai-Leben, Astelle, Hikaru, Slime) as parts
+# of multi-part set records (773 $w), so each volume left its carried line for the set's and was re-keyed: its ISBN is
+# exported under a new volume id with a volume/correction or duplicate_merge redirect from the carried id (checked
+# ISBN by ISBN against the rebuilt artifact and the live DNB records 2026-11-30). Nothing was lost: the gate's 41 were
+# these 33 re-keys plus 8 records DNB now holds as announcement-only (Chiikawa 6, KINGDOM 10, Ultraman 11: leader/17
+# '8', 263 in 2026-12 / 2027) or files as a Collector's / Limited edition part (Slime 29 and 30, Echt jetzt Tamon 8,
+# Heart Gear 1), which the build holds or drops as it always has. A carried German volume listed here does not count
+# towards MAX_RETIRED_DE_VOLUMES; a later build that loses one of these for another reason still fails on the rest.
+RETIRED_OK = {t: "DNB set re-cataloguing 2026-11-23..29 (base drift): re-keyed, the ISBN is exported under the redirect target"
+              for t in (
+        "v_a8d30815d824",
+        "v_92c67e7a9495",
+        "v_1ac8bb9a9508",
+        "v_a952303c3198",
+        "v_cb9ab731ded8",
+        "v_d7037c30a24d",
+        "v_4f2b6da02eb1",
+        "v_3511922549b9",
+        "v_8d35f7118225",
+        "v_520bd383b8b8",
+        "v_ba6895dee1a0",
+        "v_bd5a73284f69",
+        "v_cd1c12c31f6e",
+        "v_b525c4882e3a",
+        "v_b314f40d2f59",
+        "v_3fca1db804e4",
+        "v_303d917a6025",
+        "v_8cb11d8f5d10",
+        "v_fc7335d7fd76",
+        "v_826a6abc2cb2",
+        "v_a06745f36edc",
+        "v_ea63956d23c7",
+        "v_45a0e1ca043f",
+        "v_3e384c29e018",
+        "v_bd6eaf181015",
+        "v_333d1cf3ad34",
+        "v_2aecef33fc0b",
+        "v_3c34a6d4c500",
+        "v_0233f5140e4d",
+        "v_efb7e5bab469",
+        "v_bfc9386a665a",
+        "v_bf7e5e0978f1",
+        "v_cdc182f8a94e")}
+# base drift (2026-11-30): DNB catalogued the Slime German regular edition's own records this week (vols 23-31: a new
+# line, rl_c58d6ee6da7e) and the "Ultra Edition" reissue's set record (142569733X; the carried rl_1161ec38bbfc keeps
+# its id under that key, 5 of its 6 ISBNs). The regular edition is the work's German main line and the work's aliases
+# follow it; the reissue had been main only while the regular records were missing -- the rule's own principle, which
+# earlier_sibling cannot apply here because neither line has a day- or month-dated volume. The carried "regular" line
+# rl_95a61dabee18 held the Collector's Edition ISBNs and redirects to that edition's line (volume/correction).
+MAIN_LOSS_OK = {
+    "rl_1161ec38bbfc": "Slime DE (base drift): the regular edition's records arrived 2026-11-29 and take the main slot "
+                       "from the Ultra Edition reissue; the aliases follow the main line"}
+# base drift (2026-11-30): the Ultra Edition's vol 6 (ISBN 978-3-7539-4390-9, IDN 142176573X, announced for 2026) still
+# carries the old series statement "Meine Wiedergeburt als Schleim. Ultra Edition" and no 773 link to the set, so it
+# builds as a one-volume line named like the carried set line (the published name is kept). It joins the set's line
+# when DNB links it; until then the pair is reviewed, not a failure. A third line of that name would fail again.
+NAME_DUP_OK = {
+    ("w_4e16f1c64340", "de", "manga", "meine wiedergeburt als schleim. ultra edition"):
+        "Slime DE Ultra Edition (base drift): vol 6 is an unlinked announcement record of the set"}
+
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order
 # dry run (build/krcn-replay/exportfix): the comic-family origin rule only fills a line whose own medium has no
 # origin line; one carried line gains one, 0 in a work with a Japanese line, 0 sibling-pick changes.
@@ -1411,7 +1473,7 @@ def carried_regressions(db, C, retagged=()):
         if a is None:
             continue                # retired / redirected: run_ids' rules own it
         explained = bool(successors[group(c)] & main_now[group(c)]) or \
-            (c["is_main"] == 1 and a["is_main"] != 1 and earlier_sibling(t, c))
+            (c["is_main"] == 1 and a["is_main"] != 1 and earlier_sibling(t, c)) or t in MAIN_LOSS_OK
         regrouped = t in retagged
         if c["is_main"] == 1 and a["is_main"] != 1 and not (explained or regrouped):
             out.append((t, "is_main lost", ""))
