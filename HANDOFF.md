@@ -1,5 +1,59 @@
 # HANDOFF — OpenTome
 
+## 2026-11-30 night — opentome-2026-11-30 LIVE; the housekeeping round (main 7ac54c4, 2 commits ahead of github, NOT pushed) — NEXT: Nick pushes, build-only run, publish on his go
+
+Nick pushed the gate commits 20:05Z; build-only 46502546936 was green (DNB live + refreshed, 32 cover swaps, every gate ok);
+he dispatched the publish (twice; the queued duplicate 46514524219 he cancelled on my note) and run 46514417679 published
+**opentome-2026-11-30** 21:21Z (13,153 series / 122,032 volumes; `metadata` re-pointed; Discord announce ran). Then: "do the
+housekeeping" = the four follow-ups of the midday note, done and verified together on the 11-30 artifact as carry
+(`build/manga-metadata.sqlite` is now that artifact; the 11-28 one is `build/manga-metadata.sqlite.published-20261128`).
+- **(3) Gate semantics (dff564d).** The German retirement rule exempts a carried volume whose ISBN this artifact exports
+  under the volume id its redirect names (the same book re-keyed); one whose ISBN is gone or redirected to a line still
+  counts; a mass ISBN-keeping re-key is MAX_MOVED_IDS' business. `RETIRED_OK` deleted. A fixture shaped before
+  volumes.isbn13 gets no exemption (try/except, as the function's other reads). Tests in export/test_to_mangarr.py (RED
+  on the old rule); on the 11-30 artifact built against the 11-28 carry the rule passes on its own (8 of the 41 count).
+- **(4) Stage 8a offline.** `python3 export/resolve_anilist.py build/manga-metadata.sqlite.new --carry
+  build/manga-metadata.sqlite` once online filled `.cache/anilist/` (18,048 files) for the new KR/CN works; the full
+  offline local rebuild now gets through 8a. CI fetches live anyway.
+- **(1) "Ultra Edition" is an edition marker (7ac54c4; dnb_marc.EDITION "ultra", FORMAT deluxe).** Found with a scratch run
+  of 3e (`cp build/opentome.db <scratch>; DNB_OFFLINE=1 python3 tier0/build_dnb.py <scratch> build/manga-metadata.sqlite`)
+  that the marker alone REGRESSES: Altraverse's regular set record 117083941X (29 vols) shares the regular signature
+  with the Ultra set (same 245$a, "Ultra Edition" only in 250), and the two sets' overlapping numbers kept the loose
+  regular-edition records (23, 25, 27, 29-32) from folding in -- they shipped as a separate "main" line (3 vols 11-28,
+  6 vols 11-30 = rl_c58d6ee6da7e). With the marker they fold into the set line, which has NEVER linked: its titles are
+  the long German title and DNB's transliteration "Tensei shitara suraimu datta ken", and the work's index holds no
+  German title and spells the romaji "Slime" (the stray linked through its own 246 "TENSEI SHITARA SLIME DATTA KEN").
+  Unlinked = not exported = the work would have lost its regular German line. Hence:
+- **corrections/lines.json link_work dnb:117083941X -> w_4e16f1c64340** (the sanctioned route for an unlinked German
+  line; reason in the entry). Result: the set line links via "correction" and `adopt_published_ids` hands it the
+  published id -- rl_c58d6ee6da7e now has 31 volumes (1-31) and is main; the Collector's Edition line is unchanged.
+- **(2) Announcement records join the line they name (7ac54c4; build_dnb.join_published_names).** A loose cluster (no set
+  record) whose signature -- folded name, publisher family, medium, edition -- is a carried SET line's published name
+  joins that line (disjoint numbers, one candidate). The set's published name is found through the carried line that
+  holds most of its ISBNs: the id a set continues under (rl_1161ec38bbfc <- dnb:142569733X) is decided later by
+  adopt_published_ids, so the key-derived id is not carried -- the first cut used it and joined nothing live. Result:
+  the Ultra Edition line rl_1161ec38bbfc has vols 1-6 (7 is HELD, 2027); the stray rl_bab8f66c035b redirects to it
+  (release_line/correction). The joins are recorded in meta dnb:stats["joined"] and replayed by the measure gate's
+  reload (export/measure_library.same_ids -> B.replay_joins): the first full rebuild failed 8d "DNB reload gives the
+  same ids: 3 in another line" because the reload has no carry.
+- **Allowances emptied:** MAIN_LOSS_OK (Slime Ultra main) and NAME_DUP_OK (Slime Ultra vol 6) of the midday note are
+  both resolved by the above; the dicts stay (the tests set their own entries).
+- **Verified:** tier0/test_dnb.py (marker x3, join x6, RED first), export/test_to_mangarr.py, the gate by hand, and TWO full
+  offline local rebuilds against the 11-30 carry (`ANILIST_OFFLINE=1 LOC_OFFLINE=1 BNF_OFFLINE=1 DNB_OFFLINE=1 bash
+  tier0/rebuild_all.sh`; logs build/rebuild-20261130-night.log = everything green but 8d before the replay,
+  build/rebuild-20261130-night2.log = exit 0: "artifact contract ok", "DNB reload gives the same ids: 21,918 member
+  records, 0 in another line", 32 cover swaps, redirects written 30). The artifact built there is
+  build/manga-metadata.sqlite.new.
+- **Gotchas:** a 3e scratch run overwrites build/dnb-review.tsv (a report, regenerated by every build). A 490 needs a $v to
+  be a series statement (series_statements) -- the first marker test built one without and read None.
+- **Next:** Nick pushes main (dff564d + 7ac54c4 + this note); I dispatch a build-only run (the catalogue workflow has no
+  push trigger); green -> publish on his go. Expect in the next publish: the Slime DE regular line grows 6 -> 31 volumes
+  under its id, the Ultra line 5 -> 6, one line redirect, and the gates green without reviewed lists.
+- **Left open (noted, not done):** the Slime spin-off set lines (Kleimans Rache, Das Leben im Land der Dämonen, Die
+  Schleim-Tagebücher) are unlinked for the same index reason -- candidates for link_work entries when someone reviews
+  them; 7b's "dropped N redirect(s) whose old id is present again" (32 on 11-30) is id flip-flop between builds when DNB
+  adds or removes set records -- worth a look at how line keys are chosen.
+
 ## 2026-11-30 — the cover-uploads round's build-only run hit DNB's set week; gates reviewed (main 7d754b7, NOT pushed) — NEXT: Nick pushes, build-only run, publish on his go
 
 Nick pushed the cover-uploads round (8254ecb) 11:01 CST; the catalogue workflow runs only on Sunday's schedule or
