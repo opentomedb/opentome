@@ -1,5 +1,43 @@
 # HANDOFF — OpenTome
 
+## 2026-11-30 — the cover-uploads round's build-only run hit DNB's set week; gates reviewed (main 7d754b7, NOT pushed) — NEXT: Nick pushes, build-only run, publish on his go
+
+Nick pushed the cover-uploads round (8254ecb) 11:01 CST; the catalogue workflow runs only on Sunday's schedule or
+by hand, so I dispatched build-only run 46468610649: the new stage ran clean ("cover uploads ok", 4a2 made zero
+requests on the seeded cache, "swapped 32 cover ids for a larger upload"), then the build failed the same four
+contract rules as Sunday's scheduled run 46289179459 (which ran on f82a512, notes-only after the 11-28 publish):
+taken_weak 2, E1 2 (rl_1161ec38bbfc), 41 carried German volumes retired, one new same-name pair
+(w_4e16f1c64340 de manga "meine wiedergeburt als schleim. ultra edition"). Cause: both runs reached
+services.dnb.de (the 11-28 publish run had it unreachable, 0 live requests) and DNB_REFRESH_DAYS=6 pulled 69 refreshed
+records (28,483 -> 28,505 -> 28,524): between 11-23 and 11-29 DNB re-catalogued the volumes of a dozen Altraverse /
+TOKYOPOP series as multi-part sets (773 $w). Reproduced on the Mac with the same flags (`ANILIST_OFFLINE=1
+LOC_OFFLINE=1 BNF_OFFLINE=1 DNB_REFRESH_DAYS=6 bash tier0/rebuild_all.sh`, carry = the published 11-28 artifact,
+log `build/rebuild-20261130-online.log`; stage 8a then dies on an AniList offline miss for new KR/CN works -- local
+only, re-record the fixtures when wanted; the gate was run by hand: `python3 export/test_artifact.py
+build/manga-metadata.sqlite.new build/opentome.db build/manga-metadata.sqlite`).
+- **Reviewed, ISBN by ISBN against the live DNB records (SRU `num=<isbn>` / `idn=<idn>`):** the two weak takes are
+  the documented set-split shape (Edith vols 2-4 -> set 1382833369, line now vol 5's record 1412477042; Heaven
+  Official's Blessing Animation Manhua vols 3-5 -> set 1370329571, line now vols 6-7 keyed 1401820514) ->
+  `krcn_linker_labels.json` taken_ok + taken_ok_why. Of the 41 "retired" German volumes, 33 are re-keyed with the
+  ISBN exported under the redirect target (volume/correction or duplicate_merge) and 8 are now announcement-only
+  (Chiikawa 6, KINGDOM 10, Ultraman 11; leader/17 '8', 263 in 2026-12 / 2027) or Collector's / Limited edition parts
+  (Slime 29 and 30 -- DNB numbers both "29" --, Echt jetzt Tamon 8, Heart Gear 1) -> `RETIRED_OK` (the 33). Slime DE:
+  DNB now has the regular edition's own records (vols 23, 25, 27, 29-31: a NEW line rl_c58d6ee6da7e, main) and the
+  Ultra Edition reissue's set record 142569733X (the carried rl_1161ec38bbfc continues under it, 5 of 6 ISBNs); the
+  carried "regular" line rl_95a61dabee18 had held the Collector's Edition ISBNs and redirects to that edition's new
+  line rl_e5bce42acbd1 -> `MAIN_LOSS_OK` (the aliases follow the main line; earlier_sibling cannot see it, no
+  day/month dates). Ultra vol 6 (IDN 142176573X, announced 2026) still carries the old 490 "Meine Wiedergeburt als
+  Schleim. Ultra Edition" and no 773, so it builds as a one-volume line named like the set line -> `NAME_DUP_OK`
+  (self-resolving once DNB links it). Each allowance is consulted by its rule only; tests for all three in
+  export/test_to_mangarr.py (RED on the old gate, GREEN now); the gate on the reproduced artifact passes the four
+  rules (its only FAILs are the two local-artifact ones, anilist pins / mal_id, because 8a did not run).
+- **Not done, worth a round:** (1) "Ultra Edition" is not an EDITION marker (dnb_marc.EDITION), so the set line is
+  not an edition line; (2) an announcement record whose 490 equals a carried line's published name could join that
+  line instead of forming a stray (build_dnb has no cluster_with for German lines); (3) the German retirement gate
+  counts re-keys with a surviving ISBN -- a reviewed allowance keeps the tripwire, a rule change would loosen it.
+- **Next:** Nick pushes main (7d754b7 + this note); I dispatch a build-only run; green -> publish on his go. The
+  catalogue's cover stage is already proven on CI; the next publish ships the 32 swaps and this drift.
+
 ## The larger Open Library upload per edition -- **BUILT 2026-11-29 evening (main 1bf1d3c local, 7 commits ahead of github/main, NOT pushed -- Nick's push, then a green build-only CI run, then publish on his go); CI cache seed REGENERATED and uploaded (seed-cache run 46325967095)**
 
 Nick, after the Mangarr cover measurement: "I'd rather have it out of the way." The catalogue names one Open
