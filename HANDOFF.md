@@ -1,5 +1,37 @@
 # HANDOFF — OpenTome
 
+## 2026-12-01 evening (4) — DNB channel 5: print volumes DNB holds only as e-books — **WAITS ON NICK'S PUSH** (5f8187b + this commit, with c582ebe, cf5716e, 108c480, e88b57b below), then build-only CI (first run: ~400 DNB requests, ~20 min, once), then his publish dispatch
+
+Nick, on "German Conan 86-98 are not in DNB": "Is there something that can be done?"
+- **Finding:** DNB holds no print record for those 13 volumes (checked live by title and author), but does hold their
+  e-books, and each e-book's 776 names the print ISBN ("Elektronische Reproduktion von" / "Erscheint auch als
+  Druck-Ausgabe"). Same hole: ~470 print ISBNs of one publisher (60 series, mostly 2016-2021); 9 of 10 sampled by ISBN
+  are absent from DNB altogether. docs/dnb-design.md had listed this hole since 09-24 ("no completeness claim").
+- **Channel 5 (tier0/dnb_enumerate.EBOOK_CHANNELS + bridge_ebooks):** the Japanese-origin and imprint e-books
+  (11,572, 142 requests cold, year-sliced and cached like channels 1-2). An e-book whose one print ISBN no print record
+  holds becomes that print volume: print ISBN, e-book number/pages, no set link, the e-book's year typed `digital`
+  (an upper bound: 810/811 pairs). Not bridged: < 300 days before the newest record (deposit lag p90 293), a 776 $w
+  (DNB holds the print record), ambiguous ISBNs or numbers.
+- **Evidence rule (build_dnb.shape_line):** e-book titles and numbering do not always mirror print (re-bridging known
+  pairs: only 82% right). A bridged volume ships only in a line where >= 2 print volumes are named by an e-book under
+  their own number, >= 4 per one named otherwise, decided before numbering; then 346/347 and 328/329 right (two
+  seeds), none on a wrong number. Print always keeps its number; a bridged volume never keys, names or titles a line;
+  a bridged-only line never ships; recovery ignores bridged records.
+- **Channel 4 fix:** its `partof=` batches lacked `bbg=A*` (31 audio discs + 1 e-book came in, dropped later by luck).
+- **Measured** (full offline rebuild on the live 15:56Z carry; all 18 suites, contract, audited lines, measure gate --
+  DNB reload 22,865 members, 0 moved): +86 German volumes in 11 lines, all `digital`; German volumes 14,304 -> 14,390,
+  total 122,313 -> 122,399; German Conan 95 -> 108 (1-108 complete); no volume lost or changed except 2 Wikipedia
+  volumes gaining a page count; ids moved 40 / retired volumes 18, the same as round (3). One main-slot move reviewed
+  (MAIN_LOSS_OK rl_7b27e45fd77b: a first edition completed past a later 3-volume printing).
+- **Reviews:** fresh opus reviewer -- 3 important (recovery blocked by bridged ISBNs; a bridged volume could take a
+  print announcement's / limited edition's number, and drop it for good when evidence failed; one slip dropped a whole
+  line) + 2 minor (clock-dependent age, a 776 $n phrasing) -- all fixed RED -> GREEN. Grok and Gemini on the design:
+  both pushed the age hold, $w, and "never a bridged-only line"; adopted.
+- **Ruling:** no "published bridged volumes stay" stickiness (reviewer suggestion); the 4:1 tolerance makes a flip
+  need several contradicting e-books, and a mass retirement still trips the German retirement cap.
+- **Next for CI:** the first run must reach DNB (channels 4 + 5 cold, ~400 requests); an unreachable-DNB run without
+  those cached result sets fails stage 3e loudly (by policy).
+
 ## 2026-12-01 evening (3) — line names, DNB channel 4, a spin-off novel — **WAITS ON NICK'S PUSH** (108c480 + this commit, with c582ebe and cf5716e below), then build-only CI, then his publish dispatch
 
 Nick: "Keep working on it until nothing left is open" (after the serial-record round).
@@ -30,8 +62,8 @@ Nick: "Keep working on it until nothing left is open" (after the serial-record r
   editions take their work's main slot (MAIN_LOSS_OK, reviewed).
 - **Spin-off novel line (corrections/lines.json):** rl_448068d556ce retagged light_novel (DNB codes it as manga; its
   credit "Roman: <novelist>" is unique in the 31.6k records, so a correction, not a rule); ORIG_CHANGE_OK entry.
-- **Checked:** German Conan vols 86-98 are not in DNB at all (`tit="Detektiv Conan"`, 189 live records); vol 58 was,
-  and channel 4 brings it.
+- **Checked:** German Conan vols 86-98 have no DNB print record (`tit="Detektiv Conan"`, 189 live records); vol 58 had,
+  and channel 4 brings it. (Round (4) above: DNB holds 86-98 as e-books; channel 5 bridges them.)
 - **Measured** (full offline rebuild on the live 15:56Z carry): all 18 suites, artifact contract, audited-lines replay,
   measure gate (DNB reload 22,327 members, 0 moved), KR/CN reload -- all pass; moved ids 40 (the serial round's
   stubs and extras); series 13,155 -> 13,135; volumes 122,083 -> 122,313.
