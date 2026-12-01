@@ -1,5 +1,24 @@
 # HANDOFF — OpenTome
 
+## 2026-12-01 afternoon — the alias round's follow-ups — main 79d4175, NOT pushed — NEXT: Nick pushes, build-only run, publish on his go
+
+Nick: "fix the smaller follow-ups too".
+- **Done (79d4175, alias policy 3):** a subtitle-cut head two works produce goes to neither ("Transformers", "Shingeki no
+  Kyojin" on Attack on Titan's spin-offs, "JoJo's Bizarre Adventure" on each Part, comma fragments "Goodbye"/"Love");
+  68 heads, 264 rows; spot-checked losses are all spin-offs losing their franchise's name, the main works keep theirs.
+  A one-character normalize() form is no search key ("3" from ルパン3世): 159 rows. E1 explains a lost head of a
+  surviving row under a policy bump. Real data against the live 14:01 artifact: export + AniList stages + gate pass,
+  aliases 67,303 -> 66,880, AniList binds unchanged. Earlier rejected: dropping heads the work's own title does not
+  start with -- measured, it removed 1,969 incl. real short names ("Grappler Baki", "Tsubasa Chronicle") and kept junk.
+- **Not fixable by a correction -- the Slime spin-off German lines** (Kleimans Rache dnb:1317097807, Das Leben im Land der
+  Dämonen dnb:1344306934 + its 2-volume tail dnb:142176606X, Die Schleim-Tagebücher dnb:1189180863): the catalogue has
+  no work for any Slime spin-off (only w_4e16f1c64340, the main series), and a link_work to the main work would file
+  them as editions of the main series. They stay unlinked until the catalogue has spin-off works (a Wikipedia article
+  per spin-off, or a library-born work path for JP spin-offs -- neither exists today).
+- **Found on the way, not fixed:** the German line "Detektiv Conan" (rl_1396fa018ef9, main DE line) sits under the Police
+  Academy Arc spin-off's work w_f93be21078ba, not under Case Closed w_7aeb11df130f -- a German line linked to the wrong
+  work; a candidate for a link_work correction after a look at its DNB records.
+
 ## 2026-12-01 — alias hygiene (TypNull's two #corrections threads) + a second UTC clock fix — **PUBLISHED 14:01Z** as opentome-2026-12-01 again (Nick's dispatch 46661221124 after build-only 46658770261; the second build of the day replaces the release's assets, sha 6ee946f9…, 13,152 series / 122,060 volumes, 67,249 aliases; Mangarr takes a same-label artifact with a new sha256 as newer, MetadataUpdateService D5). **Thread replies POSTED 14:35Z** as Dr. Awesome from Nick's Chrome on his "Post it" (msgs 1577332249630605444 and 1577332353666388061). Nothing owed.
 
 Nick: "Yes to both" (this round, and the Mangarr test-data scrub -- that one lives in the mangarr repo). The threads:
