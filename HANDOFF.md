@@ -1,6 +1,6 @@
 # HANDOFF — OpenTome
 
-## 2026-12-01 afternoon — the alias round's follow-ups — 79d4175 pushed by Nick; + the Slime spin-off links (NOT pushed) — NEXT: Nick pushes, build-only run, publish on his go
+## 2026-12-01 afternoon — the alias round's follow-ups + the Slime spin-off links — **PUBLISHED 15:56Z** as opentome-2026-12-01 (third build of the day; Nick's dispatch 46683616528 after build-only 46679420845 on a95c9a2; sha 43914c28…, 13,155 series / 122,083 volumes, 66,832 aliases). Nothing owed.
 
 Nick: "fix the smaller follow-ups too".
 - **Done (79d4175, alias policy 3):** a subtitle-cut head two works produce goes to neither ("Transformers", "Shingeki no
