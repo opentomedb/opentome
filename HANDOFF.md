@@ -1,5 +1,22 @@
 # HANDOFF — OpenTome
 
+## 2026-12-01 00:4xZ — the housekeeping publish FAILED at midnight; cause fixed (main +1, NOT pushed) — NEXT: Nick pushes, build-only run, publish on his go
+
+Nick pushed the round (54f45b2) 23:2xZ; build-only 46536948275 was green 23:28-23:36Z (every gate, reload check 0 moved,
+32 cover swaps, 13,151 series / 122,055 volumes). His publish dispatch 46544631457 at 00:22Z, same commit, same cache,
+0 live DNB requests, FAILED E1: `rl_448068d556ce` (Chainsaw Man DE, one volume dated 2022/year, the carried main) lost
+is_main and its 7 work aliases to `rl_f2cdeab9c71d`, whose only volume (no. 23) is "2026-12", month precision, type
+projected. The tie-break's `shipped_first_of` (export/to_mangarr.py) read "shipped" as `release_date <= DATE('now')`,
+and "2026-12" <= "2026-12-01" is true from midnight UTC. **Fix:** the lookup excludes `release_date_type = 'projected'`
+by type (its own comment already said an announced month is not a shipping date); fixture_main_tie gained an IT pair
+(year-dated vs projected last month; RED (0, 1) -> GREEN); a re-export of the pipeline DB with the clock past midnight
+keeps rl_448068d556ce main, E1 0. Lesson: any clock-dependent rule lets build-only and publish disagree across a day
+boundary -- keep such rules type-based. Another one noted, not changed: test_artifact's "projected dates more than 12
+months past" reads today while build_dnb dropped them at build time (PROJECTED_MAX_AGE); a build straddling midnight
+UTC could trip it (seen locally against yesterday's pipeline DB: 7).
+- **Next:** Nick pushes main; I dispatch build-only; green -> publish on his go. Everything in the section below still
+  applies.
+
 ## 2026-11-30 night — opentome-2026-11-30 LIVE; the housekeeping round (main 7ac54c4, 2 commits ahead of github, NOT pushed) — NEXT: Nick pushes, build-only run, publish on his go
 
 Nick pushed the gate commits 20:05Z; build-only 46502546936 was green (DNB live + refreshed, 32 cover swaps, every gate ok);
