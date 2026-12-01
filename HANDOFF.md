@@ -1,6 +1,6 @@
 # HANDOFF — OpenTome
 
-## 2026-12-01 — alias hygiene (TypNull's two #corrections threads) + a second UTC clock fix — main 454570d, 2 commits ahead of github, NOT pushed — NEXT: Nick pushes, build-only run, publish on his go, then the thread replies (his post)
+## 2026-12-01 — alias hygiene (TypNull's two #corrections threads) + a second UTC clock fix — **PUBLISHED 14:01Z** as opentome-2026-12-01 again (Nick's dispatch 46661221124 after build-only 46658770261; the second build of the day replaces the release's assets, sha 6ee946f9…, 13,152 series / 122,060 volumes, 67,249 aliases; Mangarr takes a same-label artifact with a new sha256 as newer, MetadataUpdateService D5). NEXT: the thread replies (Nick's post)
 
 Nick: "Yes to both" (this round, and the Mangarr test-data scrub -- that one lives in the mangarr repo). The threads:
 "Alternative titles that aren't titles" (1576874090478968842) and a table reply in "Anilist corrections" (1570627066414497852).
