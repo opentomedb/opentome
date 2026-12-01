@@ -58,7 +58,9 @@ for raw, want in (("1.", ("1", "int")), ("01", ("1", "int")), ("Vol. 3", ("3", "
                   ("Band 12", ("12", "int")), ("[...]", (None, "none")), ("1 - 3", ("1-3", "range")),
                   ("7.5", ("7.5", "decimal")), ("Teil 2", ("2", "int")), ("# 7", ("7", "int")),
                   ("2. / [Aus dem Japan. von X]", ("2", "int")), ("Bd. 3. / [Textbearb.: Y]", ("3", "int")),
-                  ("Númer 5", ("5", "int")), ("Song 2.", ("2", "int")), ("23 : Rubin und Saphir", ("23", "int"))):
+                  ("Númer 5", ("5", "int")), ("Song 2.", ("2", "int")), ("23 : Rubin und Saphir", ("23", "int")),
+                  # a serial's component parts count "year,number" (2026-12-01): volume 25 of 2021, not 2021.25
+                  ("2021,25", ("25", "int")), ("2024, 40.", ("40", "int")), ("7,5", ("7.5", "decimal"))):
     eq("canon_number %r" % raw, M.canon_number(raw), want)
 r = rec("1", ("245", [("a", "Naruto"), ("n", "5")]), ("490", [("a", "Naruto"), ("v", "6")]))
 eq("245$n wins over 490$v", M.volume_number(r)[:2], ("5", "int"))
@@ -111,6 +113,16 @@ eq("no 041, nothing said: unknown origin stays in scope (the linker decides)",
 eq("old DNB subject group 08 -> manga", M.classify(rec("1", ("082", [("a", "08")]))), "manga")
 eq("'Starter Pack' is a bundle", M.classify(rec("1", MANGA, ("245", [("a", "Hatsu Haru Starter Pack")]))), "bundle")
 eq("741.5 -> manga", M.classify(rec("1", MANGA)), "manga")
+# an artbook named in the subtitle (2026-12-01): "Mondscheinbote : artbook" shipped as a series' German main line
+eq("an extra named only in 245$b is an extra", M.classify(rec("1", MANGA, ("245", [("a", "Mondscheinbote"), ("b", "artbook")]))), "extra")
+eq("a 245$b without an extra word stays manga", M.classify(rec("1", MANGA, ("245", [("a", "Mondscheinbote"), ("b", "Roman")]))), "manga")
+# a volume WITH a bonus is a volume: "Mit Poster als Extra in der Erstauflage!", "1. Aufl., Erstaufl. mit Stickerseite"
+# (10 records, 2026-12-01, a German Conan volume among them)
+eq("a 250 bonus clause ('mit Poster ...') does not make a volume an extra",
+   M.classify(rec("1", MANGA, ("245", [("a", "Mondscheinbote"), ("n", "3")]), ("250", [("a", "Mit Poster als Extra in der Erstauflage!")]))),
+   "manga")
+eq("... an extra word before the clause still does",
+   M.classify(rec("1", MANGA, ("245", [("a", "Mondscheinbote")]), ("250", [("a", "Artbook-Ausgabe mit Schutzumschlag")]))), "extra")
 eq("GND content 'Comic' -> manga", M.classify(rec("1", ("655", [("a", "Comic")]))), "manga")
 eq("Thema FYS -> light novel", M.classify(rec("1", ("926", [("a", "FYS")]), ("926", [("a", "XAM")]))), "light_novel")
 eq("XAM + 'Light Novel' keyword -> light novel (XAM != manga)",
@@ -312,6 +324,36 @@ one = [rec("1600000001", JPN, MANGA, ("245", [("a", "Gogo monster")]), ("020", [
 kept, _ = B.select({r["cf"]["001"]: r for r in one})
 groups, _ = B.twins(kept)
 eq("an unnumbered one-shot is volume 1", B.shape_line("dnb:1600000001", groups, {})[0]["vols"][0]["number"], "1")
+# A SERIAL record (leader/07 's': DNB's record for a whole series, no ISBN, 300 "Bände") is a series head like a
+# multipart set record (2026-12-01): kept as a volume it became a fake ISBN-less "volume 1" line, and where volumes
+# point at it (773) their cluster's key "dnb:<serial idn>" was the key of its own one-record cluster -- the write
+# overwrote the volumes (8 series, 192 volumes) -- when the serial record is read after them
+ser = rec("1659999999", JPN, MANGA, ("245", [("a", "Mondscheinbote")]), ("264", [("b", "Altraverse GmbH")]),
+          ("300", [("a", "Bände")]))
+ser["leader"] = ser["leader"][:7] + "s" + ser["leader"][8:]
+eq("a serial record (leader/07 's') is a series head", M.is_parent(ser), True)
+srecs = {r["cf"]["001"]: r for r in [vol("165000000%d" % n, str(n), "97837539350%02d" % n, series="Mondscheinbote",
+                                           parent="1659999999") for n in (1, 2, 3)] + [ser]}
+sparents = {k: r for k, r in srecs.items() if M.is_parent(r)}
+skept, _ = B.select(srecs, sparents)
+sgroups, _ = B.twins(skept)
+scl = B.cluster(sgroups, sparents)
+eq("a serial record's volumes are one line under its id, the record itself no volume",
+   sorted((k, sorted(B._numbers(gs))) for k, gs in scl.items()), [("dnb:1659999999", ["1", "2", "3"])])
+# the overwrite itself fails loudly now: a record that is a 773 target AND a kept volume (a parent fetched as a
+# plain monograph) keys two clusters "dnb:<its idn>"
+mono = rec("1669999999", JPN, MANGA, ("245", [("a", "Mondscheinbote")]), ("264", [("b", "Altraverse GmbH")]))
+mrecs = {r["cf"]["001"]: r for r in [vol("166000000%d" % n, str(n), "97837539351%02d" % n, series="Mondscheinbote",
+                                           parent="1669999999") for n in (1, 2)] + [mono]}
+mkept, _ = B.select(mrecs, {})
+mgroups, _ = B.twins(mkept)
+try:
+    B.cluster(mgroups, {"1669999999": mono})
+    clash = None
+except AssertionError as e:
+    clash = str(e)
+eq("two clusters on one line key fail the build instead of one overwriting the other",
+   bool(clash and "dnb:1669999999" in clash), True)
 
 # ---- linker ----------------------------------------------------------------------------------
 cat = sqlite3.connect(":memory:")
@@ -500,6 +542,42 @@ eq("its volumes keep their published ids", sorted(r[0] for r in cat5.execute("SE
    sorted(r[0] for r in A.execute("SELECT tome_id FROM volumes WHERE gcd_series_id=1")))
 moved_c, orphans_c = B.redirects(cat5, art)
 eq("nothing moved, nothing orphaned", (cat5.execute("SELECT COUNT(*) FROM id_redirect").fetchone()[0], orphans_c), (0, []))
+# A published one-volume stub keyed by a SERIAL record (its ISBN-less fake "volume 1", 2026-12-01) whose key now holds
+# the real line: the line adopts the published German line holding its ISBNs, and the stub's id follows its key to
+# that line -- even when the stub was filed under another work (the German Conan stub sat under a spin-off's work,
+# whose Japanese main line the work fallback would have picked)
+SER = "1650000777"
+stub_id = B._id("rl_", "dnb:" + SER)
+art6 = os.path.join(tmp, "carry6.sqlite")
+A6 = sqlite3.connect(art6)
+A6.executescript("CREATE TABLE series (gcd_series_id INTEGER PRIMARY KEY, tome_id TEXT, tome_work_id TEXT, language TEXT, name TEXT);"
+                 "CREATE TABLE volumes (id INTEGER PRIMARY KEY, gcd_series_id INTEGER, volume_number INTEGER,"
+                 " tome_id TEXT, isbn13 TEXT);")
+A6.execute("INSERT INTO series VALUES(1, ?, 'w_se', 'de', 'Snowball Earth')", (old_rl,))
+A6.execute("INSERT INTO series VALUES(2, ?, 'w_spin', 'de', 'Snowball earth')", (stub_id,))
+A6.executemany("INSERT INTO volumes VALUES(?, 1, ?, ?, ?)", A.execute("SELECT id, volume_number, tome_id, isbn13 FROM volumes "
+                                                                      "WHERE gcd_series_id=1").fetchall())
+A6.execute("INSERT INTO volumes VALUES(9, 2, 1, 'v_stub1', NULL)")
+A6.commit()
+after6 = {k: dict(r, df=[f for f in r["df"] if f[0] != "773"] + [("773", " ", " ", [("w", "(DE-101)" + SER)])])
+          for k, r in before.items()}
+after6[SER] = rec(SER, JPN, TS, ("245", [("a", "Snowball earth")]), ("264", [("b", "Altraverse GmbH")]))
+after6[SER]["leader"] = after6[SER]["leader"][:7] + "s" + after6[SER]["leader"][8:]
+cat6 = sqlite3.connect(":memory:")
+cat6.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+cat6.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_se','Snowball Earth',?,?)", (T, T))
+cat6.execute("INSERT INTO claim VALUES('work','w_se','author',?,'wikipedia',NULL,'facts_only',?,'')",
+             (json.dumps(["Yuhiro Tsujitsugu"]), T))
+W6, wi6 = B.wiki_lines(cat6)
+l6, _, lost6 = B.build(after6, {}, L.Index(cat6), W6, wi6, carried={old_rl: "w_se", stub_id: "w_spin"},
+                       carried_isbns=B.carried_isbns(art6), carried_names=B.carried_names(art6))
+eq("the serial-keyed line adopts the published line holding its ISBNs", [(ln["key"], ln["rl_id"]) for ln in l6],
+   [("dnb:" + SER, old_rl)])
+B.load(cat6, l6, lost6, W6, wi6)
+moved6, orphans6 = B.redirects(cat6, art6)
+eq("the stub's id follows its key to that line (not retired, not orphaned)",
+   (cat6.execute("SELECT new_id, reason FROM id_redirect WHERE old_id=?", (stub_id,)).fetchone(), orphans6),
+   ((old_rl, "correction"), []))
 # a line holding a MINORITY of the published line's ISBNs mints its own id (7b decides the published one)
 A.execute("INSERT INTO volumes VALUES(3, 1, 3, 'v_old3', '9783753936024')")
 A.execute("INSERT INTO volumes VALUES(4, 1, 4, 'v_old4', '9783753936031')")
@@ -994,6 +1072,29 @@ A.commit()
 TA.FAILS[:] = []
 TA.run_ids(art, carry)
 eq("20 retired: within the allowance", TA.FAILS, [])
+# Reviewed line retirements (2026-12-01, test_artifact.RETIRED_LINES_OK): the cap counts the unlisted ones only
+carry7, art7 = os.path.join(pub, "carry7.sqlite"), os.path.join(pub, "art7.sqlite")
+C7, A7 = sqlite3.connect(carry7), sqlite3.connect(art7)
+for d in (C7, A7):
+    d.executescript("CREATE TABLE series (gcd_series_id INTEGER, tome_id TEXT, language TEXT);"
+                    "CREATE TABLE volumes (gcd_series_id INTEGER, tome_id TEXT);"
+                    "INSERT INTO series VALUES(1, 'rl_keep', 'de');")
+C7.executemany("INSERT INTO series VALUES(?, ?, 'de')", [(n + 2, "rl_r%02d" % n) for n in range(12)])
+A7.execute("CREATE TABLE id_redirect (old_tome_id TEXT, new_tome_id TEXT, reason TEXT, old_series_id INTEGER)")
+A7.executemany("INSERT INTO id_redirect VALUES(?, 'rl_keep', 'retired', ?)", [("rl_r%02d" % n, n + 2) for n in range(12)])
+C7.commit(); A7.commit()
+TA.FAILS[:] = []
+TA.run_ids(art7, carry7)
+eq("12 lines retired into their work's main line: over the cap",
+   any("carried lines retired" in f for f in TA.FAILS), True)
+TA.RETIRED_LINES_OK.update({"rl_r00": "test: reviewed", "rl_r01": "test: reviewed"})
+try:
+    TA.FAILS[:] = []
+    TA.run_ids(art7, carry7)
+    eq("... two of them reviewed: the other 10 are within the cap", TA.FAILS, [])
+finally:
+    del TA.RETIRED_LINES_OK["rl_r00"], TA.RETIRED_LINES_OK["rl_r01"]
+    TA.FAILS[:] = []
 
 # ---- a set filed in sections, German JP round (2026-11-07): the first-catalogued section stays the set ----
 # Pokémon / Gorgeous Carat shape: 245 $n '[...]' $p '<arc>' $n '1' ... each arc counted from 1. The published line

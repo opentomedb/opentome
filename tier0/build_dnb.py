@@ -374,6 +374,12 @@ def cluster(groups, parents):
     def emit(gs, parent_ids):
         key = "dnb:" + (min(parent_ids, key=idn_key) if parent_ids else
                         min((i for g in gs for i in g["idns"]), key=idn_key))
+        if key in out:
+            # a record that is a set's id AND a kept volume: writing on would drop the first cluster's volumes
+            # (serial records did this until 2026-12-01, dnb_marc.is_parent)
+            raise AssertionError("build_dnb.cluster: two clusters share the line key %s (%d and %d volumes; %s / %s)" % (
+                key, len(out[key]), len(gs), sorted(i for g in out[key] for i in g["idns"])[:4],
+                sorted(i for g in gs for i in g["idns"])[:4]))
         out[key] = gs
     for sig, d in by_sig.items():
         merged = []                      # [(parent ids, groups)], sets merged while disjoint
@@ -997,6 +1003,14 @@ def redirects(db, carry):
         if old_id != new_id and old_id not in redirected:
             db.execute("INSERT OR IGNORE INTO id_redirect VALUES(?,?,?,?,?)", (old_id, new_id, entity, reason, NOW))
             redirected.add(old_id)
+    # a line whose natural key would mint a published id but that ships under another (adopt_published_ids: a
+    # serial-keyed stub with no ISBNs, 2026-12-01): that id follows its key to the line, before any work fallback --
+    # the stub may have been filed under another work
+    try:
+        by_key = {_id("rl_", k): rid for k, rid in db.execute("SELECT key, rl_id FROM dnb_line WHERE rl_id IS NOT NULL")
+                  if rid in now}
+    except sqlite3.OperationalError:          # a catalogue without the staging table
+        by_key = {}
     retired_line = set()
     for tid in work_of:
         line = tid
@@ -1004,6 +1018,9 @@ def redirects(db, carry):
             votes = collections.Counter(isbn_to[i][0] for _, _, i in by_old[tid] if i in isbn_to)
             if votes:
                 line = votes.most_common(1)[0][0]
+                put(tid, line, "release_line", "correction")
+            elif by_key.get(tid, tid) != tid:
+                line = by_key[tid]
                 put(tid, line, "release_line", "correction")
             elif work_of[tid] in main_de:
                 line = main_de[work_of[tid]]

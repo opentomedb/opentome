@@ -80,8 +80,12 @@ def idn(r):
 
 
 def is_parent(r):
-    """A multi-part set record (bbg=Ac): the series head, not a volume."""
-    return len(r["leader"]) > 19 and r["leader"][19] == "a"
+    """A series head, not a volume: a multi-part set record (bbg=Ac, leader/19 'a') or a serial record
+    (leader/07 's': DNB catalogues some series as serials -- no ISBN, 300 "Bände", volumes pointing at it
+    by 773). Kept as a volume, a serial became a fake ISBN-less "volume 1" line, and its own cluster's key
+    overwrote its volumes' cluster (2026-12-01: 8 series, 192 volumes; tier0/test_dnb.py)."""
+    ld = r["leader"]
+    return (len(ld) > 19 and ld[19] == "a") or (len(ld) > 7 and ld[7] == "s")
 
 
 def is_announcement(r):
@@ -139,17 +143,22 @@ def isbns(r):
 _NUM_WORD = r"(?:vol(?:ume)?\.?|band|bd\.?|teil|nr\.?|no\.?|tome|buch|#|n[uú]mm?er|folge)"
 _RANGE = re.compile(r"(\d+)\s*(?:[-–/+]|und|bis|&)\s*(\d+)", re.I)
 _NUM = re.compile(r"^\s*\[?\s*(?:" + _NUM_WORD + r"\s*)?(\d{1,4})(?:[.,](\d{1,2}))?\s*\.?\s*\]?\s*$", re.I)
+# a serial's component parts count "year,number": "2021,25" is volume 25 (published 2021), not 2021.25
+_YEAR_NUM = re.compile(r"^(?:19|20)\d\d\s*,\s*(\d{1,3})\s*\.?$")
 # a trailing volume number on a bare 245$a: "Car Crush 02", "Die Monster Mädchen – Band 21"
 _TRAILING = re.compile(r"^(.*?\S)\s*(?:[,.:;–—-]\s*)?(?:" + _NUM_WORD + r"\s*)?(\d{1,3})\s*$", re.I)
 
 
 def canon_number(raw):
-    """'1.' / '01' / 'Vol. 3' / 'Band 3' -> ('1'|'3', 'int'); '7.5' -> ('7.5', 'decimal');
+    """'1.' / '01' / 'Vol. 3' / 'Band 3' / '2021,3' (year,number) -> ('1'|'3', 'int'); '7.5' -> ('7.5', 'decimal');
     '1 - 3' -> ('1-3', 'range'); anything else -> (None, 'none')."""
     # older records append the statement of responsibility: "2. / [Aus dem Japan. von ...]"
     s = clean(raw).split(" / ")[0].strip()
     if not s or not re.search(r"\d", s):
         return None, "none"
+    m = _YEAR_NUM.match(s)
+    if m:
+        return str(int(m.group(1))), "int"
     m = _RANGE.search(s)
     if m and int(m.group(2)) > int(m.group(1)):
         return "%d-%d" % (int(m.group(1)), int(m.group(2))), "range"
@@ -354,6 +363,18 @@ def _title_text(r):
                     + subs(r, "250", "a") + subs(r, "490", "a") + subs(r, "246", "a"))
 
 
+def _extra_text(r):
+    """The text an extra (artbook, guide, ...) is recognised in (2026-12-01): _title_text's fields, with
+      * the subtitle 245$b -- "Verliebter Tyrann : artbook" shipped as a series' German main line (22 records,
+        all artbooks, guidebooks and illustration books);
+      * a 250 bonus clause cut from "mit" on -- "Mit Poster als Extra in der Erstauflage!", "1. Aufl., Erstaufl.
+        mit Stickerseite": a volume WITH a poster is a volume (10 records, all volumes).
+    The bundle test keeps _title_text: "mit Schuber" there IS the product."""
+    return " ".join([clean(x) for x in subs(r, "245", "a") + subs(r, "245", "n") + subs(r, "245", "p")
+                     + subs(r, "245", "b") + subs(r, "490", "a") + subs(r, "246", "a")]
+                    + [re.sub(r"(?i)\bmit\b.*$", "", clean(x)) for x in subs(r, "250", "a")])
+
+
 def _box_020(f):
     """An 020 field that names a box or a case ($q 'Kassette 1', $c ', in Schuber, kart.')."""
     return any(BOXED.search(v) for c, v in f if c in ("q", "c"))
@@ -408,7 +429,7 @@ def classify(r):
     t = _title_text(r)
     if BUNDLE_TEXT.search(t) or boxed(r):
         return "bundle"
-    if EXTRA_TEXT.search(t):
+    if EXTRA_TEXT.search(_extra_text(r)):
         return "extra"
     if LN_THEMA & set(thema(r)):
         return "light_novel"

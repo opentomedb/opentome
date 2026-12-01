@@ -1,5 +1,43 @@
 # HANDOFF — OpenTome
 
+## 2026-12-01 evening (2) — DNB serial records, subtitle artbooks, bonus editions — **WAITS ON NICK'S PUSH** (with the Conan commit below), then build-only CI, then his publish dispatch
+
+Nick: "can you work on those now?" (the one-volume set-record lines and the missing German Conan volumes).
+- **Cause 1 (tier0/dnb_marc.is_parent):** DNB catalogues some series as SERIAL records (leader/07 's': 008 date range,
+  300 "Bände", never an ISBN -- all 40 in the data). The set test read leader/19 only, so a serial was kept as a
+  volume: an ISBN-less fake "volume 1" line (16 published), and where volumes point at it (773) the two clusters
+  shared the key "dnb:<serial idn>" and cluster()'s dict write dropped the volumes: 8 series, 192 volumes (German
+  Conan 85 of them). Fix: a serial is a series head; cluster() raises on a duplicate key (it can no longer drop
+  volumes silently). Grok and Gemini agreed on both (raise, not merge).
+- **Cause 2 (redirects):** a recovered line that adopts the published line holding its ISBNs (continuity) left the
+  stub's own-key id to the work fallback -- the Conan stub would have pointed at the Police Academy work's JP line.
+  A vanished carried id now follows its key (dnb_line) to the line shipping under it ('correction').
+- **Found on the way:** "2021,25" year,number counts (a serial's component parts, one series, 16 volumes) parsed as
+  2021.25 -> canon_number reads volume 25. An extra named only in 245$b ("<title> : artbook", 22 records, all
+  artbooks / guidebooks / illustration books, 7 of them published as German lines, one as a series' German main
+  line) -> extra. A 250 bonus clause ("Mit Poster als Extra in der Erstauflage!", "mit Stickerseite", 10 records,
+  all real volumes) no longer makes a volume an extra (German Conan vol 40 among them). Bundles still read 250 whole.
+- **Measured** (German stage against the live 15:56Z artifact; the KR/CN stage cannot rerun locally -- P25 id
+  assertion with or without the change -- and has no serial records; its classify delta is 2 artbooks, one published
+  line rl_78d988a4a143): groups clustered 21,706 of 21,706 (was 21,553 of 21,745); volumes 122,083 -> 122,238;
+  German Conan (Case Closed) vols 10 -> 94 (1-85 less 58, 99-108; 58 and 86-98 are not in DNB); 4 stubs became
+  their series' real lines under the stub's published id (5, 11, 23, 35 volumes), 2 merged into the published line
+  holding their ISBNs; 21 lines gone, every one redirected to its
+  work's German line: 10 stubs + 7 extras (reviewed in export/test_artifact.RETIRED_LINES_OK, which the 10-line cap
+  does not count), 2 stubs re-keyed to their merged line, 2 KR/CN-stage lines this local trial cannot build (CI
+  does). Gate passes; all 18 suites pass.
+- **Fresh-context review (opus): no correctness bugs** -- every rule re-run over all 31.6k cached DNB records: 3 link
+  changes (all Conan), 26 manga->extra all real extras, 10 extra->manga all real volumes, no key collision in either
+  round, by_key fires for the 2 re-keyed stubs only. Trade-offs it named, accepted: (1) a future record that volumes
+  point at by 773 but is neither a set nor a serial now STOPS stage 3e (and the measure gate) instead of dropping
+  volumes -- the build fails loud, the last release stays live; (2) "YYYY,N" assumes a running count (all 4 series
+  using it count straight through; a magazine restarting yearly would collide numbers); (3) the 2 re-keyed stubs'
+  fake "volume 1" ids redirect to the real volume 1 ('correction'), the 10 retired stubs' to their line; (4) the
+  orig-alias path runs only inside the prefix path.
+- **Not fixed, noted:** a German spin-off novel filed under its manga's name (a one-volume line, the former German main
+  line; the recovered 23-volume line now holds main). dnb:975017683 is the German *Detective Conan: Special Cases*
+  (Eiichi Yamagishi), unlinked -- right not to sit in the main line.
+
 ## 2026-12-01 evening — the German Detektiv Conan line linked to Case Closed — **WAITS ON NICK'S PUSH**, then build-only CI, then his publish dispatch
 
 Nick: "fix that to close everything" (the Conan misfile noted below).
@@ -18,10 +56,9 @@ Nick: "fix that to close everything" (the Conan misfile noted below).
   export/test_artifact.py: ALIAS_LOSS_OK (the main line drops its 8 Police Academy titles and takes Case Closed's 21),
   ORIG_CHANGE_OK (2 lines: origin rl_fa46f2d45ddb -> Case Closed's JP main rl_fd9c3f048e1f), NAME_DUP_OK (the pair
   shared the name "Detektiv Conan" under Police Academy already and moves together).
-- **Found, not fixed:** rl_71390872dac6 is the German set record shaped as an ISBN-less "volume 1" -- one of 16
-  exported one-volume set-record lines. Retiring them is
-  its own round (the gate allows 10 retired lines per build). The older German Conan volumes (1-98) sit in unlinked
-  DNB clusters without a 240 (dnb:975017683 18 vols, others), so the German line carries vols 99-108 only.
+- **Found here, fixed in the round above:** rl_71390872dac6 was a SERIAL record shaped as an ISBN-less "volume 1"
+  (one of 16 published), and the German Conan volumes 1-85 were not "unlinked" -- cluster() dropped them. The
+  NAME_DUP_OK entry and rl_71390872dac6's ORIG_CHANGE_OK entry added here are removed there: the pair is one line.
 - Local carry: build/manga-metadata.sqlite = the live 15:56Z artifact (43914c28); the 14:01 one kept as
   build/manga-metadata.sqlite.published-20261201-1401.
 
@@ -87,7 +124,7 @@ Spec: docs/superpowers/specs/2026-12-01-alias-hygiene-design.md (git-ignored, lo
 
 Nick pushed the round (54f45b2) 23:2xZ; build-only 46536948275 was green 23:28-23:36Z (every gate, reload check 0 moved,
 32 cover swaps, 13,151 series / 122,055 volumes). His publish dispatch 46544631457 at 00:22Z, same commit, same cache,
-0 live DNB requests, FAILED E1: `rl_448068d556ce` (Chainsaw Man DE, one volume dated 2022/year, the carried main) lost
+0 live DNB requests, FAILED E1: `rl_448068d556ce` (a German line, one volume dated 2022/year, the carried main) lost
 is_main and its 7 work aliases to `rl_f2cdeab9c71d`, whose only volume (no. 23) is "2026-12", month precision, type
 projected. The tie-break's `shipped_first_of` (export/to_mangarr.py) read "shipped" as `release_date <= DATE('now')`,
 and "2026-12" <= "2026-12-01" is true from midnight UTC. **Fix:** the lookup excludes `release_date_type = 'projected'`

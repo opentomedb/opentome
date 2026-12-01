@@ -461,6 +461,20 @@ MAX_RETIRED_DE_VOLUMES = 25
 # count; a work that vanishes without being listed there counts (and fails the lost-ids rule).
 MAX_RETIRED_VOLUMES = 100
 MAX_RETIRED_LINES = 10
+# Reviewed line retirements, {tome_id: reason}: not counted against MAX_RETIRED_LINES (each still has to resolve).
+# 2026-12-01 (reviewed one by one on the German-stage trial against the 15:56Z artifact; each retires into its work's
+# German main line): ten one-volume stubs a SERIAL record made (dnb_marc.is_parent: the series record shipped as an
+# ISBN-less "volume 1"), and seven artbook / illustration-book lines named so only in 245$b (dnb_marc._extra_text),
+# plus the KR/CN round's one (stage 3f).
+RETIRED_LINES_OK = {
+    **{t: "serial-record stub: an ISBN-less fake volume 1 of the series record (dnb_marc.is_parent, 2026-12-01)"
+       for t in ("rl_a7dc82a07017", "rl_8cfe82a677f8", "rl_692e37f14025", "rl_bbf614809c5d", "rl_e2f1d68f5150",
+                 "rl_5698b6adf9a7", "rl_2356e4501539", "rl_5ed3ebf7feef", "rl_713b4050e436", "rl_8c47e035c984")},
+    **{t: "an artbook / illustration book named in 245$b, not a volume (dnb_marc._extra_text, 2026-12-01)"
+       for t in ("rl_04b1375feabd", "rl_26a7c2e9e0ab", "rl_2d3d831b81ab", "rl_4ba58b39b3a8", "rl_8992d721af06",
+                 "rl_b868f7983257", "rl_e78b00d859af")},
+    "rl_78d988a4a143": "KR/CN round: an artbook named in 245$b, not a volume (dnb_marc._extra_text, 2026-12-01)",
+}
 # Moved (re-keyed or merged) carried ids of any kind. Generous -- this round moved 261 -- but a
 # mass re-key (a title rule touching thousands of names) must not ship green because every id
 # found a successor; the count is always printed.
@@ -575,7 +589,7 @@ def run_ids(path, carry):
     rule("more than %d carried volumes retired in one build (every market)" % MAX_RETIRED_VOLUMES,
          0 if len(retired) <= MAX_RETIRED_VOLUMES else len(retired), str(retired[:5]))
     line_now = {r[0] for r in db.execute("SELECT tome_id FROM series")}
-    retired_lines = [t for t in lines if t not in present and t not in exempt
+    retired_lines = [t for t in lines if t not in present and t not in exempt and t not in RETIRED_LINES_OK
                      and (red.get(t) not in line_now or reason.get(t) == "retired")]
     rule("more than %d carried lines retired in one build (every market)" % MAX_RETIRED_LINES,
          0 if len(retired_lines) <= MAX_RETIRED_LINES else len(retired_lines), str(retired_lines[:5]))
@@ -1295,8 +1309,9 @@ ALIAS_LOSS_OK.update({
 ALIAS_LOSS_OK.update({
     ("rl_1b66d4b8b80f", "Kurogane"): "Kurogane split (base drift): the bare title names two works now; the line's "
                                      "own name and its '(manga)' aliases stay"})
-# the German Detektiv Conan fix (2026-12-01, see NAME_DUP_OK): the German main line leaves the Police Academy Arc work
-# and its titles with it; it takes Case Closed's ("Detective Conan", "Case Closed", ...)
+# the German Detektiv Conan fix (2026-12-01, tier0/dnb_link.py orig-alias+author): the German main line leaves the
+# Police Academy Arc work (w_f93be21078ba) for Case Closed (w_7aeb11df130f) under its published id, and its titles
+# with it; it takes Case Closed's ("Detective Conan", "Case Closed", ...)
 ALIAS_LOSS_OK.update({
     ("rl_1396fa018ef9", a): "German Detektiv Conan fix: a Police Academy Arc title, not this line's work"
     for a in ("Detective Conan: Police Academy Arc", "Detective Conan: Police Academy Arc - Wild Police Story",
@@ -1310,15 +1325,7 @@ ALIAS_LOSS_OK.update({
 # Edition marker (dnb_marc.EDITION), build_dnb.join_published_names and the lines.json link_work for the regular set
 # record give the work one 31-volume regular main line under its published id and the reissue its vol 6.
 MAIN_LOSS_OK = {}
-# The German Detektiv Conan fix (2026-12-01, tier0/dnb_link.py orig-alias+author): DNB's "Meitantei Conan" is Case
-# Closed's alias, not a truncated spin-off romaji, so both German Conan lines move from the Police Academy Arc work
-# (w_f93be21078ba) to Case Closed (w_7aeb11df130f) under their published ids. The pair shared its name under Police
-# Academy already; the one-volume rl_71390872dac6 is the series' set record shaped as an ISBN-less volume 1 (one of
-# 16 such exported set-record lines, a separate matter), the main line rl_1396fa018ef9 holds vols 99-108.
-NAME_DUP_OK = {
-    ("w_7aeb11df130f", "de", "manga", "detektiv conan"): "the German Conan pair moved from the Police Academy Arc "
-                                                         "work with the 2026-12-01 linker fix; same names as published",
-}
+NAME_DUP_OK = {}
 
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order
 # dry run (build/krcn-replay/exportfix): the comic-family origin rule only fills a line whose own medium has no
@@ -1331,7 +1338,7 @@ ORIG_CHANGE_OK = {       # (tome_id, old orig tome_id, new orig tome_id): a late
 ORIG_CHANGE_OK.update({
     (t, "rl_fa46f2d45ddb", "rl_fd9c3f048e1f"): "German Detektiv Conan fix (2026-12-01): the line moves from the Police "
                                                "Academy Arc work to Case Closed, whose Japanese main line is its origin"
-    for t in ("rl_1396fa018ef9", "rl_71390872dac6")})
+    for t in ("rl_1396fa018ef9",)})
 # E2: a bare language name is never an alias or a title (a LoC 880 kept its 240 $l: "멸망 이후의 세계. English",
 # whose normalize() is 'english'). English, French and German forms.
 LANG_NAMES = ("english", "korean", "chinese", "japanese", "french", "german",
