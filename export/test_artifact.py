@@ -1295,13 +1295,30 @@ ALIAS_LOSS_OK.update({
 ALIAS_LOSS_OK.update({
     ("rl_1b66d4b8b80f", "Kurogane"): "Kurogane split (base drift): the bare title names two works now; the line's "
                                      "own name and its '(manga)' aliases stay"})
+# the German Detektiv Conan fix (2026-12-01, see NAME_DUP_OK): the German main line leaves the Police Academy Arc work
+# and its titles with it; it takes Case Closed's ("Detective Conan", "Case Closed", ...)
+ALIAS_LOSS_OK.update({
+    ("rl_1396fa018ef9", a): "German Detektiv Conan fix: a Police Academy Arc title, not this line's work"
+    for a in ("Detective Conan: Police Academy Arc", "Detective Conan: Police Academy Arc - Wild Police Story",
+              "Detective Conan: Police Academy Arc Wild Police Story",
+              "Detective Conan: Police Academy Arc – Wild Police Story", "Wild Police Story",
+              "detective conan police academy arc", "detective conan police academy arc wild police story",
+              "名探偵コナン 警察学校編 Wild Police Story")})
 # Reviewed allowances for E1 (main / local_name / alias loss) and for same-name lines, keyed by the rule that consults
 # them; each entry says why. Both emptied 2026-11-30 night: the Slime DE entries of that midday (the Ultra Edition
 # reissue holding the main slot; its vol 6 announcement as a one-volume twin) resolved the same day -- the Ultra
 # Edition marker (dnb_marc.EDITION), build_dnb.join_published_names and the lines.json link_work for the regular set
 # record give the work one 31-volume regular main line under its published id and the reissue its vol 6.
 MAIN_LOSS_OK = {}
-NAME_DUP_OK = {}
+# The German Detektiv Conan fix (2026-12-01, tier0/dnb_link.py orig-alias+author): DNB's "Meitantei Conan" is Case
+# Closed's alias, not a truncated spin-off romaji, so both German Conan lines move from the Police Academy Arc work
+# (w_f93be21078ba) to Case Closed (w_7aeb11df130f) under their published ids. The pair shared its name under Police
+# Academy already; the one-volume rl_71390872dac6 is the series' set record shaped as an ISBN-less volume 1 (one of
+# 16 such exported set-record lines, a separate matter), the main line rl_1396fa018ef9 holds vols 99-108.
+NAME_DUP_OK = {
+    ("w_7aeb11df130f", "de", "manga", "detektiv conan"): "the German Conan pair moved from the Police Academy Arc "
+                                                         "work with the 2026-12-01 linker fix; same names as published",
+}
 
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order
 # dry run (build/krcn-replay/exportfix): the comic-family origin rule only fills a line whose own medium has no
@@ -1311,6 +1328,10 @@ ORIG_CHANGE_OK = {       # (tome_id, old orig tome_id, new orig tome_id): a late
                        "Korean line 'manhwa' -- NULL -> the ko main line rl_f120819d48a3 (the EN manhwa line's "
                        "origin too); status NULL -> ongoing (line_status now has an origin)",
 }
+ORIG_CHANGE_OK.update({
+    (t, "rl_fa46f2d45ddb", "rl_fd9c3f048e1f"): "German Detektiv Conan fix (2026-12-01): the line moves from the Police "
+                                               "Academy Arc work to Case Closed, whose Japanese main line is its origin"
+    for t in ("rl_1396fa018ef9", "rl_71390872dac6")})
 # E2: a bare language name is never an alias or a title (a LoC 880 kept its 240 $l: "멸망 이후의 세계. English",
 # whose normalize() is 'english'). English, French and German forms.
 LANG_NAMES = ("english", "korean", "chinese", "japanese", "french", "german",

@@ -22,7 +22,9 @@ Tiers -- only high and medium are exported (decision 1, docs/dnb-design.md):
     medium     an official key matches exactly one work and one side has no creator data at
                all (both sides naming creators, none shared, is a title collision -> low);
                or (prefix) an ORIGINAL title's key of 10+ characters is the START of exactly
-               one work's official key and that work shares an author (a truncated romaji).
+               one work's official key and that work shares an author (a truncated romaji) --
+               unless the original title is exactly a same-author work's alias: then it names that
+               work (orig-alias+author; 'Meitantei Conan' is Case Closed, not a Conan spin-off).
                German and series titles never take the prefix path: "Detektiv Conan" is the
                start of every Conan spin-off's title
     low        alias-only matches, or an official key that is the start of the DNB key
@@ -366,6 +368,13 @@ def link(idx, titles, authors, orig=(), name=None, full_names=False):
             pre |= _prefixed(idx, k)
     wa = _author_match(idx, pre, auth, full_names)
     if len(wa) == 1:
+        # An original title that IS a same-author work's alias is that work's name, not a truncated
+        # spin-off title: 'Meitantei Conan' begins the Police Academy and Zero's Tea Time romaji, while
+        # Case Closed spells its romaji 'Meitantei Konan' and holds 'Meitantei Conan' as an alias
+        named = set().union(*[idx.alias.get(k, set()) for k in keys(orig)])
+        wn = _author_match(idx, named, auth, full_names)
+        if len(wn) == 1 and wn != wa:
+            return "medium", next(iter(wn)), sorted(pre | wn), "orig-alias+author"
         return "medium", next(iter(wa)), sorted(pre), "prefix+author"
     ali -= off
     if ali:

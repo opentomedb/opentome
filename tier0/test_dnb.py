@@ -327,6 +327,17 @@ cat.execute("INSERT INTO work_title VALUES('w_gs','en','Priestess','alias')")
 for wid, who in (("w_op", "Eiichiro Oda"), ("w_gs", "Kumo Kagyu"), ("w_long", "Mikoto Takano"),
                  ("w_se", "Yuhiro Tsujitsugu")):
     cat.execute("INSERT INTO claim VALUES('work',?,'author',?,'wikipedia',NULL,'facts_only',?,'')", (wid, json.dumps([who]), T))
+# Detective Conan (2026-12-01): the franchise's romaji claim spells 'Meitantei Konan' and holds the
+# 'Conan' spelling only as an alias, while 'Meitantei Conan' begins two spin-offs' romaji -- one of them
+# credits the same author, the other credits nobody
+for wid, title, romaji in (("w_cc", "Case Closed", "Meitantei Konan"),
+                           ("w_cpa", "Detective Conan: Police Academy Arc", "Meitantei Conan Keisatsu Gakkō-hen Wairudo Porisu Sutōrī"),
+                           ("w_czt", "Case Closed: Zero's Tea Time", "Meitantei Conan Zero no Tī Taimu")):
+    cat.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES(?,?,?,?)", (wid, title, T, T))
+    cat.execute("INSERT INTO claim VALUES('work',?,'ja_romaji',?,'wikipedia',NULL,'facts_only',?,'')", (wid, romaji, T))
+cat.execute("INSERT INTO work_title VALUES('w_cc','en','Meitantei Conan','alias')")
+for wid in ("w_cc", "w_cpa"):
+    cat.execute("INSERT INTO claim VALUES('work',?,'author',?,'wikipedia',NULL,'facts_only',?,'')", (wid, json.dumps(["Gosho Aoyama"]), T))
 idx = L.Index(cat)
 eq("high: official title + author", L.link(idx, ["One Piece 12"], ["Oda, Eiichirō"])[:2], ("high", "w_op"))
 eq("high via the romaji (macron fold)", L.link(idx, ["Wan pīsu"], ["Oda, Eiichiro"])[:2], ("high", "w_op"))
@@ -337,6 +348,13 @@ eq("medium: truncated original title + author (prefix)",
    ("medium", "w_long"))
 eq("a German / series title never takes the prefix path",
    L.link(idx, ["Overpowered and Underpaid"], ["Takano, Mikoto"])[0], "none")
+eq("an original title that IS a same-author work's alias names that work, not the spin-offs it begins",
+   L.link(idx, ["Meitantei Conan", "Detektiv Conan 99", "Detektiv Conan"], ["Aoyama, Gōshō", "Gosho Aoyama"],
+          orig=["Meitantei Conan"], name="Detektiv Conan")[:2],
+   ("medium", "w_cc"))
+eq("a spin-off's own truncated romaji still takes the prefix path",
+   L.link(idx, ["Meitantei Conan Keisatsu Gakkō-hen"], ["Aoyama, Gōshō"], orig=["Meitantei Conan Keisatsu Gakkō-hen"])[:2],
+   ("medium", "w_cpa"))
 eq("several works answer: the line's own title proper decides",
    L.link(idx, ["One Piece", "One Piece: Heroines"], ["Oda, Eiichirō"], name="One Piece: Heroines")[:3],
    ("medium", "w_opher", ["w_op", "w_opher"]))

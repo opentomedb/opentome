@@ -1,5 +1,30 @@
 # HANDOFF — OpenTome
 
+## 2026-12-01 evening — the German Detektiv Conan line linked to Case Closed — **WAITS ON NICK'S PUSH**, then build-only CI, then his publish dispatch
+
+Nick: "fix that to close everything" (the Conan misfile noted below).
+- **Cause (tier0/dnb_link.py):** the German records' 240 is "Meitantei Conan". Case Closed's romaji claim spells
+  "Meitantei Konan" and holds "Meitantei Conan" only as an alias, so no official key matched and the prefix rule
+  (a truncated romaji) ran: "meitanteiconan" begins the Police Academy Arc and Zero's Tea Time romaji, the author
+  narrowed it to Police Academy (Zero's Tea Time credits nobody) -> medium, exported. The design already kept German
+  titles off the prefix path for this collision; the romaji original walked into it.
+- **Fix:** inside the prefix path, an original title that IS a same-author work's alias names that work
+  (via "orig-alias+author", medium as before). Tests in tier0/test_dnb.py (RED first: got w_cpa). Measured on the
+  full German stage against the live 15:56Z artifact: 3 of 4,386 DNB lines change, all Conan (dnb:1221293621 main
+  line vols 99-108, dnb:1113760397 the series' set record, dnb:1423578368 Vintage Collection, absorbed); exported
+  series: 2 change work under their published ids, 0 other changes. No KR/CN line takes the prefix path, so stage 3f
+  cannot reach the rule (its local re-run stops on the P25 id assertion with or without the change -- a re-run
+  artifact; CI builds 3f from scratch). All 18 suites pass; gate passes with reviewed allowances in
+  export/test_artifact.py: ALIAS_LOSS_OK (the main line drops its 8 Police Academy titles and takes Case Closed's 21),
+  ORIG_CHANGE_OK (2 lines: origin rl_fa46f2d45ddb -> Case Closed's JP main rl_fd9c3f048e1f), NAME_DUP_OK (the pair
+  shared the name "Detektiv Conan" under Police Academy already and moves together).
+- **Found, not fixed:** rl_71390872dac6 is the German set record shaped as an ISBN-less "volume 1" -- one of 16
+  exported one-volume set-record lines. Retiring them is
+  its own round (the gate allows 10 retired lines per build). The older German Conan volumes (1-98) sit in unlinked
+  DNB clusters without a 240 (dnb:975017683 18 vols, others), so the German line carries vols 99-108 only.
+- Local carry: build/manga-metadata.sqlite = the live 15:56Z artifact (43914c28); the 14:01 one kept as
+  build/manga-metadata.sqlite.published-20261201-1401.
+
 ## 2026-12-01 afternoon — the alias round's follow-ups + the Slime spin-off links — **PUBLISHED 15:56Z** as opentome-2026-12-01 (third build of the day; Nick's dispatch 46683616528 after build-only 46679420845 on a95c9a2; sha 43914c28…, 13,155 series / 122,083 volumes, 66,832 aliases). Nothing owed.
 
 Nick: "fix the smaller follow-ups too".
