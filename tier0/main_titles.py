@@ -53,6 +53,32 @@ NAMESPACE = re.compile(
 # Redirects that are not another name for the WORK.
 NOT_A_TITLE = re.compile(r"^(List of |Timeline of )", re.I)
 
+# Redirect titles that are titles (2026-12-01). A contributor's thread: character names, adaptations and
+# other works arrived as kind=alias through redirects. A redirect to a SECTION (#Characters) names
+# something inside the article; a trailing parenthetical that is not a medium word names a franchise
+# ("(Transformers)") or an adaptation ("(anime)", "(film series)"); a medium word is only Wikipedia's
+# disambiguation and is stripped. Measured on one article: 32 of 46 redirects pointed at a section, 4
+# more carried the franchise. A plain redirect stays: nothing separates "Tonbot" from "TenSura".
+TRAILING_QUALIFIER = re.compile(r"\s*\(([^()]*)\)\s*$")
+MEDIUM_QUALIFIER = re.compile(r"^(manga|manhwa|manhua|webtoon|light novel|novel|comics?|series|visual novel)$", re.I)
+# A section that lists the work's own print publications: a redirect into it is a title of the work (the manga
+# adaptation under a franchise article's "Manga" heading, a spin-off, a sequel); any other section (Characters,
+# Anime, Live-action film, a faction) is not.
+PRINT_SECTION = re.compile(r"^(manga|manhwa|manhua|webtoons?|light novels?|novels?|books?|comics?|print|publications?|"
+                           r"releases?|volumes?|chapters?|spin-?offs?|sequels?|prequels?|graphic novels?|adaptations?)$", re.I)
+
+
+def redirect_title(title, fragment):
+    """The alias a redirect contributes, or None."""
+    if (fragment and not PRINT_SECTION.match(fragment.strip())) or not acceptable(title):
+        return None
+    m = TRAILING_QUALIFIER.search(title)
+    if m:
+        if not MEDIUM_QUALIFIER.match(m.group(1).strip()):
+            return None
+        title = title[:m.start()].strip()
+    return title or None
+
 
 def _norm(s):
     s = unicodedata.normalize("NFKD", s or "").lower()
@@ -106,20 +132,21 @@ def main_article(article, lang="en", work_title=None):
 
 
 def redirects(titles, batch=50, verbose=True):
-    """{main article: [redirect titles]} -- one API call per `batch` titles."""
+    """{main article: [redirect titles that are titles (redirect_title)]} -- one API call per `batch` titles."""
     out = {}
     titles = sorted(set(titles))
     for i in range(0, len(titles), batch):
         chunk = titles[i:i + batch]
         try:
             d = _get("en", {"action": "query", "titles": "|".join(chunk),
-                            "prop": "redirects", "rdlimit": "500", "rdnamespace": "0"})
+                            "prop": "redirects", "rdlimit": "500", "rdnamespace": "0",
+                            "rdprop": "title|fragment"})
         except Exception:
             continue
         for p in d.get("query", {}).get("pages", []):
-            rs = [r["title"] for r in p.get("redirects", []) or []]
+            rs = [t for t in (redirect_title(r.get("title"), r.get("fragment")) for r in p.get("redirects", []) or []) if t]
             if rs:
-                out[p["title"]] = rs
+                out[p["title"]] = sorted(set(rs))
         # `normalized` maps the title we asked for to the title the API used
         for n in d.get("query", {}).get("normalized", []) or []:
             if n["to"] in out:

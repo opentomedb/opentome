@@ -99,7 +99,7 @@ Additive; a consumer reading named columns sees nothing change.
 |---|---|
 | `series.country` | the release line's market code verbatim (measured: `CN DE EN ES FR IT JP KR TW`) — never NULL |
 | `series.local_name` | the line's title in its own language: a DE line (main or not) takes the DNB series title when it has one, else — main line only — the line's official title in its own language (FR/JP/…, cleaned of list-article prefixes: "Liste des … des X" / "Chronologie des … des X" → "Les X", "… du X" → "Le X"; disambiguators stripped); NULL for EN lines, for a non-main line with no DNB name, and — today, for lack of source data rather than by rule — for KR/CN/TW/IT/ES |
-| `series_alias.language`, `series_alias.kind` | the alias's language (NULL for a line's own name and corrections) and kind (`line`, `official`, `alias`, `abbreviation`, `romanized`, `correction`); first insertion wins, the alias ORDER is unchanged |
+| `series_alias.language`, `series_alias.kind` | the alias's language (NULL for a line's own name and corrections) and kind (`line`, `official`, `alias`, `abbreviation`, `romanized`, `correction`, `search` -- a `normalize()` form Mangarr's folder lookup needs, never a title, since 2026-12-01); first insertion wins, the alias ORDER is unchanged |
 | meta `markets` | JSON `{language: line count}` keyed by `series.language` codes (`ja`, `zh-TW`, …, not `country`), sorted keys |
 | `id_redirect` | a retired id → the id in this artifact that replaced it; full description in "Resolving retired ids" below |
 

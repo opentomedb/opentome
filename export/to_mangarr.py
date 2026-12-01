@@ -252,6 +252,14 @@ def origin_markets(markets_of, main_of, first_dated_of):
     return origin_of, family_origin
 
 
+# Alternative titles that are titles (2026-12-01). The version of the alias rules, written to meta so the
+# carried-lines gate (test_artifact.carried_regressions) can explain, once, the rows a newer policy drops:
+#   1  every title and its normalize() form, same kind; raw Wikipedia page names beside their cleaned form
+#   2  normalize() forms are kind 'search'; a raw page name ships only as its cleaned form; redirects to a
+#      section or with a non-medium qualifier are no aliases (tier0/main_titles.redirect_title)
+ALIAS_POLICY = "2"
+
+
 def normalize(value):
     """Byte-for-byte mirror of GcdMetadataService.Normalize() in the C#:
     lowercase, collapse every run of non-[a-z0-9] to a single space, trim.
@@ -337,7 +345,8 @@ CREATE TABLE IF NOT EXISTS series_alias (
     gcd_series_id INTEGER NOT NULL REFERENCES series(gcd_series_id),
     alias TEXT NOT NULL,
     -- Preferred Edition (2026-09-24): the title's language (work_title.language; NULL for the
-    -- line's own name and corrections) and kind: line | official | alias | abbreviation |
+    -- line's own name and corrections) and kind: line | official | alias | abbreviation | search (a
+    -- normalize() form, 2026-12-01) |
     -- romanized | correction. First insertion wins (UNIQUE below), so the line's name is 'line'.
     language TEXT, kind TEXT,
     UNIQUE (gcd_series_id, alias));
@@ -1156,11 +1165,13 @@ def export(src_path, out_path, carry_ids_from=None):
             cands.append((raw, False, None, "line"))
         if is_main:
             # Same query, same order as before (the PK index orders it); only the columns grew.
+            # Alternative titles that are titles (2026-12-01): a raw Wikipedia page name ("List of X chapters",
+            # "X (manga)") ships only as its cleaned form -- the raw never matched a folder, it only read as a
+            # title in every consumer's list.
             for alias, alang, akind in src.execute(
                     "SELECT title, language, kind FROM work_title WHERE work_id=?", (wid,)):
                 if alias:
-                    cands.append((alias, True, alang, akind))
-                    cands.append((work_title(alias), True, alang, akind))
+                    cands.append((work_title(alias) or alias, True, alang, akind))
             cands.append((wtitle, True, None, "line"))
         # round C: the written display name LAST, so it only adds a row no existing candidate already owns
         # (series_alias keeps the first insert: prepending it took a work title's language/kind, fix I1)
@@ -1174,6 +1185,11 @@ def export(src_path, out_path, carry_ids_from=None):
             return bool(other_titles.get(normalize(text), set()) - {wid})
 
         seen = set()
+        # Alternative titles that are titles (2026-12-01): the normalize() form Mangarr's folder lookup needs
+        # is a row of kind 'search', never a title of the source's kind ("ii" from a katakana title ending
+        # in II read as an official title). The lookup ignores kind; title lists can skip it.
+        def kind_of(a, source):
+            return "search" if a != source and a == normalize(source) else akind
         for alias, work_level, alang, akind in cands:
             # A work-level alias is only as trustworthy as its uniqueness; a
             # line's own name is always kept, since that IS what it is called.
@@ -1183,7 +1199,7 @@ def export(src_path, out_path, carry_ids_from=None):
                 if a.lower() not in seen:
                     seen.add(a.lower())
                     out.execute("""INSERT OR IGNORE INTO series_alias (gcd_series_id, alias, language, kind)
-                                   VALUES(?,?,?,?)""", (sid, a, alang, akind))
+                                   VALUES(?,?,?,?)""", (sid, a, alang, kind_of(a, alias)))
                     n_alias += 1
             if not work_level:
                 continue
@@ -1194,7 +1210,7 @@ def export(src_path, out_path, carry_ids_from=None):
                     if a and a.lower() not in seen:
                         seen.add(a.lower())
                         out.execute("""INSERT OR IGNORE INTO series_alias (gcd_series_id, alias, language, kind)
-                                       VALUES(?,?,?,?)""", (sid, a, alang, akind))
+                                       VALUES(?,?,?,?)""", (sid, a, alang, kind_of(a, head)))
                         n_alias += 1
 
     # id_redirect, chains collapsed to ids present in this artifact; retired integers reserved.
@@ -1499,7 +1515,8 @@ def export(src_path, out_path, carry_ids_from=None):
       + ([("merged_lines", merged_lines)] if merged_lines != "[]" else []) \
       + ([("round_c_merges", round_c_merges)] if round_c_merges != "[]" else []) \
       + ([("round_c_conflicts", round_c_conflicts)] if round_c_conflicts != "[]" else []) \
-      + ([("round_c_names", round_c_names)] if DISPLAY_NAMES else []):
+      + ([("round_c_names", round_c_names)] if DISPLAY_NAMES else []) \
+      + [("alias_policy", ALIAS_POLICY)]:
         # dnb_degraded / loc_degraded / bnf_degraded: the source failed during this build's refresh --
         # export/publish.sh refuses it; dnb_offline: DNB was unreachable before the build started, the
         # complete cache served (publish.sh accepts it and says so)

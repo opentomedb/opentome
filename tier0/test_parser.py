@@ -589,6 +589,33 @@ eq("lead: spin-off never takes its parent",
 eq("lead: no title -> first link (old behaviour)",
    MT.lead_link("''[[Weekly Shōnen Jump]]'' first", None), ("Weekly Shōnen Jump", "Weekly Shōnen Jump"))
 
+# ---- redirect titles that are titles (2026-12-01) ---------------------
+# A contributor's #corrections thread: character names, adaptations and other works arrived as kind=alias
+# through Wikipedia redirects. A redirect to a SECTION (#Characters) names something inside the article;
+# a trailing parenthetical that is not a medium word names a franchise or an adaptation; a medium word is
+# stripped. Measured on one article: 32 of 46 redirects point at a section, 4 more carry "(Transformers)".
+eq("redirect: a section redirect is no title", MT.redirect_title("Lio Convoy", "Characters"), None)
+# ... unless the section is a print publication of the work: the manga adaptation's own title lives under the
+# franchise article's "Manga" heading ("Library Wars: Love & War" -> Library War#Manga bound AniList 37630; the
+# first cut dropped it with the characters). Another medium's section (Anime, Live-action film) is no title here.
+eq("redirect: a manga-section redirect is the adaptation's title", MT.redirect_title("Library Wars: Love & War", "Manga"), "Library Wars: Love & War")
+eq("redirect: a spin-offs section is a title", MT.redirect_title("Meine Liebe: Eien naru Traumerei", "Spin-offs"), "Meine Liebe: Eien naru Traumerei")
+eq("redirect: a light novel section is a title", MT.redirect_title("Overlord: The Undead King", "Light novels"), "Overlord: The Undead King")
+eq("redirect: an anime-section redirect is no title", MT.redirect_title("Oedo Fire Slayer: The Legend of Phoenix", "Anime"), None)
+eq("redirect: a live-action section redirect is no title", MT.redirect_title("Brave: Gunjō Senki", "Live-action film"), None)
+eq("redirect: a cast-section redirect is no title", MT.redirect_title("Insectrons", "Insectrons"), None)
+eq("redirect: a franchise qualifier is no title", MT.redirect_title("Scuba (Transformers)", None), None)
+eq("redirect: an adaptation qualifier is no title", MT.redirect_title("Lupin III (anime)", None), None)
+eq("redirect: a film-series qualifier is no title", MT.redirect_title("Lupin the Third (film series)", None), None)
+eq("redirect: a medium qualifier is stripped", MT.redirect_title("Dragon Ball (manga)", None), "Dragon Ball")
+eq("redirect: 'light novel' is a medium word", MT.redirect_title("Overlord (light novel)", None), "Overlord")
+eq("redirect: a plain title stays", MT.redirect_title("Beast Wars Second", None), "Beast Wars Second")
+eq("redirect: an abbreviation stays", MT.redirect_title("TenSura", None), "TenSura")
+eq("redirect: an empty fragment is no section", MT.redirect_title("Beast wars 2", ""), "Beast wars 2")
+eq("redirect: a list page is no title (as before)", MT.redirect_title("List of Lupin the Third manga", None), None)
+eq("redirect: a namespace page is no title (as before)", MT.redirect_title("Talk:Lupin", None), None)
+eq("redirect: a parenthetical inside the title is not a qualifier", MT.redirect_title("Re:Zero (Truth of Zero) Chapter", None), "Re:Zero (Truth of Zero) Chapter")
+
 # ---- main-article infobox --------------------------------------------
 IB = """{{Infobox animanga/Header
 | name = Test Work

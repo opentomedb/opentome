@@ -397,5 +397,33 @@
     "source_url": "https://anilist.co/manga/30472",
     "reason": "Jing: King of Bandits (Original series) (EN manga, 7 volumes, Tokyopop's release of the 1995 original): AniList 30472 'Jing: King of Bandits' (Ou Dorobou JING, 1995, 7 volumes, FINISHED) is this series; 30394 'Jing: King of Bandits - Twilight Tales' (1999, 7 volumes) is the sequel, the sibling line 'Jing: King of Bandits (Twilight Tales)'. The name search returns nothing for the '(Original series)' form and the one alias, 'King of Bandit Jing', is 30394's romaji title, so until 2026-11-28 the original was bound to its sequel; since then an arc line beside a same-base sibling walks only the aliases that carry its arc, so this line resolves nothing by rule and is pinned by hand (checked live 2026-11-28).",
     "checked": "2026-11-28"
+  },
+  {
+    "line": "rl_04ee1c182f47",
+    "anilist_id": 95565,
+    "source_url": "https://anilist.co/manga/95565",
+    "reason": "Kazuhiro Fujita's Short Stories (Yoru no Uta) (JP manga, 1 volume, 1995): AniList 95565 'Yoru no Uta' (1995, 1 volume; synonyms 'Fujito Kazuhiro Tanpenshuu', 'Karakuri no Kimi') is this collection. It bound through Wikipedia redirects to the article's story sections ('Karakuri no Kimi', 'Puppet Princess'); the alias-hygiene round (2026-12-01) stopped taking section redirects other than print sections as titles, which left the line no term AniList answers.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line": "rl_efc10652f3cc",
+    "anilist_id": 112134,
+    "source_url": "https://anilist.co/manga/112134",
+    "reason": "Manga Time Kirara (Kirara Fantasia) (JP manga line, 6 volumes, 2020): AniList 112134 'Kirara Fantasia' (2019, 6 volumes) is this line. The only term that reached it was the redirect 'Kirara Fantasia' into the magazine article's section of that name, which the alias-hygiene round (2026-12-01) no longer takes as a title.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line": "rl_3565bcf09e22",
+    "anilist_id": 187063,
+    "source_url": "https://anilist.co/manga/187063",
+    "reason": "Ushūboro Tobigumi (JP manga, 2025, the comic adaptation of the novel series): AniList 187063 'Hikuidori Ushuuboro Tobigumi' (English 'Oedo Fire Slayer -The Legend of Phoenix-', 2025) is this line. The English title reached it only as a Wikipedia redirect into the article's Anime section, which the alias-hygiene round (2026-12-01) no longer takes as a title.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line": "rl_9917d4c86eb6",
+    "anilist_id": 215397,
+    "source_url": "https://anilist.co/manga/215397",
+    "reason": "Kimi to Hanabi to Yakusoku to (JP manga line, 2026, the comic adaptation of the 2025 light novel): AniList 215397 'Kimi to Hanabi to Yakusoku to @comic' (2026; synonym 'You, Fireworks, and Our Promise') is this line; the light novel's own line binds 204346 by its primary title. The English title came from a Wikipedia redirect the alias-hygiene round (2026-12-01) no longer takes as a title.",
+    "checked": "2026-12-01"
   }
 ]

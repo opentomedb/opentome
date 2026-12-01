@@ -101,7 +101,7 @@ def run(path):
               OR alias LIKE '%<%'"""))
     rule("series_alias rows without a known kind",
          g("""SELECT COUNT(*) FROM series_alias WHERE kind IS NULL OR kind NOT IN
-              ('line','official','alias','abbreviation','romanized','correction')"""))
+              ('line','official','alias','abbreviation','romanized','correction','search')"""))
     rule("empty series names", g("SELECT COUNT(*) FROM series WHERE TRIM(name)=''"))
     # Preferred Edition (2026-09-24): every line says its market; a local name is a clean title.
     rule("series without a country (the market code)",
@@ -1398,6 +1398,22 @@ def carried_regressions(db, C, retagged=()):
     A, a_al = _lines(db)
     K, c_al = _lines(C)
     red, final = _redirect(db)
+    # Alternative titles that are titles (2026-12-01): a newer alias policy (meta alias_policy; absent = 1)
+    # explains, once, the rows it drops -- a row the carry held as kind alias or official (redirect junk,
+    # raw page names), or the normalize() form of a row the line still carries. A lost kind-line row is a
+    # line's own name and never explained. The next build carries this policy and is strict again.
+    bump = _alias_policy(db) > _alias_policy(C)
+    c_kind = {}
+    if bump and _cols(C, "series_alias") and "kind" in _cols(C, "series_alias"):
+        c_kind = {(t_, x_): k_ for t_, x_, k_ in C.execute(
+            "SELECT s.tome_id, a.alias, a.kind FROM series_alias a JOIN series s USING(gcd_series_id)")}
+
+    def policy_explains(t_, x_):
+        if not bump:
+            return False
+        if c_kind.get((t_, x_)) in ("alias", "official"):
+            return True
+        return any(_ascii_normalize(y) == x_ and y != x_ for y in a_al.get(t_, set()))
     # explained (review fix): a carried line of the SAME (work, market, medium) group was retired and its redirect
     # resolves to the group's current main line -- the successor took the group's main slot. A redirect pointing
     # anywhere else explains nothing.
@@ -1439,10 +1455,34 @@ def carried_regressions(db, C, retagged=()):
             out.append((t, "parent is a line absent from the carry", "%s -> %s" % (c["parent"], a["parent"])))
         if c["local_name"] and not a["local_name"] and not explained:
             out.append((t, "local_name lost", c["local_name"]))
-        lost = sorted(x for x in c_al.get(t, set()) - a_al.get(t, set()) if (t, x) not in ALIAS_LOSS_OK)
+        lost = sorted(x for x in c_al.get(t, set()) - a_al.get(t, set())
+                      if (t, x) not in ALIAS_LOSS_OK and not policy_explains(t, x))
         if lost and not (explained or regrouped):
             out.append((t, "alias rows lost", "%d %s" % (len(lost), lost[:4])))
     return out
+
+
+def _alias_policy(d):
+    """meta alias_policy of an artifact (to_mangarr.ALIAS_POLICY); 1 for an artifact without one."""
+    try:
+        row = d.execute("SELECT value FROM meta WHERE key='alias_policy'").fetchone()
+        return int(row[0]) if row else 1
+    except (sqlite3.OperationalError, TypeError, ValueError):
+        return 1
+
+
+def _ascii_normalize(value):
+    """to_mangarr.normalize(), byte for byte: lowercase, non-[a-z0-9] runs to one space, trimmed."""
+    out, pending = [], False
+    for ch in (value or "").lower():
+        if ch.isalnum() and ord(ch) < 128:
+            if pending and out:
+                out.append(" ")
+            pending = False
+            out.append(ch)
+        else:
+            pending = True
+    return "".join(out).strip()
 
 
 def carried_orig_changes(db, C, listed=None):

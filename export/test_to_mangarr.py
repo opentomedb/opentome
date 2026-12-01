@@ -435,9 +435,15 @@ def run():
     tags = fixture_alias_tags()
     eq("the line's own name is kind 'line', no language", tags["Attack on Titan"], (None, "line"))
     eq("the cleaned fr official title keeps fr/official", tags["L'Attaque des Titans"], ("fr", "official"))
-    eq("its normalized form inherits fr/official", tags["l attaque des titans"], ("fr", "official"))
     eq("an en alias row (romaji arrives this way) is en/alias", tags["Shingeki no Kyojin"], ("en", "alias"))
     eq("a ja official title is ja/official", tags["進撃の巨人"], ("ja", "official"))
+    # Alternative titles that are titles (2026-12-01): a normalised search form is a row of its own kind, never
+    # a title of the source's kind; a raw Wikipedia page name ships only as its cleaned form.
+    eq("a normalised form is kind 'search' (the fr official's language)", tags["l attaque des titans"], ("fr", "search"))
+    eq("a title whose normalised form differs only by case has no second row (NOCASE lookup; as before)", "attack on titan" in tags, False)
+    eq("the raw list-page name is not an alias", "Liste des chapitres de L'Attaque des Titans" in tags, False)
+    eq("a disambiguated page name ships only as its cleaned form", "Shingeki no Kyojin (manga)" in tags, False)
+    eq("the artifact records the alias policy", fixture_alias_policy(), "2")
 
     # ---- a held heading group keeps its heading alias (heading cleanup fix F1; C3 finding E1 i) ------
     # The round added "Bande dessinée" & co. to GENERIC, which the alias rule reads: a group the collision
@@ -645,6 +651,27 @@ def run():
            [r for r in TA.carried_regressions(RA, RC) if r[0] == "rl_b_orig"], [])
     finally:
         del TA.MAIN_LOSS_OK["rl_b_orig"]
+    # Alternative titles that are titles (2026-12-01): the policy bump explains the rows it drops, once
+    RC.execute("INSERT INTO series_alias (gcd_series_id, alias, language, kind) SELECT gcd_series_id, 'Some Character', 'en', 'alias' FROM series WHERE tome_id='rl_e_later'")
+    RC.execute("INSERT INTO series_alias (gcd_series_id, alias, language, kind) SELECT gcd_series_id, 'List of Kurogane chapters', 'en', 'official' FROM series WHERE tome_id='rl_e_later'")
+    RC.execute("DELETE FROM meta WHERE key='alias_policy'")                 # the carry predates the policy
+    RC.commit()
+    # the artifact no longer carries the normalised form of a row it still has
+    RA.execute("DELETE FROM series_alias WHERE alias='kurogane neuauflage' AND gcd_series_id=(SELECT gcd_series_id FROM series WHERE tome_id='rl_e_later')")
+    RA.execute("DELETE FROM meta WHERE key='alias_policy'")
+    RA.commit()
+    eq("E1: without a policy bump the dropped alias rows are a regression",
+       [r[:2] for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [("rl_e_later", "alias rows lost")])
+    RA.execute("INSERT OR REPLACE INTO meta VALUES('alias_policy', '2')")
+    RA.commit()
+    eq("E1: under the bump, lost alias/official rows and the normalised form of a surviving row are explained",
+       [r for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [])
+    RC.execute("INSERT INTO series_alias (gcd_series_id, alias, language, kind) SELECT gcd_series_id, 'Kurogane (Erstdruck)', NULL, 'line' FROM series WHERE tome_id='rl_e_later'")
+    RC.commit()
+    eq("E1: a lost line-kind row (a line's own name) is never explained by the bump",
+       [r[:2] for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [("rl_e_later", "alias rows lost")])
+    RC.execute("DELETE FROM series_alias WHERE alias IN ('Some Character', 'List of Kurogane chapters', 'Kurogane (Erstdruck)')")
+    RC.commit()
     # the German retirement gate (2026-11-30, gate semantics): a carried DE volume whose ISBN this artifact exports
     # under the id its redirect names is the same book re-keyed -- moved, not retired (DNB's set re-cataloguing
     # re-keys dozens in a week); one whose ISBN is gone, or redirected to a line, counts
@@ -1204,7 +1231,8 @@ def fixture_alias_tags():
                   VALUES('v1','rl_fr','1','x','x')""")
     for lang, title, kind in (("fr", "Liste des chapitres de L'Attaque des Titans", "official"),
                               ("ja", "進撃の巨人", "official"),
-                              ("en", "Shingeki no Kyojin", "alias")):
+                              ("en", "Shingeki no Kyojin", "alias"),
+                              ("en", "Shingeki no Kyojin (manga)", "alias")):
         db.execute("INSERT INTO work_title(work_id,language,title,kind) VALUES('w_aot',?,?,?)", (lang, title, kind))
     db.commit(); db.close()
     real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-")
@@ -1216,6 +1244,29 @@ def fixture_alias_tags():
     rows = {a: (l, k) for a, l, k in out.execute("SELECT alias, language, kind FROM series_alias")}
     out.close()
     return rows
+
+
+def fixture_alias_policy():
+    """meta alias_policy of a fresh export (the alias-tags fixture's artifact)."""
+    tmp = tempfile.mkdtemp(prefix="opentome-aliaspolicy-")
+    src_path, out_path = (os.path.join(tmp, n) for n in ("pipeline.db", "artifact.sqlite"))
+    db = sqlite3.connect(src_path)
+    db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+    db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_p','Policy','x','x')")
+    db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
+                  VALUES('rl_p','w_p','manga','EN','en','x','x')""")
+    db.execute("INSERT INTO volume(id,release_line_id,number,created_at,updated_at) VALUES('v_p','rl_p','1','x','x')")
+    db.commit(); db.close()
+    real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-")
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            export(src_path, out_path)
+    finally:
+        corr.DIR = real_dir
+    out = sqlite3.connect(out_path)
+    row = out.execute("SELECT value FROM meta WHERE key='alias_policy'").fetchone()
+    out.close()
+    return row[0] if row else None
 
 
 def fixture_heading_alias():

@@ -24,30 +24,6 @@
     "checked": "2026-09-23"
   },
   {
-    "line": "rl_82d4b3ac7f3f",
-    "alias": "My Hero",
-    "remove": true,
-    "source_url": "https://en.wikipedia.org/wiki/List_of_My_Hero_Academia_chapters",
-    "reason": "head-split fragment of the alternate title \"My Hero: Ultra Impact\" (a mobile game tie-in), fanned to every My Hero Academia main line; too generic/ambiguous to stand alone as a series name (curated review 2026-09-23, \"Good (31)\")",
-    "checked": "2026-09-23"
-  },
-  {
-    "line": "rl_d568cf212fbf",
-    "alias": "My Hero",
-    "remove": true,
-    "source_url": "https://en.wikipedia.org/wiki/List_of_My_Hero_Academia_chapters",
-    "reason": "head-split fragment of the alternate title \"My Hero: Ultra Impact\" (a mobile game tie-in), fanned to every My Hero Academia main line; too generic/ambiguous to stand alone as a series name (curated review 2026-09-23, \"Good (31)\")",
-    "checked": "2026-09-23"
-  },
-  {
-    "line": "rl_f7342215cf62",
-    "alias": "My Hero",
-    "remove": true,
-    "source_url": "https://en.wikipedia.org/wiki/List_of_My_Hero_Academia_chapters",
-    "reason": "head-split fragment of the alternate title \"My Hero: Ultra Impact\" (a mobile game tie-in), fanned to every My Hero Academia main line; too generic/ambiguous to stand alone as a series name (curated review 2026-09-23, \"Good (31)\")",
-    "checked": "2026-09-23"
-  },
-  {
     "line": "rl_151360694961",
     "alias": "Double Joker",
     "remove": true,
@@ -85,14 +61,6 @@
     "remove": true,
     "source_url": "https://en.wikipedia.org/wiki/The_Transformers:_Spotlight",
     "reason": "one issue's own title in an anthology one-shot line (\"The Transformers: Spotlight\"); not the line's own name (curated review 2026-09-23, \"Good (31)\")",
-    "checked": "2026-09-23"
-  },
-  {
-    "line": "rl_a8c75c107928",
-    "alias": "Uta no Prince-sama Debut",
-    "remove": true,
-    "source_url": "https://en.wikipedia.org/wiki/Uta_no_Prince-sama",
-    "reason": "the debut/pilot chapter volume's own title, fanned to the main \"Uta no Prince-sama\" line; not the series name itself (curated review 2026-09-23, \"Good (31)\")",
     "checked": "2026-09-23"
   },
   {
@@ -214,14 +182,6 @@
     "source_url": "https://en.wikipedia.org/wiki/Dr._Koto%27s_Clinic",
     "reason": "junk fragment: the exporter's ASCII-only normalize() collapses the line's native title (“Dr.コトー診療所”) to \"dr\"; not how anyone refers to the series (review of cleanup-0923, 2026-09-23)",
     "checked": "2026-09-23"
-  },
-  {
-    "line": "rl_5820e1fb499f",
-    "alias": "Ginga Densetsu Riki",
-    "remove": true,
-    "source_url": "https://anilist.co/manga/38901",
-    "reason": "a franchise relative's title, not a name for Weed: \"Ginga Densetsu Riki\" is its own 1-volume work (AniList 38901), separate from Ginga Densetsu Weed (34010, 60 volumes). The alias is what bound the 3-volume EN Weed line to 38901 in opentome-2026-09-24 (anilist resolve analysis, 2026-09-24)",
-    "checked": "2026-09-24"
   },
   {
     "line": "rl_5820e1fb499f",
