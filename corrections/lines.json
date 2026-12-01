@@ -645,5 +645,26 @@
     "source_url": "https://d-nb.info/117083941X",
     "reason": "Altraverse's regular German edition of the Slime manga (Fuse / Taiki Kawakami / Mitz Vah): the set record and its volumes title the series 'Meine Wiedergeburt als Schleim in einer anderen Welt' and transliterate the original as 'Tensei shitara suraimu datta ken', neither of which the work's title index holds (no German Wikipedia title; the aliases spell 'Slime'), so the 29-volume set line never linked and the catalogue shipped only the stragglers DNB had not attached to the set (3 volumes 11-28, 6 volumes 11-30, as a separate 'main' line). With the Ultra Edition marker (2026-11-30) those stragglers fold into this set line, so it must link or the work loses its regular German line.",
     "checked": "2026-11-30"
+  },
+  {
+    "line_key": "dnb:1317097807",
+    "link_work": "w_4e16f1c64340",
+    "source_url": "https://d-nb.info/1317097807",
+    "reason": "Meine Wiedergeburt als Schleim in einer anderen Welt - Kleimans Rache (Altraverse) is the German edition of the Slime spin-off 'Clayman's Revenge': the set record's original title is 'Tensei shitara suraimu datta ken kureiman revenge' (Fuse / Mitz Vah). The catalogue files the spin-offs as their own lines of the main work in every other market (EN, FR, JA); this line linked to nothing because no German or romaji title of the spin-off is in the work's index.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1344306934",
+    "link_work": "w_4e16f1c64340",
+    "source_url": "https://d-nb.info/1344306934",
+    "reason": "Meine Wiedergeburt als Schleim in einer anderen Welt - das Leben im Land der Dämonen (Altraverse) is the German edition of the Slime spin-off 'Trinity in Tempest' (Makoku Gurashi no Trinity; the German title reads like 'The Ways of the Monster Nation' but is not): the set record's original title is 'Tensei shitara suraimu datta ken ibun - makoku gurashi no toriniti' (Fuse / Mitz Vah). The catalogue files the spin-offs as their own lines of the main work in every other market (EN, FR, JA); this line linked to nothing because no German or romaji title of the spin-off is in the work's index.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1189180863",
+    "link_work": "w_4e16f1c64340",
+    "source_url": "https://d-nb.info/1189180863",
+    "reason": "Die Schleim-Tagebücher (Altraverse) is the German edition of the Slime spin-off 'The Slime Diaries': the set record's original title is 'Tensura nikki' (Fuse / Mitz Vah). The catalogue files the spin-offs as their own lines of the main work in every other market (EN, FR, JA); this line linked to nothing because no German or romaji title of the spin-off is in the work's index.",
+    "checked": "2026-12-01"
   }
 ]

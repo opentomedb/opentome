@@ -1,6 +1,6 @@
 # HANDOFF — OpenTome
 
-## 2026-12-01 afternoon — the alias round's follow-ups — main 79d4175, NOT pushed — NEXT: Nick pushes, build-only run, publish on his go
+## 2026-12-01 afternoon — the alias round's follow-ups — 79d4175 pushed by Nick; + the Slime spin-off links (NOT pushed) — NEXT: Nick pushes, build-only run, publish on his go
 
 Nick: "fix the smaller follow-ups too".
 - **Done (79d4175, alias policy 3):** a subtitle-cut head two works produce goes to neither ("Transformers", "Shingeki no
@@ -10,11 +10,15 @@ Nick: "fix the smaller follow-ups too".
   surviving row under a policy bump. Real data against the live 14:01 artifact: export + AniList stages + gate pass,
   aliases 67,303 -> 66,880, AniList binds unchanged. Earlier rejected: dropping heads the work's own title does not
   start with -- measured, it removed 1,969 incl. real short names ("Grappler Baki", "Tsubasa Chronicle") and kept junk.
-- **Not fixable by a correction -- the Slime spin-off German lines** (Kleimans Rache dnb:1317097807, Das Leben im Land der
-  Dämonen dnb:1344306934 + its 2-volume tail dnb:142176606X, Die Schleim-Tagebücher dnb:1189180863): the catalogue has
-  no work for any Slime spin-off (only w_4e16f1c64340, the main series), and a link_work to the main work would file
-  them as editions of the main series. They stay unlinked until the catalogue has spin-off works (a Wikipedia article
-  per spin-off, or a library-born work path for JP spin-offs -- neither exists today).
+- **The Slime spin-off German lines -- LINKED (corrections/lines.json, 3 link_work entries).** My first note here said a
+  correction would file them as editions of the main series; wrong -- the catalogue files spin-offs as their own lines of
+  the main work in EN, FR and JA (The Slime Diaries, Trinity in Tempest, Monster Nation, Clayman's Revenge, parented to
+  the main line). The DNB originals identify them: Kleimans Rache dnb:1317097807 = Clayman's Revenge; "das Leben im Land
+  der Dämonen" dnb:1344306934 = Trinity in Tempest (Makoku Gurashi no Trinity -- NOT Monster Nation, which the German
+  title suggests); Die Schleim-Tagebücher dnb:1189180863 = The Slime Diaries. Scratch 3e + export + gate on the live carry:
+  three new non-main DE lines (7, 8, 8 volumes), the DE main unchanged, contract ok. Left as is: dnb:142176606X, the
+  Trinity tail (vols 10-11, a loose series statement without the set's "in einer anderen Welt"), stays in review -- linking
+  it would make a second, two-volume German Trinity line.
 - **Found on the way, not fixed:** the German line "Detektiv Conan" (rl_1396fa018ef9, main DE line) sits under the Police
   Academy Arc spin-off's work w_f93be21078ba, not under Case Closed w_7aeb11df130f -- a German line linked to the wrong
   work; a candidate for a link_work correction after a look at its DNB records.
