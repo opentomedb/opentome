@@ -1,6 +1,8 @@
 # HANDOFF — OpenTome
 
-## 2026-12-01 00:4xZ — the housekeeping publish FAILED at midnight; cause fixed (main +1, NOT pushed) — NEXT: Nick pushes, build-only run, publish on his go
+## 2026-12-01 01:11Z — **opentome-2026-12-01 PUBLISHED** (Nick's dispatch 46550356705 after build-only 46549151709 was green past midnight; 13,151 series / 122,055 volumes; sha d224d195...; `metadata` re-pointed 01:11:56Z; Discord 204). Nothing owed. The two sections below are the record of the round.
+
+## 2026-12-01 00:4xZ — the housekeeping publish FAILED at midnight; cause fixed (fd8cb11, pushed 00:5xZ)
 
 Nick pushed the round (54f45b2) 23:2xZ; build-only 46536948275 was green 23:28-23:36Z (every gate, reload check 0 moved,
 32 cover swaps, 13,151 series / 122,055 volumes). His publish dispatch 46544631457 at 00:22Z, same commit, same cache,
