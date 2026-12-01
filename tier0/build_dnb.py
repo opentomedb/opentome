@@ -61,7 +61,10 @@ sys.path.insert(0, os.path.join(ROOT, "tier2"))
 import corrections as CORR                 # lines.json link_work (krcn-design R2)
 
 NOW = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-CURRENT_YEAR = datetime.date.today().year
+# UTC, as SQLite's 'now' in the gates and the CI runner (2026-12-01): a local date a day behind UTC kept seven
+# projected months the artifact gate then counted as 13 months past.
+TODAY = datetime.datetime.now(datetime.timezone.utc).date()
+CURRENT_YEAR = TODAY.year
 SRC = "dnb"
 BUILD = os.path.join(ROOT, "build")
 
@@ -314,7 +317,7 @@ PROJECTED_MAX_AGE = 12          # months
 
 
 def _months_ago(ym):
-    t = datetime.date.today()
+    t = TODAY
     return (t.year - int(ym[:4])) * 12 + t.month - int(ym[5:7])
 
 
