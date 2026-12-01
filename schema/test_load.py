@@ -21,6 +21,28 @@ def rec(wiki, article, volume, date, isbn, date_source=None, market="JP", role="
     if date_source: m["date_source"] = date_source
     return {"article": article, "wiki": wiki, "volume": volume, "markets": {role: m}}
 
+# --- the heading-cleaner fix (2026-12-01): the line id hashes the KEY name, the line_name claim is the written one --
+db = fresh()
+r = dict(rec("en", "List of Sample Saga chapters", "1", "2010-01-18", "9784091227714"),
+         line="Sample Saga (Arc (Iyashi-hen)", line_title={"Sample Saga (Arc (Iyashi-hen)": "Sample Saga (Arc (Iyashi-hen))"})
+L.load(db, "Sample Saga", [r])
+rid = L._id("rl_", L._id("w_", "Sample Saga"), "manga", "JP", "Sample Saga (Arc (Iyashi-hen)")
+eq("a line keyed on its pre-fix name keeps that id and is written with its title",
+   db.execute("SELECT entity_id, value FROM claim WHERE entity='release_line' AND field='line_name'").fetchall(),
+   [(rid, "Sample Saga (Arc (Iyashi-hen))")])
+
+# two headings of one article that share a key name but not a written one ("Saison ({{1re|partie}})" and "Saison"):
+# the line keeps its key name, whatever the record order
+for order in (1, -1):
+    db = fresh()
+    a = dict(rec("en", "List of Sample Saga chapters", "1", "2010-01-18", "9784091227721"), line="Sample Saga (Saison)",
+             line_title={"Sample Saga (Saison)": "Sample Saga (Saison (1re partie))"})
+    b = dict(rec("en", "List of Sample Saga chapters", "2", "2010-02-18", "9784091227738"), line="Sample Saga (Saison)")
+    L.load(db, "Sample Saga", [a, b][::order])
+    eq("records disagreeing on a key's written name keep the key name (order %d)" % order,
+       db.execute("SELECT value FROM claim WHERE entity='release_line' AND field='line_name'").fetchall(),
+       [("Sample Saga (Saison)",)])
+
 # --- R1: two articles, one volume -> two claims, keyed by the article's wiki ---------------------------
 db = fresh()
 L.load(db, "Sample Saga", [rec("en", "List of Sample Saga chapters", "12", "2010-01-18", "9784091227713")])

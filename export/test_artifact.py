@@ -605,6 +605,14 @@ def run_ids(path, carry):
         except (sqlite3.OperationalError, TypeError, ValueError):
             return []
     rc_cands = {r[0] for r in meta_json(db, "round_c_merges") if r and red.get(r[0]) == r[1]}
+    # the heading-cleaner fix (2026-12-01) ships corrected names under unchanged ids; no unbalanced name should ship
+    def names(d):
+        try:
+            return [n for (n,) in d.execute("SELECT name FROM series WHERE name IS NOT NULL")]
+        except sqlite3.OperationalError:
+            return []
+    odd = lambda ns: sum(1 for n in ns if n.count("(") != n.count(")"))
+    print("  note  line names with unbalanced parentheses: %d (the carry: %d)" % (odd(names(db)), odd(names(C))))
     merged_ok = rc_cands | {v for v, (s, _) in vols.items() if s in rc_cands}
     moved_ids = [t for t in moved_all if t not in merged_ok]
     print("  moved: %s (round C merges: %s excluded)" % (format(len(moved_ids), ","),
@@ -1339,6 +1347,9 @@ ORIG_CHANGE_OK.update({
     (t, "rl_fa46f2d45ddb", "rl_fd9c3f048e1f"): "German Detektiv Conan fix (2026-12-01): the line moves from the Police "
                                                "Academy Arc work to Case Closed, whose Japanese main line is its origin"
     for t in ("rl_1396fa018ef9",)})
+ORIG_CHANGE_OK[("rl_448068d556ce", "rl_eb1cf7fd3286", None)] = (
+    "a German spin-off novel retagged light_novel (corrections/lines.json, 2026-12-01): it leaves its work's manga "
+    "group, whose Japanese main line was its origin; the work has no Japanese light-novel line")
 # E2: a bare language name is never an alias or a title (a LoC 880 kept its 240 $l: "멸망 이후의 세계. English",
 # whose normalize() is 'english'). English, French and German forms.
 LANG_NAMES = ("english", "korean", "chinese", "japanese", "french", "german",
@@ -1493,11 +1504,27 @@ def carried_regressions(db, C, retagged=()):
             out.append((t, "parent is a line absent from the carry", "%s -> %s" % (c["parent"], a["parent"])))
         if c["local_name"] and not a["local_name"] and not explained:
             out.append((t, "local_name lost", c["local_name"]))
+        # a name the heading-cleaner fix corrected, and the rows derived from it (its normalize() form)
+        fixed = {x for x in c_al.get(t, set()) if any(_corrected_heading(x, y) for y in a_al.get(t, set()))}
+        fixed |= {_ascii_normalize(x) for x in fixed}
         lost = sorted(x for x in c_al.get(t, set()) - a_al.get(t, set())
-                      if (t, x) not in ALIAS_LOSS_OK and not policy_explains(t, x))
+                      if (t, x) not in ALIAS_LOSS_OK and not policy_explains(t, x) and x not in fixed)
         if lost and not (explained or regrouped):
             out.append((t, "alias rows lost", "%d %s" % (len(lost), lost[:4])))
     return out
+
+
+_ORDINAL = re.compile(r"(^|\()(?:\d+|[IVX]+)(?:er|re|e|de|d|nd|ème)(?: [^():]*)? : ")
+
+
+def _corrected_heading(was, now):
+    """`now` is the name `was` became through the heading-cleaner fix (2026-12-01, tier0/release_lines._clean_heading):
+    the trim's cut parentheses restored ("<w> (<arc> (<romaji>)" -> "...))"), or the French ordinal it deleted put
+    back ("<w> (: <arc>)" -> "<w> (1re partie : <arc>)", the bare heading ": <arc>" -> "1re partie : <arc>").
+    Self-limiting: no carried name is cut once this ships."""
+    if was.count("(") != was.count(")") and now.count("(") == now.count(")"):
+        return re.sub(r"[()]", "", was) == re.sub(r"[()]", "", now)
+    return ("(: " in was or was.startswith(": ")) and _ORDINAL.sub(r"\1: ", now) == was
 
 
 def _alias_policy(d):

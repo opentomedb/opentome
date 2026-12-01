@@ -694,6 +694,30 @@ def run():
        [r[:2] for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [("rl_e_later", "alias rows lost")])
     RC.execute("DELETE FROM series_alias WHERE alias IN ('Some Character', 'List of Kurogane chapters', 'Kurogane (Erstdruck)')")
     RC.commit()
+    # the heading-cleaner fix (2026-12-01): a line's cut name ("<w> (<arc> (<romaji>)", the trim ate its ")") or the
+    # name a deleted French ordinal left ("<w> (: <arc>)") is explained by the corrected name the line carries now
+    def alias_row(d, x):
+        d.execute("INSERT INTO series_alias (gcd_series_id, alias, language, kind) SELECT gcd_series_id, ?, NULL, 'line' "
+                  "FROM series WHERE tome_id='rl_e_later'", (x,))
+    for old, new in (("Kurogane (Arc (Iyashi-hen)", "Kurogane (Arc (Iyashi-hen))"),
+                     ("Kurogane (: Kaze-hen)", "Kurogane (2de partie : Kaze-hen)")):
+        alias_row(RC, old); alias_row(RA, new); RA.commit(); RC.commit()
+        eq("E1: a corrected heading's old name %r is explained by %r" % (old, new),
+           [r for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [])
+        RA.execute("DELETE FROM series_alias WHERE alias=?", (new,)); RA.commit()
+        eq("E1: ... and still lost when the line does not carry the corrected name",
+           [r[:2] for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [("rl_e_later", "alias rows lost")])
+        RC.execute("DELETE FROM series_alias WHERE alias=?", (old,)); RC.commit()
+    # ... with the rows derived from it: the bare heading a line also ships (": <arc>") and normalize() forms
+    for old, new in ((": Kaze-hen", "2de partie : Kaze-hen"), ("Kurogane (: Kaze-hen)", "Kurogane (2de partie : Kaze-hen)")):
+        alias_row(RC, old); alias_row(RA, new)
+    alias_row(RC, "kurogane kaze hen"); alias_row(RC, "kaze hen"); RA.commit(); RC.commit()
+    eq("E1: ... and the bare heading and normalize() forms derived from the old name",
+       [r for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [])
+    for d in (RA, RC):
+        d.execute("DELETE FROM series_alias WHERE alias IN (': Kaze-hen', '2de partie : Kaze-hen', 'Kurogane (: Kaze-hen)', "
+                  "'Kurogane (2de partie : Kaze-hen)', 'kurogane kaze hen', 'kaze hen')")
+        d.commit()
     # the German retirement gate (2026-11-30, gate semantics): a carried DE volume whose ISBN this artifact exports
     # under the id its redirect names is the same book re-keyed -- moved, not retired (DNB's set re-cataloguing
     # re-keys dozens in a week); one whose ISBN is gone, or redirected to a line, counts

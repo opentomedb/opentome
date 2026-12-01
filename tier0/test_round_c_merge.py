@@ -270,6 +270,43 @@ p = catalogue("kind-d", [(SW, "Sword Sample", [("JP", "manga", "Sword Sample: Pr
 done = m.run(p)
 eq("D: the French-article twin is gone, the English-article line survives", (state(p, arc1)[0], state(p, prog)[0]), (False, True))
 eq("D: meta row", [(d[0], d[1], d[2], d[3]) for d in done], [(arc1, prog, "D", "duplicate")])
+# D, a carried decision stands (2026-12-01): the carry merged "<w> 4koma" into "<w> (4-koma" (the heading trim had
+# cut its ")", so it read unqualified); the build now writes "<w> (4-koma)" -- qualified -- under the same id, and
+# the rule alone would keep "<w> 4koma", shipping the line the carry merged away
+KS = "en:Kaze Sample"
+k4, k4k = rl(KS, "JP", "Kaze Sample 4koma"), rl(KS, "JP", "Kaze Sample (4-koma)")
+KL = [(KS, "Kaze Sample", [("JP", "manga", "Kaze Sample 4koma", vols(6, 3)), ("JP", "manga", "Kaze Sample (4-koma)", vols(6, 3))])]
+p0 = catalogue("kind-d-carry0", KL)
+done = m.run(p0)
+eq("D: with no carry the rule keeps the unqualified name", [(d[0], d[1]) for d in done], [(k4k, k4)])
+p = catalogue("kind-d-carry", KL)
+done = m.run(p, carry_with([[k4, k4k, "duplicate", "D", "Kaze Sample 4koma"]]))
+eq("D: a carried decision stands -- the line the carry merged away merges again, the carried target survives",
+   ((state(p, k4)[0], state(p, k4k)[0]), [(d[0], d[1], d[2], d[3]) for d in done]),
+   ((False, True), [(k4, k4k, "D", "duplicate")]))
+# ... every candidate the carry merged into one target (two articles' copies of one edition)
+k4b = rl(KS, "JP", "Kaze Sample (Version B)")
+p = catalogue("kind-d-carry2", [(KS, "Kaze Sample", [("JP", "manga", "Kaze Sample 4koma", vols(6, 3)),
+                                                     ("JP", "manga", "Kaze Sample (Version B)", vols(6, 3)),
+                                                     ("JP", "manga", "Kaze Sample (4-koma)", vols(6, 3))])])
+done = m.run(p, carry_with([[k4, k4k, "duplicate", "D", "Kaze Sample 4koma"],
+                            [k4b, k4k, "duplicate", "D", "Kaze Sample (Version B)"]]))
+eq("D: ... and every candidate the carry merged into that target",
+   ((state(p, k4)[0], state(p, k4b)[0], state(p, k4k)[0]), sorted((d[0], d[1]) for d in done)),
+   ((False, False, True), sorted([(k4, k4k), (k4b, k4k)])))
+# ... but never onto a merge that would fold a line an arc was split out of (the carry replay's 'arc' refusal), and a
+# carried row naming a line into itself changes nothing (review 2026-12-01)
+KA = [(KS, "Kaze Sample", [("JP", "manga", "Kaze Sample 4koma", vols(6, 3)), ("JP", "manga", "Kaze Sample (4-koma)", vols(6, 3)),
+                           ("JP", "manga", "Kaze Sample 4koma Arc", vols(6, 1, 9), "Kaze Sample 4koma")])]
+p0 = catalogue("kind-d-arc0", KA)
+m.run(p0)
+p = catalogue("kind-d-arc", KA)
+m.run(p, carry_with([[k4, k4k, "duplicate", "D", "Kaze Sample 4koma"]]))
+eq("D: the carried decision does not fold a line an arc was split out of (the rule decides as with no carry)",
+   (state(p, k4)[0], state(p, k4k)[0]), (state(p0, k4)[0], state(p0, k4k)[0]))
+p = catalogue("kind-d-self", KL)
+done = m.run(p, carry_with([[k4k, k4k, "duplicate", "D", "Kaze Sample (4-koma)"]]))
+eq("D: a carried row naming a line into itself changes nothing", [(d[0], d[1]) for d in done], [(k4k, k4)])
 YS = "en:Yowamushi Sample"
 ymain, yvols = rl(YS, "JP", "Yowamushi Sample"), rl(YS, "JP", "Yowamushi Sample volumes")
 p = catalogue("kind-d-prefix", [(YS, "Yowamushi Sample", [("JP", "manga", "Yowamushi Sample", vols(4, 95)),

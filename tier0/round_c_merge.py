@@ -253,6 +253,16 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
                      if re.match(r"0\d", str(n))})
     lines = _lines(c)
     arc = {l["id"] for l in lines if l["arc_split"]}
+    # A carried decision stands: kind D must not reverse a merge the carry made. A name the build now writes
+    # otherwise can turn the ranking (2026-12-01: the heading-cleaner fix restored the ")" the trim had cut from
+    # "<w> (4-koma", which then read qualified, so the rule alone would keep the "<w> 4koma" the carry merged away).
+    # `undo`: a carried target -> the candidates the carry merged into it; `into`: a carried candidate -> its target
+    key = lambda rid: c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (rid,)).fetchone()
+    carried = read_carry(carry_path)
+    undo, into = {}, {}
+    for cand, target, _, _ in carried:
+        undo.setdefault(target, set()).add(cand)
+        into[cand] = target
     prior = c.execute("SELECT value FROM meta WHERE key='roundc:merged'").fetchone()
     done = json.loads(prior[0]) if prior and kinds != NAME_KINDS + RESOLVED_KINDS and "T" not in kinds else []
     merged = {d[0] for d in done if d[3] in ("extend", "duplicate")}
@@ -281,6 +291,12 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
     # kind D: the same books under two names (read after the P merges; volumes live)
     live = lambda rid: _vols(c, rid) if exists(rid) else {}
     for cand, target in (duplicate_pairs([l for l in lines if l["id"] not in merged], live) if "D" in kinds else []):
+        # (never folding a line an arc was split out of: the carry replay's 'arc' refusal)
+        if target in undo.get(cand, ()) and target not in arc:     # the carry merged `target` into `cand`: it stands
+            cand, target = target, cand
+        if (into.get(cand, target) not in (target, cand) and exists(into[cand]) and into[cand] not in merged
+                and key(into[cand]) == key(cand) and near_duplicate(_vols(c, cand), _vols(c, into[cand]))):
+            target = into[cand]                  # straight into the target the carry merged it into
         if cand in merged or target in merged or not exists(cand) or not exists(target):
             continue
         kind_of[(cand, target)] = "D"
@@ -299,8 +315,7 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
             done.append([cand, target, "C", v, moved, dropped, "rule"])
         else:
             done.append([cand, target, "C", "kept", 0, 0, "rule", why])
-    key = lambda rid: c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (rid,)).fetchone()
-    for cand, target, cv, ckind in read_carry(carry_path):
+    for cand, target, cv, ckind in carried:
         # an earlier build's decision, by id: both ids are here (the ids hash work, medium, market and
         # name, so they are still the same pair) and the rule has not merged it this run. The own-line
         # test is waived (the work's title may have changed); this build's data must still allow it:

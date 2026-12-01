@@ -125,6 +125,13 @@ def load(db, series_title, records, medium="manga", work_key=None, titles=None):
                      VALUES(?,?,?,'official')""", (wid, lang, t))
 
     lines, nvol, nclaim = {}, 0, 0
+    # the name a key line name is written with (release_lines.split's line_title), when every record of it agrees;
+    # two headings that share a key but not a text ("Saison ({{1re|partie}})" / "Saison") keep the key name
+    texts = {}
+    for r in records:
+        ln = r.get("line", series_title)
+        texts.setdefault(ln, set()).add((r.get("line_title") or {}).get(ln, ln))
+    title_of = lambda ln: next(iter(texts[ln])) if len(texts.get(ln, ())) == 1 else ln
     written = set()     # (volume, field, source) this call wrote: an article's FIRST row for a number is its claim
     for r in records:
         via = r.get("wiki") or ""      # the article's wiki: one claim per article (schema.sql, claim.via)
@@ -146,13 +153,15 @@ def load(db, series_title, records, medium="manga", work_key=None, titles=None):
                           " VALUES(?,?,?,?,?,?,?,?)",
                           (rlid, wid, parent, med, market, MARKET_LANG.get(market, "und"),
                            NOW, NOW))
+                # the id hashes the KEY name `line`; the claim is the name it is written with (release_lines.split's
+                # line_title: the heading-cleaner fix of 2026-12-01 corrected the text, never the id).
                 # one line_name claim per line, the last article's (its article is the source_url): the name
                 # the export writes stays what it was before claim.via (the French list named 'xxxHOLiC',
                 # the English article 'xxxHolic'; a per-article claim here renamed 4 carried lines)
                 c.execute("INSERT OR REPLACE INTO claim"
                           "(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via)"
                           " VALUES('release_line',?,'line_name',?,'wikipedia',?,?,?,'')",
-                          (rlid, line, r.get("article"), LICENCE["wikipedia"], NOW))
+                          (rlid, title_of(line), r.get("article"), LICENCE["wikipedia"], NOW))
                 lines[rlid] = (med, market, line)
 
             role_title = (r.get("title_licensed") if role == "licensed" else r.get("title_original")) or r.get("title")

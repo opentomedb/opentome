@@ -266,6 +266,45 @@ for h in ("Édition Deluxe", "Première édition", "New edition", "Part 1", "1re
           "Informations", "Novel list", "Liste des volumes de la série principale"):
     eq("class 3 / unlisted: %r still names its line" % h, RL.line_name([h], HW), ("%s (%s)" % (HW, h), h))
 eq("a closed pagination range is still pagination", RL.line_name(["Tomes 1 à 20"], HW), (HW, HW))
+# French ordinal templates ({{1re|partie}} renders "1re partie") are text, not markup to drop: dropping them
+# left ": Arc name" and shipped "Work (: Arc name)" (2026-12-01, two French lines)
+eq("a French ordinal template is its text", RL._clean_heading("{{1re|partie}} : Kaze-hen"), "1re partie : Kaze-hen")
+eq("a bare French ordinal template too", RL._clean_heading("La {{2e}} brigade"), "La 2e brigade")
+eq("a heading opening with an ordinal template names its line in full",
+   RL.line_name(["{{2de|partie}} : Kaze-hen"], HW), ("%s (2de partie : Kaze-hen)" % HW, "2de partie : Kaze-hen"))
+# a title's own closing parenthesis stays: the trim of wrapping " ()" cut it ("... (Film 3.0 (-90 min.)")
+eq("a title's own closing parenthesis stays", RL._clean_heading("Film 3.0 (-90 min.)"), "Film 3.0 (-90 min.)")
+eq("a wrapping parenthesis still goes", RL._clean_heading("(Kaze-hen)"), "Kaze-hen")
+eq("nested closing parentheses all stay", RL._clean_heading("Original release (Kaze Comics (Kaze Press))"),
+   "Original release (Kaze Comics (Kaze Press))")
+eq("a title's own opening parenthesis stays", RL._clean_heading("(Kaze) Shunki-hen"), "(Kaze) Shunki-hen")
+# what the trim took, never more (review 2026-12-01): text it never touched keeps its own (unbalanced) parentheses,
+# and a heading cut at both ends gets both back
+eq("an untrimmed stray ')' is left alone", RL._clean_heading("1) Arc name"), "1) Arc name")
+eq("... inside the text too", RL._clean_heading("Arc (Iyashi-hen)) extra"), "Arc (Iyashi-hen)) extra")
+eq("a heading trimmed at both ends gets both back", RL._clean_heading("(Kaze) Shunki-hen (Part 1)"), "(Kaze) Shunki-hen (Part 1)")
+eq("an ordinal inside a lang template renders", RL._clean_heading("{{lang|fr|{{1re}} partie}}"), "1re partie")
+# ... but a line id is minted from the heading as it was cleaned before the fix (docs/id-scheme.md Guarantee 2: a
+# corrected fact never re-keys an id): key=True is that form, byte for byte
+for h, k in (("Film 3.0 (-90 min.)", "Film 3.0 (-90 min."), ("{{1re|partie}} : Kaze-hen", ": Kaze-hen"),
+             ("(Kaze) Shunki-hen", "Kaze) Shunki-hen"), ("Original release (Kaze Comics (Kaze Press))", "Original release (Kaze Comics (Kaze Press"),
+             ("{{lang|fr|{{1re}} partie}}", "{{lang|fr| partie}}"), ("Kaze-hen ({{efn|note}})", "Kaze-hen")):
+    eq("key form of %r is the pre-fix cleaning" % h, RL._clean_heading(h, key=True), k)
+ksrc = "== Healing Arc (Iyashi-hen) ==\n{{a}}\n== {{2de|partie}} : Kaze-hen ==\n{{b}}\n== Volumes ==\n{{c}}\n"
+kout = RL.split(ksrc, "List of A Sign of Affection chapters", HW,
+                [{"volume": "1", "_offset": ksrc.index(t)} for t in ("{{a}}", "{{b}}", "{{c}}")])
+eq("split: a line is keyed on the pre-fix name (its id never moves) ...",
+   [r["line"] for r in kout], [HW + " (Healing Arc (Iyashi-hen)", HW + " (: Kaze-hen)", HW])
+nsrc = "== Healing Arc (Iyashi-hen) {{x|{{y}}}} ==\n{{a}}\n"
+nout = RL.split(nsrc, "List of A Sign of Affection chapters", HW, [{"volume": "1", "_offset": nsrc.index("{{a}}")}])
+eq("split: line_name's own second cleaning is the key form too (a nested template left by the first pass)",
+   (nout[0]["line"], nout[0].get("line_title")),
+   (HW + " (Healing Arc (Iyashi-hen)", {HW + " (Healing Arc (Iyashi-hen)": HW + " (Healing Arc (Iyashi-hen))"}))
+eq("split: ... and carries the name it is written with",
+   [r.get("line_title") for r in kout],
+   [{HW + " (Healing Arc (Iyashi-hen)": HW + " (Healing Arc (Iyashi-hen))"},
+    {HW + " (: Kaze-hen)": HW + " (2de partie : Kaze-hen)"}, None])
+eq("an emptied template still leaves no ()", RL._clean_heading("Kaze-hen ({{efn|note}})"), "Kaze-hen")
 eq("the article title never reads a heading hint (Cestvs: The Roman Fighter)",
    RL.detect_medium(["Volumes"], "Cestvs: The Roman Fighter", default=None), None)
 eq("a heading hint needs the whole heading: an arc 'Le Roman de Chiyo' is no novel section",

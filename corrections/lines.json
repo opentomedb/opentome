@@ -666,5 +666,12 @@
     "source_url": "https://d-nb.info/1189180863",
     "reason": "Die Schleim-Tagebücher (Altraverse) is the German edition of the Slime spin-off 'The Slime Diaries': the set record's original title is 'Tensura nikki' (Fuse / Mitz Vah). The catalogue files the spin-offs as their own lines of the main work in every other market (EN, FR, JA); this line linked to nothing because no German or romaji title of the spin-off is in the work's index.",
     "checked": "2026-12-01"
+  },
+  {
+    "line": "rl_448068d556ce",
+    "medium": "light_novel",
+    "source_url": "https://d-nb.info/1255083034",
+    "reason": "A German edition of the work's spin-off NOVEL (a different author's prose short stories, 215 pages): its one DNB record carries the manga's title proper alone in 245$a (the spin-off's own title is the 245$b subtitle), the manga codes (DDC 741.5, GND Comic, Thema XAMG) and credits 'Vorlage: <mangaka> ; Roman: <novelist>' -- so dnb_marc.classify() read a manga, and the one-volume line competed for (and held, until the series record's 23 volumes came back on 2026-12-01) the German manga line's main slot. 'Roman: <name>' as a credit occurs on this record only in the 31.6k cached DNB records (every other 'Roman' credit is 'nach einem Roman von', a manga adaptation), so it is a correction, not a classify rule.",
+    "checked": "2026-12-01"
   }
 ]

@@ -98,11 +98,20 @@ def _stack_at(heads, pos):
     return [t for _, t in stack]
 
 
-def _clean_heading(t):
+def _clean_heading(t, key=False):
+    """A heading's text. key=True: the form it was cleaned to before 2026-12-01, byte for byte -- the form a
+    Wikipedia line's id is minted from (schema/load.py hashes the line name). The fix below corrected the TEXT
+    of ~140 line names; docs/id-scheme.md Guarantee 2: a corrected fact never re-keys an id, so the id keeps
+    hashing this form while the line is written with the corrected one (split(): rec["line_title"])."""
     t = re.sub(r"\[\[[^\]|]*\|([^\]]*)\]\]", r"\1", t)
     t = re.sub(r"\[\[([^\]]*)\]\]", r"\1", t)
     t = re.sub(r"<ref.*?</ref>", "", t, flags=re.S)
     t = re.sub(r"<ref[^>]*/>", "", t)
+    # French ordinals {{1re|partie}} / {{2e}} render as text ("1re partie", "2e"): dropping them left
+    # ": <arc>" and named two lines "<work> (: <arc>)" (2026-12-01). Before the lang templates, which may hold one
+    if not key:
+        t = re.sub(r"\{\{\s*(\d+|[IVX]+)(er|re|e|de|d|nd|ème)\s*(?:\|\s*([^|{}]*?)\s*)?\}\}",
+                   lambda m: m.group(1) + m.group(2) + (" " + m.group(3) if m.group(3) else ""), t)
     # {{lang|en|Light novel}} / {{langue|ja-latn|Tankōbon}} / {{nihongo|X|...}}
     # -> the text. 59 line names shipped with raw template syntax before this.
     t = re.sub(r"\{\{\s*(?:lang|langue|lang-\w+|nihongo|transl)\s*\|(?:[^|{}]*\|)?([^|{}]*)[^{}]*\}\}",
@@ -110,7 +119,20 @@ def _clean_heading(t):
     t = re.sub(r"\{\{[^{}]*\}\}", "", t)
     t = re.sub(r"<[^>]+>", "", t)
     t = t.replace("'''", "").replace("''", "")
-    return re.sub(r"\s+", " ", t).strip(" ()")
+    core = re.sub(r"\s+", " ", t).strip()
+    t = core.strip(" ()")
+    if key:
+        return t
+    # The trim of wrapping " ()" takes a title's own parentheses too ("<film> 3.0 (-120 min.)", "<release> (<label>
+    # (<publisher>))", "(<series>) <arc>"): 140 shipped line names were unbalanced (2026-12-01). Give back what it
+    # took and the title needs, never more: a "(" for a ")" with none before it, a ")" for each "(" left open.
+    lead, trail = core[:len(core) - len(core.lstrip(" ()"))], core[len(core.rstrip(" ()")):]
+    depth = low = 0
+    for ch in t:
+        depth += (ch == "(") - (ch == ")")
+        low = min(low, depth)
+    t = "(" * min(lead.count("("), -low) + t
+    return t + ")" * min(trail.count(")"), max(0, t.count("(") - t.count(")")))
 
 
 def detect_medium(path, article_title, default="manga", headings=True):
@@ -135,7 +157,7 @@ def _tokens(s):
     return {w for w in re.sub(r"[^\w\s]", " ", s.lower()).split() if len(w) > 3}
 
 
-def line_name(path, work_title, hold=False):
+def line_name(path, work_title, hold=False, key=False):
     """Return (qualified, raw).
 
     `raw` is the deepest non-generic heading as written -- how readers refer
@@ -146,7 +168,7 @@ def line_name(path, work_title, hold=False):
     """
     raw = None
     for txt in reversed(path):
-        c = _clean_heading(txt)
+        c = _clean_heading(txt, key=key)       # key=True: split()'s key path, cleaned the pre-fix way twice as before
         if c and ((not GENERIC.match(c) and not PAGINATION.match(c)) or (hold and HELD.match(c))):
             raw = c
             break
@@ -244,19 +266,36 @@ def split(wikitext_src, article_title, work_title, records):
     out = []
     for rec in records:
         pos = rec.get("_offset", 0)
-        path = [_clean_heading(t) for t in _stack_at(heads, pos)]
+        stack = _stack_at(heads, pos)
+        # every decision reads the KEY form of the headings (_clean_heading(key=True)), as before 2026-12-01, so a
+        # line's id never moves; `fixed` maps the chosen heading to its corrected text, the name it is written with
+        path = [_clean_heading(t, key=True) for t in stack]
+        # line_name cleans its path once more: the chosen raw heading is the key cleaning applied twice, its text the
+        # corrected cleaning applied twice
+        fixed = {k: f for k, f in ((_clean_heading(p, key=True), _clean_heading(_clean_heading(t)))
+                                   for p, t in zip(path, stack)) if k != f}
+
+        def titled(qualified, raw):
+            if raw not in fixed:
+                return qualified
+            return fixed[raw] if qualified == raw else qualified[:len(qualified) - len(raw) - 1] + fixed[raw] + ")"
         rec = dict(rec)
-        rec["line"], rec["line_raw"] = line_name(path, work_title)
+        rec["line"], rec["line_raw"] = line_name(path, work_title, key=True)
+        titles = {rec["line"]: titled(rec["line"], rec["line_raw"])}
         # the pre-round medium; HEADING_MEDIUM_HINTS only for a record that falls through (fix F1 ruling 2: a
         # medium heading above a named heading, "Roman illustré > Nouvelle", leaves that line as it was)
         rec["medium"] = detect_medium(path, article_title, headings=False)
-        held = line_name(path, work_title, hold=True)
+        held = line_name(path, work_title, hold=True, key=True)
         if held[0] != rec["line"]:              # it fell through a round-A heading: hold_clashes may restore it
             rec["line_held"], rec["line_held_raw"] = held
+            titles[held[0]] = titled(*held)
             rec["medium_held"] = rec["medium"]                  # and its pre-round medium
             rec["medium"] = detect_medium(path, article_title)
             rec["line_is_work"] = rec["line"] == work_title     # onto the work's own line (never main-changing)
         rec["line_path"] = path
+        titles = {k: v for k, v in titles.items() if k != v}
+        if titles:
+            rec["line_title"] = titles          # key name -> written name (schema/load.py's line_name claim)
         out.append(rec)
     return split_arcs(out, work_title)
 
