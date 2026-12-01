@@ -1,5 +1,38 @@
 # HANDOFF — OpenTome
 
+## 2026-12-01 — alias hygiene (TypNull's two #corrections threads) + a second UTC clock fix — main 454570d, 2 commits ahead of github, NOT pushed — NEXT: Nick pushes, build-only run, publish on his go, then the thread replies (his post)
+
+Nick: "Yes to both" (this round, and the Mangarr test-data scrub -- that one lives in the mangarr repo). The threads:
+"Alternative titles that aren't titles" (1576874090478968842) and a table reply in "Anilist corrections" (1570627066414497852).
+Spec: docs/superpowers/specs/2026-12-01-alias-hygiene-design.md (git-ignored, local only).
+- **What changed (454570d):** (A) `tier0/main_titles.redirect_title` -- redirects fetched with `rdprop=title|fragment`; a
+  section redirect is no title unless the section is a print section (`PRINT_SECTION`: Manga, Light novels, Spin-offs,
+  Volumes, ...); a trailing parenthetical that is not a medium word is no title, a medium word is stripped. (B) export: a
+  raw Wikipedia page name ships only as `work_title()`'s cleaned form. (C) export: `normalize()` forms are kind `search`
+  (`ALIAS_POLICY = "2"` in meta; the contract's kind list and docs/mangarr-migration.md know it). (D) E1: a newer
+  alias_policy than the carry's explains, once, lost alias/official rows and normalised forms of surviving rows; never a
+  lost kind-line row.
+- **Measured** (12-01 vs the local rebuild against it): alias rows 90,772 -> 67,303; "List of" 1,931 -> 17; disambiguated
+  3,281 -> 31; lowercase forms posing as titles 25,686 -> 45; `search` rows 17,165. AniList binds +24 / -5: Gunjō Senki's
+  loss is a FIX (it was bound to an unrelated 2015 "Brave" through the live-action film redirect); the other four
+  (Yoru no Uta 95565, Kirara Fantasia 112134, Hikuidori Ushuuboro Tobigumi 187063, Kimi to Hanabi to Yakusoku to @comic
+  215397) were right and are pinned in corrections/anilist.json. Five curated alias REMOVALS went stale (My Hero x3, Uta
+  no Prince-sama Debut, Ginga Densetsu Riki) and were deleted -- the export raises on a stale removal.
+- **First-cut lesson:** dropping every section redirect cost 10 binds; the print-section exception brought 6 back. The
+  measurement that caught it: compare `anilist_id` per tome_id against the published artifact, not only the gate.
+- **9169322:** build_dnb reads today in UTC (`TODAY`): the local date a day behind UTC kept seven projected months the
+  artifact gate (SQLite 'now', UTC) then counted as 12+ months past. Second clock bug this week (fd8cb11 the first).
+- **Verified:** tier0/test_parser.py (redirect_title x18), tier0/test_dnb.py, export/test_to_mangarr.py (B/C/D) -- RED first;
+  a full offline rebuild against the 12-01 carry, exit 0 (log build/rebuild-20261201-alias2.log; artifact kept as
+  build/manga-metadata.sqlite.local-20261201-alias -- the rebuild moves .new over build/manga-metadata.sqlite, which was
+  restored to the published 12-01 afterwards). Stage 3b made ~90 live Wikipedia requests once (new cache keys).
+- **Gotcha:** stage 3b on an already-built DB only ADDS work_title rows (INSERT OR IGNORE), so a rule that keeps fewer
+  titles needs a full rebuild to show its effect.
+- **Not done, noted:** `heads()` still cuts "Transformers: Beast Wars II" to "Transformers" (an official-kind head, the
+  franchise); a digits-only search form ("3" from ルパン3世) can still match a folder named "3"; Mangarr should skip kind
+  `search` in alt-title lists and AniList terms (a Mangarr follow-up; today it lists them as before).
+- **Reply for the threads** (Nick's post, after the publish): the draft is in the session's chat; the measured numbers above.
+
 ## 2026-12-01 01:11Z — **opentome-2026-12-01 PUBLISHED** (Nick's dispatch 46550356705 after build-only 46549151709 was green past midnight; 13,151 series / 122,055 volumes; sha d224d195...; `metadata` re-pointed 01:11:56Z; Discord 204). Nothing owed. The two sections below are the record of the round.
 
 ## 2026-12-01 00:4xZ — the housekeeping publish FAILED at midnight; cause fixed (fd8cb11, pushed 00:5xZ)
