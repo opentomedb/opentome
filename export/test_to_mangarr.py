@@ -2,6 +2,7 @@
 """Unit tests for export/to_mangarr.py's pure functions -- no database, no network.
 Run: python3 export/test_to_mangarr.py
 """
+import datetime
 import contextlib, io, json, os, shutil, sqlite3, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -263,6 +264,8 @@ def run():
     eq("a dated line beats an undated one of the same size", (mt["rl_e_later"], mt["rl_f_undated"]), (1, 0))
     eq("a line whose only date is an announcement has not shipped: the tie stays with the id order",
        (mt["rl_g_undated"], mt["rl_h_announced"]), (1, 0))
+    eq("a projected month already begun is still an announcement, not a shipping date (2026-12-01 Chainsaw Man DE)",
+       (mt["rl_m_year"], mt["rl_n_projected"]), (1, 0))
     eq("a line the display plan writes in another medium is no candidate while the group has one it keeps",
        (mt["_medium"]["rl_j_novel"], mt["rl_j_novel"], mt["rl_b_orig"]), ("novel", 0, 1))
 
@@ -956,6 +959,9 @@ def fixture_omnibus_flag():
     return got, meta
 
 
+LAST_MONTH = (datetime.date.today().replace(day=1) - datetime.timedelta(days=1)).strftime("%Y-%m")
+
+
 def fixture_main_tie(artifact=False):
     """The main-line tie-break (2026-11-26): among a group's lines that are equally (un)named after the
     work and equally big, the one whose first dated volume shipped earliest is main -- the original run,
@@ -979,15 +985,21 @@ def fixture_main_tie(artifact=False):
         # tagged manga upstream, written as a novel by the display plan ("(Roman)" names the medium, rule M):
         # earliest of the Japanese group, but it is not a candidate for a slot in a group it is not written in
         ("rl_j_novel", "manga", "JP", "ja", "Kurogane (Roman)", [(1, "1990-01-01"), (2, "1990-06-01"), (3, "1991-01-01"), (4, "1991-06-01"), (5, "1992-01-01")]),
+        # 2026-12-01: a DNB announcement for a month that has since begun ("2026-12", projected) compared as shipped
+        # at midnight UTC and took Chainsaw Man's German slot from the carried main (E1 failed the publish run an
+        # hour after the build-only run passed). A projected date is never a shipping date, whatever the day.
+        ("rl_m_year", "manga", "IT", "it", "Kurogane (Edizione)", [(1, "2022")]),
+        ("rl_n_projected", "manga", "IT", "it", "Kurogane (Ristampa)", [(1, LAST_MONTH, "projected")]),
     ]
     for rid, medium, market, lang, lname, vols in LINES:
         db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
                       VALUES(?,'w_k',?,?,?,'x','x')""", (rid, medium, market, lang))
-        for n, date in vols:
+        for n, date, *rtype in vols:
+            precision = {4: "year", 7: "month"}.get(len(date), "day") if date else None
             db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,
                           release_date_type,created_at,updated_at) VALUES(?,?,?,?,?,?,'x','x')""",
-                       ("v_%s_%d" % (rid, n), rid, str(n), date, ("month" if len(date) == 7 else "day") if date else None,
-                        "projected" if (date or "") > "2090" else "published"))
+                       ("v_%s_%d" % (rid, n), rid, str(n), date, precision,
+                        rtype[0] if rtype else ("projected" if (date or "") > "2090" else "published")))
         db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
                       VALUES('release_line',?,'line_name',?,'wikipedia','facts_only','x')""", (rid, lname))
     db.commit()

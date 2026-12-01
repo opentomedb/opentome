@@ -754,10 +754,14 @@ def export(src_path, out_path, carry_ids_from=None):
                                          GROUP BY 1"""))
     # The same, counting only what has shipped: the main-line tie-break reads it. An announced
     # month (DNB's projected volumes, "2026-12") is not a shipping date -- a line that is only
-    # announced must not take the slot from an undated one.
+    # announced must not take the slot from an undated one. By type, not by the clock (2026-12-01):
+    # "2026-12" compared as at-or-before DATE('now') the moment December began, so the build-only
+    # run passed at 23:28Z and the publish run failed E1 at 00:27Z on the same commit -- Chainsaw
+    # Man's German slot went to a line whose only volume is announced for this month.
     shipped_first_of = dict(src.execute("""SELECT release_line_id, MIN(release_date) FROM volume
                                            WHERE release_date IS NOT NULL
                                              AND release_date_precision IN ('day','month')
+                                             AND COALESCE(release_date_type, '') <> 'projected'
                                              AND release_date <= DATE('now')
                                            GROUP BY 1"""))
     # Round C's display plan (spec 2026-10-02 §3.1): the name and medium each line is WRITTEN with,
