@@ -1413,7 +1413,17 @@ def carried_regressions(db, C, retagged=()):
             return False
         if c_kind.get((t_, x_)) in ("alias", "official"):
             return True
-        return any(_ascii_normalize(y) == x_ and y != x_ for y in a_al.get(t_, set()))
+        # a derived row of a row the line still carries: its normalize() form, or a subtitle-cut head (policy 3 drops
+        # heads two works share; a head inherits its source's kind, line included) or that head's normalize() form
+        for y in a_al.get(t_, set()):
+            if y == x_:
+                continue
+            if _ascii_normalize(y) == x_:
+                return True
+            for h in _heads(y):
+                if h == x_ or _ascii_normalize(h) == x_:
+                    return True
+        return False
     # explained (review fix): a carried line of the SAME (work, market, medium) group was retired and its redirect
     # resolves to the group's current main line -- the successor took the group's main slot. A redirect pointing
     # anywhere else explains nothing.
@@ -1469,6 +1479,18 @@ def _alias_policy(d):
         return int(row[0]) if row else 1
     except (sqlite3.OperationalError, TypeError, ValueError):
         return 1
+
+
+def _heads(title):
+    """to_mangarr.heads(), byte for byte: the subtitle-stripped forms ('Frieren: Beyond ...' -> 'Frieren')."""
+    t = (title or "").strip()
+    out = []
+    for sep in (":", " -", " –", ","):
+        if sep in t:
+            head = t.split(sep)[0].strip()
+            if len(head) > 2:
+                out.append(head)
+    return out
 
 
 def _ascii_normalize(value):

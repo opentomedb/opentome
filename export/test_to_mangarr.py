@@ -443,7 +443,19 @@ def run():
     eq("a title whose normalised form differs only by case has no second row (NOCASE lookup; as before)", "attack on titan" in tags, False)
     eq("the raw list-page name is not an alias", "Liste des chapitres de L'Attaque des Titans" in tags, False)
     eq("a disambiguated page name ships only as its cleaned form", "Shingeki no Kyojin (manga)" in tags, False)
-    eq("the artifact records the alias policy", fixture_alias_policy(), "2")
+    eq("the artifact records the alias policy", fixture_alias_policy(), "3")
+    # Follow-ups (2026-12-01): a subtitle-cut head two works produce names a franchise, not either work ("Transformers"
+    # from "Transformers: Beast Wars II" and "Transformers: Infiltration") -- no work gets it, as a redirect two works
+    # share is dropped; a head one work produces stays ("Frieren"). A normalize() form of a single character ("3" from
+    # ルパン3世) is no search key -- a folder named "3" is no series; two characters stay ("86").
+    hd = fixture_alias_heads()
+    eq("a head two works produce goes to neither", ("Transformers" in hd["rl_bw"], "Transformers" in hd["rl_im"]), (False, False))
+    eq("... nor its normalised form", ("transformers" in hd["rl_bw"], "transformers" in hd["rl_im"]), (False, False))
+    eq("each work keeps its own full title", ("Transformers: Beast Wars II" in hd["rl_bw"], "Transformers: Infiltration" in hd["rl_im"]), (True, True))
+    eq("a head one work produces stays", "Frieren" in hd["rl_fr"], True)
+    eq("a single-character normalised form is no search key", "3" in hd["rl_lu"], False)
+    eq("the title it came from stays", hd["rl_lu"].get("ルパン3世"), "alias")
+    eq("a two-character normalised form stays", hd["rl_86"].get("86"), "search")
 
     # ---- a held heading group keeps its heading alias (heading cleanup fix F1; C3 finding E1 i) ------
     # The round added "Bande dessinée" & co. to GENERIC, which the alias rule reads: a group the collision
@@ -666,6 +678,16 @@ def run():
     RA.commit()
     eq("E1: under the bump, lost alias/official rows and the normalised form of a surviving row are explained",
        [r for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [])
+    # a subtitle-cut head (here of kind line: heads of a work's own title inherit it) the carry had and the artifact
+    # dropped, while the row it was cut from survives
+    for d in (RA, RC):
+        d.execute("INSERT INTO series_alias (gcd_series_id, alias, language, kind) SELECT gcd_series_id, 'Kurogane Zwei: Erstdruck', NULL, 'line' FROM series WHERE tome_id='rl_e_later'")
+    RC.execute("INSERT INTO series_alias (gcd_series_id, alias, language, kind) SELECT gcd_series_id, 'Kurogane Zwei', NULL, 'line' FROM series WHERE tome_id='rl_e_later'")
+    RA.commit(); RC.commit()
+    eq("E1: under the bump, a lost subtitle-cut head of a surviving row is explained (even of kind line)",
+       [r for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later"], [])
+    RC.execute("DELETE FROM series_alias WHERE alias='Kurogane Zwei'")
+    RC.commit()
     RC.execute("INSERT INTO series_alias (gcd_series_id, alias, language, kind) SELECT gcd_series_id, 'Kurogane (Erstdruck)', NULL, 'line' FROM series WHERE tome_id='rl_e_later'")
     RC.commit()
     eq("E1: a lost line-kind row (a line's own name) is never explained by the bump",
@@ -1242,6 +1264,41 @@ def fixture_alias_tags():
         corr.DIR = real_dir
     out = sqlite3.connect(out_path)
     rows = {a: (l, k) for a, l, k in out.execute("SELECT alias, language, kind FROM series_alias")}
+    out.close()
+    return rows
+
+
+def fixture_alias_heads():
+    """Four works, one EN main line each (2026-12-01 follow-ups). Two Transformers works whose titles cut to the shared head
+    'Transformers'; Frieren, whose head is its own; Lupin with a Japanese title whose normalize() form is the single
+    character '3'; and 86, whose Japanese title normalises to the two-character '86'. -> {tome_id: {alias: kind}}"""
+    tmp = tempfile.mkdtemp(prefix="opentome-aliasheads-")
+    src_path, out_path = (os.path.join(tmp, n) for n in ("pipeline.db", "artifact.sqlite"))
+    db = sqlite3.connect(src_path)
+    db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+    WORKS = [("w_bw", "Beast Wars II", [("en", "Transformers: Beast Wars II", "official")]),
+             ("w_im", "Transformers: Infiltration", [("en", "Transformers: Infiltration", "official")]),
+             ("w_fr", "Frieren: Beyond Journey's End", [("en", "Frieren: Beyond Journey's End", "official")]),
+             ("w_lu", "Lupin the Third", [("ja", "ルパン3世", "alias")]),
+             ("w_86", "86 Eighty-Six", [("ja", "86-エイティシックス-", "official")])]
+    for wid, title, titles in WORKS:
+        db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES(?,?,'x','x')", (wid, title))
+        db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
+                      VALUES(?,?,'manga','EN','en','x','x')""", ("rl_" + wid[2:], wid))
+        db.execute("INSERT INTO volume(id,release_line_id,number,created_at,updated_at) VALUES(?,?,'1','x','x')", ("v_" + wid[2:], "rl_" + wid[2:]))
+        for lang, t, kind in titles:
+            db.execute("INSERT INTO work_title(work_id,language,title,kind) VALUES(?,?,?,?)", (wid, lang, t, kind))
+    db.commit(); db.close()
+    real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-")
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            export(src_path, out_path)
+    finally:
+        corr.DIR = real_dir
+    out = sqlite3.connect(out_path)
+    rows = {}
+    for t, a, k in out.execute("SELECT s.tome_id, a.alias, a.kind FROM series_alias a JOIN series s USING(gcd_series_id)"):
+        rows.setdefault(t, {})[a] = k
     out.close()
     return rows
 

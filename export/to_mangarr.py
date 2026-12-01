@@ -257,7 +257,9 @@ def origin_markets(markets_of, main_of, first_dated_of):
 #   1  every title and its normalize() form, same kind; raw Wikipedia page names beside their cleaned form
 #   2  normalize() forms are kind 'search'; a raw page name ships only as its cleaned form; redirects to a
 #      section or with a non-medium qualifier are no aliases (tier0/main_titles.redirect_title)
-ALIAS_POLICY = "2"
+#   3  a subtitle-cut head two works produce goes to neither ("Transformers"); a normalize() form of a single
+#      character is no search key ("3" from ルパン3世)
+ALIAS_POLICY = "3"
 
 
 def normalize(value):
@@ -742,6 +744,14 @@ def export(src_path, out_path, carry_ids_from=None):
     other_titles = {}
     for wid, t in src.execute("SELECT id, primary_title FROM work"):
         other_titles.setdefault(normalize(t), set()).add(wid)
+    # Shared heads (alias policy 3, 2026-12-01): the subtitle-cut heads each work's own titles produce. A head two
+    # works produce names what they share -- a franchise ("Transformers" from "Transformers: Beast Wars II" and
+    # "Transformers: Infiltration"), or a comma fragment ("Goodbye", "Love") -- not either work, so neither gets it,
+    # as main_titles drops a redirect two works share. Measured on opentome-2026-12-01: 59 heads, 193 (head, work) pairs.
+    head_works = {}
+    for wid, t in src.execute("SELECT work_id, title FROM work_title UNION ALL SELECT id, primary_title FROM work"):
+        for h in heads(work_title(t) or t):
+            head_works.setdefault(normalize(h), set()).add(wid)
 
     # main line per (work, market, medium): the line named after the work, else
     # the biggest, else the one whose first dated volume shipped earliest (2026-11-26:
@@ -1190,13 +1200,18 @@ def export(src_path, out_path, carry_ids_from=None):
         # in II read as an official title). The lookup ignores kind; title lists can skip it.
         def kind_of(a, source):
             return "search" if a != source and a == normalize(source) else akind
+
+        def keep_form(a, source):
+            # a normalize() form of one character is no search key (alias policy 3): "3" from ルパン3世, "s" from
+            # Sランク... -- a folder named "3" is no series. Two characters stay ("86", "h h" for H×H).
+            return not (a != source and a == normalize(source) and len(a.replace(" ", "")) < 2)
         for alias, work_level, alang, akind in cands:
             # A work-level alias is only as trustworthy as its uniqueness; a
             # line's own name is always kept, since that IS what it is called.
             if work_level and owned_by_another_work(alias):
                 continue
             for a in variants(alias, with_heads=False):
-                if a.lower() not in seen:
+                if a.lower() not in seen and keep_form(a, alias):
                     seen.add(a.lower())
                     out.execute("""INSERT OR IGNORE INTO series_alias (gcd_series_id, alias, language, kind)
                                    VALUES(?,?,?,?)""", (sid, a, alang, kind_of(a, alias)))
@@ -1206,8 +1221,10 @@ def export(src_path, out_path, carry_ids_from=None):
             for head in heads(alias):
                 if owned_by_another_work(head):
                     continue          # 'Attack on Titan' belongs to another work
+                if len(head_works.get(normalize(head), ())) > 1:
+                    continue          # 'Transformers': two works produce it (alias policy 3)
                 for a in (head, normalize(head)):
-                    if a and a.lower() not in seen:
+                    if a and a.lower() not in seen and keep_form(a, head):
                         seen.add(a.lower())
                         out.execute("""INSERT OR IGNORE INTO series_alias (gcd_series_id, alias, language, kind)
                                        VALUES(?,?,?,?)""", (sid, a, alang, kind_of(a, head)))
