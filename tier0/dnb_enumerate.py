@@ -1,10 +1,12 @@
-"""Enumerate the DNB records OpenTome ingests, through three channels (docs/dnb-design.md):
+"""Enumerate the DNB records OpenTome ingests, through four channels (docs/dnb-design.md):
 
   1. `spo=jpn and bbg=A*`   print books whose 041$h original language is Japanese
                             (22,101 of them carry DDC 741.5 in the spike's count)
   2. manga imprints         `(vlg=TOKYOPOP or ...) and bbg=A* not spo=jpn` -- records the
                             spo index misses; build_dnb.py keeps only Japanese-origin ones
   3. parents                every 773$w set record not already seen, by `idn=` OR-batches
+  4. children               every record filed under a known set record (`partof=`), the volumes
+                            channels 1 and 2 miss (fetch_children, 2026-12-01)
 
 Channels 1 and 2 are sliced by publication year (`jhr`), so a result set is stable while
 it is paged. Slices that can still change take part in the opt-in freshness window
@@ -184,6 +186,74 @@ def fetch_parents(have, want, verbose=True):
     return got
 
 
+CHILD_INDEX = os.path.join(S.CACHE, "dnb-children.json")
+CHILD_REFRESH = 10      # stale children batches re-paged per refresh run, the stalest first
+
+
+def fetch_children(series, have, verbose=True):
+    """Channel 4 (2026-12-01): every record DNB files under a series record we hold (`partof=<idn>`, OR-batches
+    of IDN_BATCH) that `have` lacks. Channels 1 and 2 miss a volume whose record has no 041$h AND names a
+    publisher outside IMPRINTS -- Carlsen, 'Egmont Verlagsgesellschaften mbH', Alpha-Comic, Manga Cult, Panini,
+    Crunchyroll, ... (or one a frozen year slice gained late): measured 2026-12-01 over 2,959 series records,
+    20,878 children, 135 volumes of 64 series the artifact did not ship (a 1991 edition's 17 volumes, one
+    series' volume 58 of 108). build_dnb judges them like every record (select, origin_in_scope).
+    An index in the cache (CHILD_INDEX, idn -> its batch query) keeps each batch stable, as fetch_parents does:
+    a new series costs one request. A batch is paged once; a refresh run (DNB_REFRESH_DAYS) re-pages at most
+    CHILD_REFRESH batches older than the window, the stalest first (a series' later volumes). A new batch DNB
+    fails in a refresh run degrades the run (as a new parent batch does); offline, an uncached batch is skipped
+    and counted. -> ({idn: record}, tally)."""
+    import json
+    todo = sorted(series)
+    try:
+        with open(CHILD_INDEX, encoding="utf8") as f:
+            index = json.load(f)
+    except (OSError, ValueError):
+        index = {}
+    old = dict(index)
+    cached = lambda q: S._cached_set(q) is not None          # the whole page set, not page 1 alone
+    tally = {"children_batches": 0, "children_new": 0, "children_uncached": 0, "children_refreshed": 0}
+    missing = [x for x in todo if x not in index or not cached(index[x])]
+    for i in range(0, len(missing), IDN_BATCH):
+        q = " or ".join("partof=" + x for x in missing[i:i + IDN_BATCH])
+        try:
+            S.search(q)
+        except S.DnbOfflineMiss:
+            tally["children_uncached"] += 1
+            continue
+        except S.DnbIncomplete if S.REFRESH_DAYS else ():
+            S.DEGRADED[0] = S.DEGRADED[0] or "children batch unavailable"
+            S.DEGRADED_QUERIES.append("children: " + q[:60])
+            continue
+        for x in missing[i:i + IDN_BATCH]:
+            index[x] = q
+    batches = sorted({index[x] for x in todo if x in index and cached(index[x])})
+    if S.REFRESH_DAYS and not S.OFFLINE and not S.DEGRADED[0]:
+        age = {q: S.time.time() - os.path.getmtime(S.cache_path(S.url_for(q, 1))) for q in batches}
+        for q in sorted((q for q in batches if age[q] > S.REFRESH_DAYS * 86400), key=lambda q: (-age[q], q))[:CHILD_REFRESH]:
+            S.search(q, force=True)          # a failure keeps the previous complete set (the run degrades)
+            if S.DEGRADED[0]:
+                break                        # DNB is failing: the rest stay as they are
+            tally["children_refreshed"] += 1
+    got = {}
+    for q in batches:
+        n, pages = S.search(q)
+        for text in pages:
+            for r in M.records(text):
+                if M.idn(r) not in have:
+                    got[M.idn(r)] = r
+    tally["children_batches"], tally["children_new"] = len(batches), len(got)
+    if index != old:
+        os.makedirs(os.path.dirname(CHILD_INDEX), exist_ok=True)
+        tmp = CHILD_INDEX + ".part"
+        with open(tmp, "w", encoding="utf8") as f:
+            json.dump(index, f, sort_keys=True)
+        os.replace(tmp, CHILD_INDEX)
+    if verbose:
+        print("    children   %d series in %d batches: %d record(s) the channels lack (%d uncached, %d refreshed)"
+              % (len(todo), len(batches), len(got), tally["children_uncached"], tally["children_refreshed"]), flush=True)
+    return got, tally
+
+
 def enumerate_all(verbose=True):
     """-> ({idn: record} for channels 1+2, {idn: record} for fetched parents, tally)."""
     recs, tally = {}, {}
@@ -195,6 +265,15 @@ def enumerate_all(verbose=True):
             recs.setdefault(k, r)
     want = {p for r in recs.values() if not M.is_parent(r) for p in M.parent_idns(r)}
     parents = fetch_parents(recs, want, verbose)
+    # channel 4: the records DNB files under the series records now known (fetch_children)
+    children, ctally = fetch_children(set(parents) | {k for k, r in recs.items() if M.is_parent(r)},
+                                      set(recs) | set(parents), verbose)
+    tally.update(ctally)
+    tally["children"] = len(children)
+    recs.update(children)
+    want = {p for r in children.values() if not M.is_parent(r) for p in M.parent_idns(r)} - set(recs) - set(parents)
+    if want:
+        parents.update(fetch_parents(recs, want, verbose))
     tally["parents_fetched"] = len(parents)
     tally["live_requests"] = S.live_requests[0]
     tally["degraded"] = S.DEGRADED[0]

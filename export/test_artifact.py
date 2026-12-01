@@ -1332,7 +1332,12 @@ ALIAS_LOSS_OK.update({
 # reissue holding the main slot; its vol 6 announcement as a one-volume twin) resolved the same day -- the Ultra
 # Edition marker (dnb_marc.EDITION), build_dnb.join_published_names and the lines.json link_work for the regular set
 # record give the work one 31-volume regular main line under its published id and the reissue its vol 6.
-MAIN_LOSS_OK = {}
+MAIN_LOSS_OK = {
+    # DNB channel 4 (dnb_enumerate.fetch_children, 2026-12-01) completes an older German edition the two search channels
+    # missed most of; it becomes the larger line and takes the main slot (the work aliases follow it)
+    "rl_86b9ecb13592": "an older German edition of the work completed by DNB channel 4 (2 -> 19 volumes) takes main",
+    "rl_eefd32c20868": "an older German edition of the work completed by DNB channel 4 (5 -> 7 volumes) takes main",
+}
 NAME_DUP_OK = {}
 
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order

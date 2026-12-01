@@ -311,6 +311,21 @@ ucl2 = B.cluster(ug2, {"1600000000": upar})
 eq("a number the set already has joins nothing (another edition, as cluster() rules)",
    sorted(B.join_published_names(dict(ucl2), {"1600000000": upar}, {B._id("rl_", "dnb:1600000000"): "Ragna Crimson. Ultra Edition"})[0]),
    ["dnb:1600000000", "dnb:1600000006"])
+# ... unless the set holds that number only as an ISBN-less record (2026-12-01: a series' "Bd.100" placeholder, the
+# loose second printing of vol 100 with its ISBN beside the vol 109 announcement; the children channel brought the
+# placeholder in, and the clash left the two as a second line named like the series)
+ur3 = dict(ur2)
+ur3["1600000002"] = vol("1600000002", "2", None, series="Ragna Crimson in einer anderen Welt", parent="1600000000",
+                        extra=[("250", [("a", "Ultra Edition")])])
+ur3["1600000012"] = vol("1600000012", "2", "9783753936048", series="Ragna Crimson in einer anderen Welt", parent="1600000000",
+                        extra=[("250", [("a", "Ultra Edition")])])      # and a jubilee edition of vol 2 with its own ISBN
+uk3, _ = B.select(ur3, {"1600000000": upar})
+ug3, _ = B.twins(uk3)
+ucl3 = B.cluster(ug3, {"1600000000": upar})
+eq("... a number the set holds as an ISBN-less record (the set announces that volume) joins: another printing of it",
+   sorted((k, sorted(g["num"] for g in gs)) for k, gs in
+          B.join_published_names(dict(ucl3), {"1600000000": upar}, {B._id("rl_", "dnb:1600000000"): "Ragna Crimson. Ultra Edition"})[0].items()),
+   [("dnb:1600000000", ["1", "2", "2", "2"])])
 ln, lost = B.shape_line("dnb:1200000000", lines["dnb:1200000000"], {"1200000000": parent})
 eq("line named from the parent record", ln["name"], "Snowball earth")
 eq("one volume per number", sorted(g["number"] for g in ln["vols"]), ["1", "2", "3", "4"])
@@ -747,6 +762,9 @@ def fake_urlopen(req, timeout=None):
     if query.startswith("num="):
         idn = SERVER.get("isbn", {}).get(query[4:].split(" ")[0])
         ids = [idn] if idn else []
+    elif query.startswith("partof="):
+        want = {x.strip()[7:] for x in query.split(" or ")}
+        ids = sorted(i for par, xs in SERVER.get("children", {}).items() if par in want for i in xs)
     elif query.startswith("idn="):
         want = {x.strip()[4:] for x in query.split(" or ")}
         ids = sorted(i for xs in SERVER["years"].values() for i in xs if i in want)
@@ -764,7 +782,7 @@ def fake_urlopen(req, timeout=None):
 
 
 saved = (S.CACHE, S.STAMP, S.NETLOG, S.OFFLINE, S.REFRESH_DAYS, S.urllib.request.urlopen, S.time.sleep,
-         E.CURRENT_YEAR, S.time.time, E.PARENT_INDEX)
+         E.CURRENT_YEAR, S.time.time, E.PARENT_INDEX, E.CHILD_INDEX)
 tmp = tempfile.mkdtemp(prefix="dnb-fetch-")
 S.CACHE, S.STAMP, S.NETLOG = tmp, os.path.join(tmp, ".stamp"), os.path.join(tmp, "netlog.tsv")
 S.OFFLINE, S.REFRESH_DAYS = False, 0
@@ -777,6 +795,7 @@ def _sleep(secs):
 S.time.sleep = _sleep
 S.time.time = lambda: CLOCK[0]
 E.PARENT_INDEX = os.path.join(tmp, "dnb-parents.json")
+E.CHILD_INDEX = os.path.join(tmp, "dnb-children.json")
 try:
     SERVER["years"] = {2025: ["a1", "a2"], 2026: ["b1"], None: ["n1"]}
     E.CURRENT_YEAR = 2026
@@ -901,6 +920,51 @@ try:
     got = E.fetch_parents({}, {"p0", "p1", "p2"}, verbose=False)
     eq("a new parent costs one request; the old batch url is kept", len(CALLS) - n, 1)
 
+    # children of known series (channel 4, 2026-12-01): every record DNB files under a series record we hold
+    # (`partof=`), batched like the parents and kept stable by an index in the cache; paged once, a refresh run
+    # re-pages at most CHILD_REFRESH stale batches (the stalest first); an offline run skips an uncached batch
+    SERVER["children"] = {"p1": ["c1", "c2"], "p2": ["c3"], "p0": ["c4"]}
+    n = len(CALLS)
+    got, t = E.fetch_children({"p1", "p2"}, {"c2": {}}, verbose=False)
+    eq("children: one request per batch; a record already held is not returned",
+       (sorted(got), len(CALLS) - n, t["children_new"]), (["c1", "c3"], 1, 2))
+    n = len(CALLS)
+    got, t = E.fetch_children({"p0", "p1", "p2"}, {}, verbose=False)
+    eq("children: a new series costs one request, the old batch is served from the cache",
+       (sorted(got), len(CALLS) - n), (["c1", "c2", "c3", "c4"], 1))
+    S.OFFLINE = True
+    got, t = E.fetch_children({"p0", "p1", "p2", "p9"}, {}, verbose=False)
+    eq("children offline: an uncached batch is skipped and counted, never fatal",
+       (sorted(got), t["children_uncached"]), (["c1", "c2", "c3", "c4"], 1))
+    S.OFFLINE = False
+    import json as _json
+    index = _json.load(open(E.CHILD_INDEX))
+    qa, qb = index["p1"], index["p0"]
+    os.utime(S.cache_path(S.url_for(qa, 1)), (CLOCK[0] - 9 * 86400,) * 2)       # the stalest
+    os.utime(S.cache_path(S.url_for(qb, 1)), (CLOCK[0] - 5 * 86400,) * 2)
+    SERVER["children"]["p1"].append("c5")
+    SERVER["children"]["p0"].append("c6")
+    S.REFRESH_DAYS, E.CHILD_REFRESH, n = 2, 1, len(CALLS)
+    got, t = E.fetch_children({"p0", "p1", "p2"}, {}, verbose=False)
+    eq("children refresh: CHILD_REFRESH stale batches re-paged a run, the stalest first",
+       (sorted(got), len(CALLS) - n, t["children_refreshed"]), (["c1", "c2", "c3", "c4", "c5"], 1, 1))
+    S.REFRESH_DAYS, E.CHILD_REFRESH = 0, 10
+    # a batch whose cache lost a later page is not cached: offline it is skipped and counted, never an exception
+    SERVER["children"]["pz"] = ["z%03d" % i for i in range(101)]            # two pages
+    got, t = E.fetch_children({"pz"}, {}, verbose=False)
+    eq("children: a two-page batch is paged whole", len(got), 101)
+    qz = _json.load(open(E.CHILD_INDEX))["pz"]
+    os.remove(S.cache_path(S.url_for(qz, 101)))
+    S.OFFLINE = True
+    try:
+        got, t = E.fetch_children({"pz", "p0"}, {}, verbose=False)
+        eq("children offline: a batch missing a page is skipped and counted (no exception)",
+           (sorted(got), t["children_uncached"]), (["c4"], 1))
+    except Exception as ex:
+        eq("children offline: a batch missing a page is skipped and counted (no exception)", type(ex).__name__, None)
+    S.OFFLINE = False
+    del SERVER["children"]
+
     # transport gap: a dropped mid-read (http.client.IncompleteRead / HTTPException) and
     # socket.timeout (TimeoutError's alias from 3.10 on, but a distinct class on 3.9) get the
     # same handling as urllib.error.URLError/TimeoutError/ConnectionError -- an ERR netlog line,
@@ -1003,7 +1067,7 @@ try:
     del SERVER["isbn"]
 finally:
     (S.CACHE, S.STAMP, S.NETLOG, S.OFFLINE, S.REFRESH_DAYS, S.urllib.request.urlopen, S.time.sleep,
-     E.CURRENT_YEAR, S.time.time, E.PARENT_INDEX) = saved
+     E.CURRENT_YEAR, S.time.time, E.PARENT_INDEX, E.CHILD_INDEX) = saved
     S.DEGRADED[0], S.DEGRADED_QUERIES[:], E.IDN_BATCH = None, [], 30
 
 # ---- a degraded build never publishes; too many retired German volumes fail the contract ----

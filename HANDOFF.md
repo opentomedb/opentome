@@ -1,5 +1,49 @@
 # HANDOFF — OpenTome
 
+## 2026-12-01 evening (3) — line names, DNB channel 4, a spin-off novel — **WAITS ON NICK'S PUSH** (108c480 + this commit, with c582ebe and cf5716e below), then build-only CI, then his publish dispatch
+
+Nick: "Keep working on it until nothing left is open" (after the serial-record round).
+- **Line names (tier0/release_lines._clean_heading):** the cleaner ended with `.strip(" ()")`, which also ate a heading
+  title's own parentheses -- 140 published Wikipedia line names were unbalanced ("<work> (<arc> (<romaji>)",
+  "<film> 3.0 (-120 min."). It also deleted French ordinal templates ({{1re|partie}}), leaving "<work> (: <arc>)" (2 lines).
+  Fixed: the cleaner gives back only what the trim took, and renders ordinals. **Ids unchanged:** a line id hashes its
+  name (schema/load.py), and docs/id-scheme.md Guarantee 2 says a corrected fact never re-keys. `split()` takes every
+  decision on the pre-fix KEY form (`_clean_heading(key=True)`, byte-identical; `line_name(key=True)` for its second
+  cleaning) and attaches `line_title` {key name: corrected name}; load.py hashes the key and writes the corrected name
+  as the line_name claim (only when all of a key's records agree). Measured: 139 names corrected, 0 ids changed, 0
+  unbalanced names left (the gate prints the count). A first attempt re-keyed ~1,100 ids through redirects and passed
+  the moved cap by a computed exclusion; dropped for this design (Grok and Gemini had both backed the re-key, but my
+  brief misstated the contract).
+- **Round C (tier0/round_c_merge.py):** the corrected names change kind D's ranking (a cut name read unqualified), so
+  the rule alone would have reversed 2 published duplicate merges; a carried decision now stands (`undo` swap, `into`
+  straight to the carried target -- same work/market/medium, still near_duplicate, never folding an arc's line).
+- **E1 (export/test_artifact._corrected_heading):** a carried line's old cut / ordinal-less name, its bare heading and
+  normalize() forms are explained when the line carries the corrected name (self-limiting).
+- **DNB channel 4 (tier0/dnb_enumerate.fetch_children):** channels 1 and 2 miss volumes whose record has no 041$h AND a
+  publisher outside IMPRINTS (Carlsen, three Egmont spellings, Alpha-Comic, Manga Cult, Panini, Crunchyroll, ...).
+  `partof=<idn>` OR-batches over every known series record (2,959 -> 99 batches, 253 requests cold, cached with a
+  stable index like the parents; a refresh run re-pages the 10 stalest; offline an uncached batch is skipped with a
+  WARNING). 736 records the channels lacked; German volumes 14,074 -> 14,304 with the serial round (a 1991 edition
+  2 -> 19, Karneval 15 -> 22, Conan 95 incl. vol 58). `join_published_names` now admits a loose cluster whose only
+  clash is a number the set holds as an ISBN-less placeholder (the one such clash: a second printing of Conan vol 100
+  + the vol 109 announcement, which otherwise shipped as a second line named like the series). Two older German
+  editions take their work's main slot (MAIN_LOSS_OK, reviewed).
+- **Spin-off novel line (corrections/lines.json):** rl_448068d556ce retagged light_novel (DNB codes it as manga; its
+  credit "Roman: <novelist>" is unique in the 31.6k records, so a correction, not a rule); ORIG_CHANGE_OK entry.
+- **Checked:** German Conan vols 86-98 are not in DNB at all (`tit="Detektiv Conan"`, 189 live records); vol 58 was,
+  and channel 4 brings it.
+- **Measured** (full offline rebuild on the live 15:56Z carry): all 18 suites, artifact contract, audited-lines replay,
+  measure gate (DNB reload 22,327 members, 0 moved), KR/CN reload -- all pass; moved ids 40 (the serial round's
+  stubs and extras); series 13,155 -> 13,135; volumes 122,083 -> 122,313.
+- **Reviews:** two fresh reviewers (opus). The first covered the re-key design (superseded). The second, on the final code:
+  - It replayed HEAD's and the new `split()` over all 7,767 cached articles: 0 diffs in any field except `line_title`.
+  - Every finding was fixed with a test that failed first: a nested template re-keying through line_name's second
+    cleaning; a key whose records disagree on the written name; partial-cache children batches; the degraded refresh
+    count; round C self-rows and arc lines.
+- **Notes:** CI's first build with channel 4 fetches ~253 DNB requests (~13 min) once. 8a needed one live AniList
+  search for a corrected name (cached locally; CI's 8a is online). Pre-existing, not this round: 3 stale KR/CN
+  cluster_with entries in lines.json (`STALE CORRECTION ... not a line of this build`).
+
 ## 2026-12-01 evening (2) — DNB serial records, subtitle artbooks, bonus editions — **WAITS ON NICK'S PUSH** (with the Conan commit below), then build-only CI, then his publish dispatch
 
 Nick: "can you work on those now?" (the one-volume set-record lines and the missing German Conan volumes).
@@ -20,7 +64,7 @@ Nick: "can you work on those now?" (the one-volume set-record lines and the miss
 - **Measured** (German stage against the live 15:56Z artifact; the KR/CN stage cannot rerun locally -- P25 id
   assertion with or without the change -- and has no serial records; its classify delta is 2 artbooks, one published
   line rl_78d988a4a143): groups clustered 21,706 of 21,706 (was 21,553 of 21,745); volumes 122,083 -> 122,238;
-  German Conan (Case Closed) vols 10 -> 94 (1-85 less 58, 99-108; 58 and 86-98 are not in DNB); 4 stubs became
+  German Conan (Case Closed) vols 10 -> 94 (1-85 less 58, 99-108; 86-98 are not in DNB; 58 is, under the series record -- channel 4 in round (3) brings it); 4 stubs became
   their series' real lines under the stub's published id (5, 11, 23, 35 volumes), 2 merged into the published line
   holding their ISBNs; 21 lines gone, every one redirected to its
   work's German line: 10 stubs + 7 extras (reviewed in export/test_artifact.RETIRED_LINES_OK, which the 10-line cap
@@ -34,7 +78,7 @@ Nick: "can you work on those now?" (the one-volume set-record lines and the miss
   using it count straight through; a magazine restarting yearly would collide numbers); (3) the 2 re-keyed stubs'
   fake "volume 1" ids redirect to the real volume 1 ('correction'), the 10 retired stubs' to their line; (4) the
   orig-alias path runs only inside the prefix path.
-- **Not fixed, noted:** a German spin-off novel filed under its manga's name (a one-volume line, the former German main
+- **Fixed in round (3) (light_novel correction), noted here first:** a German spin-off novel filed under its manga's name (a one-volume line, the former German main
   line; the recovered 23-volume line now holds main). dnb:975017683 is the German *Detective Conan: Special Cases*
   (Eiichi Yamagishi), unlinked -- right not to sit in the main line.
 

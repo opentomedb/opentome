@@ -414,7 +414,8 @@ def join_published_names(clusters, parents, carried_names, carried_isbns=None):
     Edition", and the vol 6 announcement carries that statement and no 773, so cluster() matched it to
     nothing. The set line's published name is the carried line's that holds most of its ISBNs (the id the
     set continues under is only decided later, adopt_published_ids), else the one of its key-derived id.
-    The numbers must stay disjoint, as cluster() rules for sets; one candidate line only.
+    The numbers must stay disjoint, as cluster() rules for sets -- a number the set holds as an ISBN-less record
+    (a placeholder) aside; one candidate line only.
     -> (clusters, [(loose key, set line key)] joined): the joins go to meta dnb:stats, and the measure
     gate's reload (export/measure_library.same_ids) replays them with replay_joins -- the carry is an
     input of the build the reload does not have."""
@@ -460,7 +461,12 @@ def join_published_names(clusters, parents, carried_names, carried_isbns=None):
         if len(targets) != 1 or targets[0] not in out:
             continue
         target = targets[0]
-        if _numbers(out[target]) & _numbers(gs):
+        # disjoint, except where the set holds a number as an ISBN-less record (an announcement placeholder,
+        # "Bd.100"): the set itself announces that volume, so the loose record is another printing of it -- it joins,
+        # and shape_line keeps one record per number (dropped_duplicate_number). 2026-12-01: the one such clash in the
+        # catalogue (a second printing of a vol 100 beside the series' placeholder and jubilee edition, with the vol 109
+        # announcement); refused, the two shipped as a second line named like the series
+        if (_numbers(out[target]) & _numbers(gs)) - {g["num"] for g in out[target] if not g["isbns"]}:
             continue
         out[target] = out[target] + gs
         del out[key]
@@ -1085,6 +1091,9 @@ def run(dbpath, carry=None):
     db = sqlite3.connect(dbpath, timeout=60)
     print("  enumerating (cached; live requests are logged to build/dnb-netlog.tsv)", flush=True)
     recs, parents, tally = E.enumerate_all(verbose=False)
+    if tally.get("children_uncached"):
+        print("  WARNING DNB channel 4: %d children batch(es) not in the cache and not fetched (offline): the volumes "
+              "only they hold are absent from this build" % tally["children_uncached"], flush=True)
     # carried-ISBN recovery (dnb_enumerate.recover_carried): a published German volume the channels no
     # longer return is fetched by ISBN once; its set record too, when it is new
     c_isbns = carried_isbns(carry)
