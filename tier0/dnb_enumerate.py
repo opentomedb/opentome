@@ -1,14 +1,17 @@
-"""Enumerate the DNB records OpenTome ingests, through four channels (docs/dnb-design.md):
+"""Enumerate the DNB records OpenTome ingests, through five channels (docs/dnb-design.md):
 
   1. `spo=jpn and bbg=A*`   print books whose 041$h original language is Japanese
                             (22,101 of them carry DDC 741.5 in the spike's count)
   2. manga imprints         `(vlg=TOKYOPOP or ...) and bbg=A* not spo=jpn` -- records the
                             spo index misses; build_dnb.py keeps only Japanese-origin ones
   3. parents                every 773$w set record not already seen, by `idn=` OR-batches
-  4. children               every record filed under a known set record (`partof=`), the volumes
-                            channels 1 and 2 miss (fetch_children, 2026-12-01)
+  4. children               every print record filed under a known set record (`partof=`), the
+                            volumes channels 1 and 2 miss (fetch_children, 2026-12-01)
+  5. e-book bridge          `spo=jpn and bbg=O*` + the imprints' e-books, read for 776 $z only: the
+                            print volume an e-book reproduces where DNB holds no print record of it
+                            (bridge_ebooks, 2026-12-01)
 
-Channels 1 and 2 are sliced by publication year (`jhr`), so a result set is stable while
+Channels 1, 2 and 5 are sliced by publication year (`jhr`), so a result set is stable while
 it is paged. Slices that can still change take part in the opt-in freshness window
 (DNB_REFRESH_DAYS, tier0/dnb_sru.py): last year (legal deposit lags a median 120 days,
 p90 293), the current year and later, the no-year remainder, and the parent batches.
@@ -23,7 +26,7 @@ a late record, and only the frozen slices whose count changed are re-paged.
 
     python3 tier0/dnb_enumerate.py            # fetch (cached) and print the tally
 """
-import datetime, os, sys
+import datetime, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -191,8 +194,9 @@ CHILD_REFRESH = 10      # stale children batches re-paged per refresh run, the s
 
 
 def fetch_children(series, have, verbose=True):
-    """Channel 4 (2026-12-01): every record DNB files under a series record we hold (`partof=<idn>`, OR-batches
-    of IDN_BATCH) that `have` lacks. Channels 1 and 2 miss a volume whose record has no 041$h AND names a
+    """Channel 4 (2026-12-01): every print record DNB files under a series record we hold (`(partof=<idn> or ...)
+    and bbg=A*`, OR-batches of IDN_BATCH) that `have` lacks -- print only, as channels 1 and 2 (unfiltered, it
+    brought 31 audio discs and 1 e-book). Channels 1 and 2 miss a volume whose record has no 041$h AND names a
     publisher outside IMPRINTS -- Carlsen, 'Egmont Verlagsgesellschaften mbH', Alpha-Comic, Manga Cult, Panini,
     Crunchyroll, ... (or one a frozen year slice gained late): measured 2026-12-01 over 2,959 series records,
     20,878 children, 135 volumes of 64 series the artifact did not ship (a 1991 edition's 17 volumes, one
@@ -214,7 +218,7 @@ def fetch_children(series, have, verbose=True):
     tally = {"children_batches": 0, "children_new": 0, "children_uncached": 0, "children_refreshed": 0}
     missing = [x for x in todo if x not in index or not cached(index[x])]
     for i in range(0, len(missing), IDN_BATCH):
-        q = " or ".join("partof=" + x for x in missing[i:i + IDN_BATCH])
+        q = "(%s) and bbg=A*" % " or ".join("partof=" + x for x in missing[i:i + IDN_BATCH])
         try:
             S.search(q)
         except S.DnbOfflineMiss:
@@ -275,10 +279,118 @@ def enumerate_all(verbose=True):
     if want:
         parents.update(fetch_parents(recs, want, verbose))
     tally["parents_fetched"] = len(parents)
+    # channel 5: the print volumes DNB knows only through their e-book (bridge_ebooks)
+    ebooks = {}
+    for name, base, fine_from, coarse in EBOOK_CHANNELS:
+        got, gap, refreshed = run_channel(name, base, fine_from, coarse, verbose)
+        tally[name] = len(got)
+        tally[name + "_slice_gap"] = gap
+        ebooks.update(got)
+    bridged, btally = bridge_ebooks(ebooks, recs)
+    tally.update(btally)
+    for k, r in bridged.items():
+        recs.setdefault(k, r)
     tally["live_requests"] = S.live_requests[0]
     tally["degraded"] = S.DEGRADED[0]
     tally["degraded_queries"] = list(S.DEGRADED_QUERIES)
     return recs, parents, tally
+
+
+# Channel 5 (2026-12-01): e-books, read only for the print volume each reproduces (bridge_ebooks). Sliced like
+# channels 1 and 2; DNB's Japanese-origin e-books start in 2010 (26 records before 2015).
+EBOOK_CHANNELS = [
+    ("ebook_jpn", "spo=jpn and bbg=O*", 2015, (2010,)),
+    ("ebook_imprints", "(%s) and bbg=O* not spo=jpn" % " or ".join("vlg=" + v for v in IMPRINTS), 2015, (2010,)),
+]
+DIGITAL_IMPRINT = re.compile(r"\s*[.\s]digital$", re.I)          # 'Egmont Manga.digital' -> 'Egmont Manga'
+ONLINE_EXTENT = re.compile(r"^\s*Online-Ressourcen?\s*,?\s*", re.I)
+
+
+BRIDGE_MIN_AGE_DAYS = 300      # legal deposit lags a median 120 days, p90 293: a younger e-book's print may yet come
+
+
+def _entered(r):
+    """008/00-05, the day DNB catalogued the record (yymmdd) -> date | None."""
+    v = (r["cf"].get("008") or "")[:6]
+    try:
+        return datetime.date(int(v[:2]) + (1900 if int(v[:2]) >= 70 else 2000), int(v[2:4]), int(v[4:6]))
+    except ValueError:
+        return None
+
+
+def bridge_ebooks(ebooks, prints, today=None):
+    """Channel 5 (2026-12-01): the print volume an e-book reproduces, where no record of this run holds its ISBN.
+    Legal deposit does not put every German print volume in DNB: measured 2026-12-01, one publisher's e-books
+    name ~470 print ISBNs (60 series, mostly 2016-2021) that no DNB record carries, while their e-book records are
+    there -- 776 'Elektronische Reproduktion von' / 'Erscheint auch als Druck-Ausgabe' $z <print ISBN>.
+    `prints`: {idn: record} of the run's print records. An e-book whose ONE print ISBN a print record holds
+    teaches that record the e-book's number (r['ebook_nums']): build_dnb.shape_line keeps a bridged volume only
+    in a line whose e-books are shown to mirror it. An e-book whose ONE print ISBN no print record holds, and that
+    DNB catalogued BRIDGE_MIN_AGE_DAYS or more before the newest record of `ebooks` (a younger one's print may still
+    be on its way), and that names
+    no print record by its DNB IDN (776 $w: then DNB holds the print record and it is no deposit hole), becomes a
+    record of that print volume: the print ISBN as its only 020, its own title, number and extent (pages), its
+    publisher without the e-book imprint's '.digital', no set link (773: an e-book set is not the print set; the
+    volume clusters by title / series like a loose print record), r['ebook'] = True. build_dnb dates it by the
+    e-book's year, typed 'digital' -- the print came out no later (810 of 811 pairs where DNB holds both) --
+    drops it when a print record of the same ISBN turns up (recovery), and never lets it key a line or win a
+    number over a print record. Two e-books of one print ISBN with different numbers, or an e-book naming two
+    print ISBNs, bridge nothing. The e-book records themselves are never volumes (print only, v1).
+    -> ({e-book idn: print record}, tally)."""
+    import collections, copy
+    if today is None:
+        # the newest catalogue date DNB returned, not the clock: one cache bridges the same e-books on any day
+        # (the measure gate re-enumerates; a build and its gate may straddle midnight)
+        newest = max((d for d in map(_entered, ebooks.values()) if d), default=None)
+        today = min(newest, datetime.date.today()) if newest else datetime.date.today()
+    held = collections.defaultdict(list)
+    for r in prints.values():
+        for i in M.isbns(r):
+            held[i].append(r)
+    tally = {"bridge_ebooks": len(ebooks), "bridge_print_held": 0, "bridge_ambiguous": 0, "bridge_print_in_dnb": 0,
+             "bridge_recent": 0, "bridged": 0}
+    by_print = collections.defaultdict(list)
+    for r in ebooks.values():
+        if M.is_parent(r):
+            continue
+        ps = M.print_isbns(r)
+        if len(ps) > 1:
+            tally["bridge_ambiguous"] += 1
+        elif ps and ps[0] in held:
+            tally["bridge_print_held"] += 1
+            num = M.volume_number(r)[0]
+            for p in held[ps[0]]:
+                if num and num not in p.setdefault("ebook_nums", []):
+                    p["ebook_nums"].append(num)
+        elif ps and any(dict(f).get("w") for f in M.fields(r, "776")):
+            tally["bridge_print_in_dnb"] += 1     # 776 $w: DNB holds the print record, the channels miss it -- no hole
+        elif ps:
+            by_print[ps[0]].append(r)
+    out = {}
+    for isbn, rs in sorted(by_print.items()):
+        if len({M.volume_number(r)[0] for r in rs}) > 1:
+            tally["bridge_ambiguous"] += len(rs)
+            continue
+        r = min(rs, key=lambda x: (len(M.idn(x)), M.idn(x)))
+        entered = _entered(r)
+        if entered is None or (today - entered).days < BRIDGE_MIN_AGE_DAYS:
+            tally["bridge_recent"] += 1
+            continue
+        r = copy.deepcopy(r)
+        df = []
+        for t, i1, i2, sf in r["df"]:
+            if t in ("020", "773"):
+                continue
+            if t in ("260", "264"):
+                sf = [(c, DIGITAL_IMPRINT.sub("", v) if c == "b" else v) for c, v in sf]
+            elif t == "300":
+                sf = [(c, ONLINE_EXTENT.sub("", v) if c == "a" else v) for c, v in sf]
+            df.append((t, i1, i2, sf))
+        r["df"] = [("020", " ", " ", [("a", isbn)])] + df
+        r["ebook"] = True
+        out[M.idn(r)] = r
+    tally["bridged"] = len(out)
+    return out, tally
 
 
 RECOVER_MAX = 60
@@ -294,7 +406,8 @@ def recover_carried(recs, isbns, verbose=True):
     lookup and never fails or degrades the build (the volume is then absent, as it was). build_dnb judges
     a recovered record like every other (select, origin_in_scope): a record DNB deleted returns nothing
     and the volume retires as before. -> ({idn: record}, tally)."""
-    have = {i for r in recs.values() for i in M.isbns(r)}
+    # a bridged record (channel 5) holds a print ISBN without being the print record: recovery still asks for it
+    have = {i for r in recs.values() if not r.get("ebook") for i in M.isbns(r)}
     missing = sorted(i for i in isbns if i and i not in have)
     out, tally = {}, {"recover_missing": len(missing), "recover_found": 0, "recover_failed": 0, "recover_deferred": 0,
                       "recover_asked": missing}

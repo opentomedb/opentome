@@ -370,6 +370,173 @@ except AssertionError as e:
 eq("two clusters on one line key fail the build instead of one overwriting the other",
    bool(clash and "dnb:1669999999" in clash), True)
 
+# ---- channel 5: the e-book bridge (2026-12-01) -------------------------------------------------
+# DNB holds no print record for some German volumes (one publisher's 2016-2021 print volumes, measured 2026-12-01:
+# ~470 in 60 series) but does hold their e-book, whose 776 names the print edition's ISBN. The bridge turns such an
+# e-book into the print volume it reproduces: the print ISBN, the e-book's number and pages, the e-book's year as a
+# 'digital' date (the print came out no later), no set link (an e-book set is not the print set).
+import dnb_enumerate as E
+P1, P2, P3 = "9783770487370", "9783770487387", "9783770487394"
+EB1, EB2 = "9783770490356", "9783770490363"
+REPRO = [("i", "Elektronische Reproduktion von")]
+
+
+def ebook(idn, num, eisbn, prints, rel=REPRO, year="2016", title="Snowball earth", parent=None):
+    f = [MANGA, ("245", [("a", "%s %s" % (title, num) if num else title)]), ("264", [("b", "Altraverse.digital")]),
+         ("300", [("a", "Online-Ressourcen, 192 Seiten")]), ("338", [("a", "Online-Ressource")])]
+    if eisbn:
+        f.append(("020", [("a", eisbn)]))
+    for p_ in prints:
+        f.append(("776", list(rel) + [("z", p_)]))
+    if parent:
+        f.append(("773", [("w", "(DE-101)" + parent)]))
+    return rec(idn, *f, year=year)
+
+
+eq("776 'Elektronische Reproduktion von' names the print ISBN", M.print_isbns(ebook("1", "2", EB1, [P1])), [P1])
+eq("776 'Erscheint auch als' + 'Druck-Ausgabe' names the print ISBN",
+   M.print_isbns(ebook("1", "2", EB1, [P1], rel=[("i", "Erscheint auch als"), ("n", "Druck-Ausgabe")])), [P1])
+eq("776 to another online form is not a print ISBN",
+   M.print_isbns(ebook("1", "2", EB1, [P1], rel=[("i", "Erscheint auch als"), ("n", "Online-Ausgabe")])), [])
+eq("no 776: no print ISBN", M.print_isbns(ebook("1", "2", EB1, [])), [])
+eq("776 $n 'Elektronische Reproduktion von' (after $i 'In Beziehung stehende Ressource') names the print ISBN",
+   M.print_isbns(ebook("1", "2", EB1, [P1], rel=[("i", "In Beziehung stehende Ressource"),
+                                                ("n", "Elektronische Reproduktion von")])), [P1])
+
+eb = {r["cf"]["001"]: r for r in (
+    ebook("1142271650", "86", EB1, [P1], parent="1142000000"),        # the e-book of a missing print volume
+    ebook("1142271714", "87", EB2, [P2]),                               # its print volume is held
+    ebook("1142271800", "88", None, [P3]), ebook("1142271801", "88", None, [P3]),   # two e-books, one print
+    ebook("1142271900", "89", None, ["9783770487400"]), ebook("1142271901", "90", None, ["9783770487400"]),
+    ebook("1142272000", "91", None, ["9783770487417", "9783770487424"]),          # two print ISBNs
+)}
+held87 = vol("1500000087", "87", P2, series="Snowball earth")
+bridged, bt = E.bridge_ebooks(eb, {"1500000087": held87}, today=datetime.date(2026, 12, 1))
+eq("bridge: only the e-books whose single print ISBN no record holds, one per print ISBN (the lowest IDN)",
+   sorted(bridged), ["1142271650", "1142271800"])
+eq("bridge: a print record an e-book names learns the e-book's number (the line's evidence, shape_line)",
+   held87.get("ebook_nums"), ["87"])
+named = ebook("1142272200", "93", None, ["9783770487448"])
+named["df"].append(("776", " ", " ", [("i", "Erscheint auch als"), ("n", "Druck-Ausgabe"), ("w", "(DE-101)1100000093")]))
+eq("bridge: an e-book naming its print record's DNB IDN (776 $w) bridges nothing -- DNB holds that record",
+   (E.bridge_ebooks({"1142272200": named}, {}, today=datetime.date(2026, 12, 1))[0],
+    E.bridge_ebooks({"1142272200": named}, {}, today=datetime.date(2026, 12, 1))[1]["bridge_print_in_dnb"]), ({}, 1))
+late = ebook("1142272300", "94", None, ["9783770487455"])
+late["cf"]["008"] = "251201" + late["cf"]["008"][6:]
+eq("bridge: the age is reckoned from the newest record DNB returned (a rebuild of one cache is the same any day)",
+   sorted(E.bridge_ebooks({"1142271650": ebook("1142271650", "86", EB1, [P1]), "1142272300": late}, {})[0]),
+   ["1142271650"])
+young = ebook("1142272100", "92", None, ["9783770487431"])
+young["cf"]["008"] = "260415" + young["cf"]["008"][6:]
+eq("bridge: an e-book catalogued less than BRIDGE_MIN_AGE_DAYS ago waits for legal deposit",
+   (E.bridge_ebooks({"1142272100": young}, {}, today=datetime.date(2026, 12, 1))[0],
+    E.bridge_ebooks({"1142272100": young}, {}, today=datetime.date(2027, 3, 1))[0] != {}), ({}, True))
+b1 = bridged["1142271650"]
+eq("bridge: the print ISBN replaces the e-book's; pages read; no set link; marked; source record untouched",
+   (M.isbns(b1), M.pages(b1), M.parent_idns(b1), b1.get("ebook"), M.isbns(eb["1142271650"])),
+   ([P1], 192, [], True, [EB1]))
+eq("bridge: the e-book imprint's '.digital' is the print publisher's name", M.publisher(b1), "Altraverse")
+eq("bridge tally", (bt["bridge_print_held"], bt["bridge_ambiguous"], bt["bridged"]), (1, 3, 2))
+
+eq("recovery still asks DNB for a published ISBN that only a bridged record holds",
+   E.recover_carried({"1142271650": b1}, {P1}, verbose=False)[1]["recover_missing"], 1)
+# a print record of the same ISBN (a carried-ISBN recovery after the bridge ran) wins: the bridged one is dropped
+pr = vol("1500000001", "86", P1, series="Snowball earth")
+bk, bd = B.select({"1500000001": pr, "1142271650": b1})
+eq("select: a bridged record whose print ISBN a print record holds is dropped",
+   ([v["idn"] for v in bk], bd["ebook_print_held"]), (["1500000001"], 1))
+eq("a bridged volume's date is the e-book's year, typed 'digital'",
+   B.group_date([dict(m(b1), r=b1)]), ("2016", "year", "digital"))
+# the line key never comes from a bridged record while a print record is in the cluster (ids are source data
+# of the print line; an e-book IDN can be the lowest)
+lk, _ = B.select({"1500000001": vol("1500000001", "85", "9783770487363", series="Snowball earth"),
+                  "1142271650": b1})
+lg, _ = B.twins(lk)
+lcl = B.cluster(lg, {})
+eq("cluster: a print and a bridged volume of one title are one line, keyed by the print record",
+   sorted((k, sorted(B._numbers(gs))) for k, gs in lcl.items()), [("dnb:1500000001", ["85", "86"])])
+# a number clash inside a line: the print record wins whatever the IDNs
+ck, _ = B.select({"1500000001": vol("1500000001", "86", "9783770487363", series="Snowball earth"),
+                  "1142271650": b1})
+cg, _ = B.twins(ck)
+cln, clost = B.shape_line("dnb:1500000001", cg, {})
+eq("shape_line: a print record keeps its number; the bridged volume (no evidence here) never reaches numbering",
+   ([v["primary"] for v in cln["vols"]], [(g["primary"], f) for g, f in clost]),
+   (["1500000001"], [("1142271650", "dropped_bridge_unconfirmed")]))
+
+
+# A bridged volume stays only in a line whose e-books are shown to mirror it: at least BRIDGE_MIN_AGREE of the
+# line's print volumes have an e-book naming them under the SAME number, and none under another (measured
+# 2026-12-01 over the pairs DNB holds both of: an e-book's own title can found a second line -- 'Kakegurui - Das
+# Leben ist ein Spiel 01' -- and its own numbering can differ -- 'E-Manga 26' is print 13)
+def proven(nums, extra=(), bridged_rec=None):
+    pv = []
+    for n, en in nums:
+        r = vol("15000001%02d" % int(n), n, "97837704880%02d" % int(n), series="Snowball earth")
+        if en:
+            r["ebook_nums"] = [en]
+        pv.append(r)
+    rs = {r["cf"]["001"]: r for r in pv + [bridged_rec or b1] + list(extra)}
+    k_, _ = B.select(rs)
+    g_, _ = B.twins(k_)
+    (key_, gs_), = B.cluster(g_, {}).items()
+    return B.shape_line(key_, gs_, {})
+
+
+ln_, lost_ = proven([("84", "84"), ("85", "85")])
+eq("a bridged volume stays in a line where two print volumes' e-books carry their numbers",
+   sorted(v["number"] for v in ln_["vols"]), ["84", "85", "86"])
+ln_, lost_ = proven([("84", "84"), ("85", None)])
+eq("one confirming pair is not enough: the bridged volume is dropped, unconfirmed",
+   (sorted(v["number"] for v in ln_["vols"]), [f for _, f in lost_]), (["84", "85"], ["dropped_bridge_unconfirmed"]))
+ln_, lost_ = proven([("83", "83"), ("84", "84"), ("85", "170")])
+eq("an e-book numbered otherwise than its print twin disproves the line: dropped",
+   [f for _, f in lost_], ["dropped_bridge_unconfirmed"])
+eq("... and the dropped e-book's own title is no title of the line",
+   any("86" in t for t in ln_["titles"]), False)
+# a bridged volume adds a volume and nothing else: the line's name, titles and authors stay the print records'
+# (2026-12-01: an e-book's series statement '<Title Cased>' renamed a print line read '<title lower-cased>')
+b490 = dict(b1, df=b1["df"] + [("490", " ", " ", [("a", "Snowball Earth"), ("v", "86")])])
+ln_, _ = proven([("84", "84"), ("85", "85")], bridged_rec=b490)
+eq("a bridged volume's series statement neither names the line nor becomes a title of it",
+   (ln_["name"], "Snowball Earth" in ln_["titles"], sorted(v["number"] for v in ln_["vols"])),
+   ("Snowball earth", False, ["84", "85", "86"]))
+# a print record keeps its number against a bridged volume even when it is a limited edition or an announcement,
+# and keeps it when the line's evidence fails (the evidence is decided before numbers are)
+lim = vol("1500000186", "86", "9783770488186", series="Snowball earth", ann=True, year=str(Y))
+ln_, lost_ = proven([("84", "84"), ("85", "85")], extra=[lim])
+eq("a print announcement keeps its number against a bridged volume",
+   [(v["number"], v["primary"]) for v in ln_["vols"] if v["number"] == "86"], [("86", "1500000186")])
+ln_, lost_ = proven([("84", "84"), ("85", None)], extra=[lim])
+eq("... and still ships when the line's evidence fails (it was never deduplicated away)",
+   ([(v["number"], v["primary"]) for v in ln_["vols"] if v["number"] == "86"], [f for _, f in lost_]),
+   ([("86", "1500000186")], ["dropped_bridge_unconfirmed"]))
+# a print volume confirms when an e-book names it under its own number, whatever else names it (DNB slips: print 1
+# named by e-books 1 and 12); a line is proven at 4 agreeing per disagreeing pair or better
+ln_, _ = proven([("82", "82"), ("83", "83"), ("84", "84"), ("85", "85")])
+p84 = vol("1500000184", "81", "9783770488181", series="Snowball earth")
+p84["ebook_nums"] = ["81", "18"]
+ln2_, _ = proven([("84", "84"), ("85", "85")], extra=[p84])
+eq("a print volume named by two e-books, one under its own number, confirms", "86" in [v["number"] for v in ln2_["vols"]], True)
+bad = vol("1500000180", "80", "9783770488180", series="Snowball earth")
+bad["ebook_nums"] = ["160"]
+ln3_, _ = proven([("82", "82"), ("83", "83"), ("84", "84"), ("85", "85")], extra=[bad])
+eq("one slip among four agreeing pairs keeps the line proven", "86" in [v["number"] for v in ln3_["vols"]], True)
+bo_k, _ = B.select({"1142271650": b1})
+bo_g, _ = B.twins(bo_k)
+(bo_key, bo_gs), = B.cluster(bo_g, {}).items()
+bo_ln, bo_lost = B.shape_line(bo_key, bo_gs, {})
+eq("a line of bridged volumes only has no evidence: no volumes", (bo_ln["vols"], [f for _, f in bo_lost]),
+   ([], ["dropped_bridge_unconfirmed"]))
+cc = sqlite3.connect(":memory:")
+cc.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+B._volume_claims(cc.cursor(), "v_x", dict(B.group_of([{"r": b1, "idn": "1142271650", "ann": False, "num": "86",
+                                                          "numsrc": "title", "medium": "manga", "isbns": [P1],
+                                                          "parent": None}], set()), number="86"))
+eq("a bridged volume's year is a release_date claim from the e-book's DNB record",
+   cc.execute("SELECT value, source_url FROM claim WHERE entity_id='v_x' AND field='release_date'").fetchone(),
+   ("2016", "https://d-nb.info/1142271650"))
+
 # ---- linker ----------------------------------------------------------------------------------
 cat = sqlite3.connect(":memory:")
 cat.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
@@ -762,9 +929,11 @@ def fake_urlopen(req, timeout=None):
     if query.startswith("num="):
         idn = SERVER.get("isbn", {}).get(query[4:].split(" ")[0])
         ids = [idn] if idn else []
-    elif query.startswith("partof="):
-        want = {x.strip()[7:] for x in query.split(" or ")}
+    elif "partof=" in query:
+        want = set(_re.findall(r"partof=([^\s)]+)", query))
         ids = sorted(i for par, xs in SERVER.get("children", {}).items() if par in want for i in xs)
+        if "bbg=A*" in query:                   # print records only: an e-book / audio disc is not one
+            ids = [i for i in ids if i not in SERVER.get("online", ())]
     elif query.startswith("idn="):
         want = {x.strip()[4:] for x in query.split(" or ")}
         ids = sorted(i for xs in SERVER["years"].values() for i in xs if i in want)
@@ -963,7 +1132,13 @@ try:
     except Exception as ex:
         eq("children offline: a batch missing a page is skipped and counted (no exception)", type(ex).__name__, None)
     S.OFFLINE = False
-    del SERVER["children"]
+    # channel 4 asks for print records only (bbg=A*), as channels 1 and 2 do: an e-book or an audio disc DNB files
+    # under a set record is not a print volume (on 2026-12-01 a later stage dropped the 31 audio discs and 1 e-book
+    # it brought, by luck: unnumbered, out of scope)
+    SERVER["children"]["pe"], SERVER["online"] = ["c8", "e8"], {"e8"}
+    got, t = E.fetch_children({"pe"}, {}, verbose=False)
+    eq("children: the batch query asks for print records only", sorted(got), ["c8"])
+    del SERVER["children"], SERVER["online"]
 
     # transport gap: a dropped mid-read (http.client.IncompleteRead / HTTPException) and
     # socket.timeout (TimeoutError's alias from 3.10 on, but a distinct class on 3.9) get the

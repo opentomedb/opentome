@@ -1337,6 +1337,9 @@ MAIN_LOSS_OK = {
     # missed most of; it becomes the larger line and takes the main slot (the work aliases follow it)
     "rl_86b9ecb13592": "an older German edition of the work completed by DNB channel 4 (2 -> 19 volumes) takes main",
     "rl_eefd32c20868": "an older German edition of the work completed by DNB channel 4 (5 -> 7 volumes) takes main",
+    # DNB channel 5 (dnb_enumerate.bridge_ebooks, 2026-12-01) fills the first German edition's volumes 3 and 4, which
+    # DNB holds only as e-books; that edition (3 -> 5 volumes) outgrows the later 3-volume printing and takes main
+    "rl_7b27e45fd77b": "a later German printing (3 volumes) yields main to the first edition completed by DNB channel 5",
 }
 NAME_DUP_OK = {}
 

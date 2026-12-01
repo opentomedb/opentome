@@ -27,12 +27,40 @@ Politeness: serial, **≥3 s between requests across processes**, honour `Retry-
 `sha256(url)[:32].xml` convention (`tier1/enrich_more._fetch_xml`); current/future-year slices get an opt-in freshness
 window so refreshes can pick up new announcements. First run ≈340 requests ≈22 min [E]; reruns zero network.
 
-## Enumeration (three channels, each sliced by `jhr` for stable paging)
+## Enumeration (five channels; 1, 2 and 5 sliced by `jhr` for stable paging)
 1. `spo=jpn and bbg=A*` (print, Japanese original; 22,101 print records incl. 741.5 [M]).
 2. Manga-imprint phrases `and bbg=A* not spo=jpn` (TOKYOPOP 1,480 / altraverse 656 / Egmont Manga 257 / Carlsen Manga
    104 / Panini Manga 21 / Planet Manga 4 [M]) — classify with `041` and Thema `926` codes; keep only Japanese-origin
    (others wait for the KR/CN round). **The Kazé family is NOT in the list (measured 2026-11-07).** DNB holds Pegasus Manga 284 / KAZÉ 77 / Crunchyroll Manga 469 / VIZ Media Switzerland 38 records `not spo=jpn`; adding the four names re-clusters the German market: +862 records, of which most are second catalogue copies of books channel 1 already has under other set records (604 twin records merged instead of 382), 15 new same-name line pairs (Shy, Orient, Dandadan, ...), 340 carried volumes moved or retired. A later round can take it with that measurement in hand; the volumes channel 1 loses to DNB's re-cataloguing come back through the carried-ISBN recovery below.
 3. Parents fetched by `idn` from each volume's `773$w`.
+4. Children (2026-12-01): every print record DNB files under a known set record, `(partof=<idn> or ...) and bbg=A*`
+   in OR-batches of 30 (`dnb_enumerate.fetch_children`) — the volumes channels 1 and 2 miss because the record has no
+   `041$h` and names a publisher outside the imprint list (Carlsen, other Egmont spellings, Manga Cult, ...).
+5. The e-book bridge (2026-12-01): `spo=jpn and bbg=O*` and the imprint phrases `and bbg=O* not spo=jpn` (11.5k
+   e-book records), read only for `776 $z` — the print ISBN an e-book reproduces ("Elektronische Reproduktion von",
+   "Erscheint auch als Druck-Ausgabe"). Where no print record of the run holds that ISBN, the e-book becomes a record
+   of the print volume (`dnb_enumerate.bridge_ebooks`): the print ISBN, the e-book's title, number and pages, no set
+   link, the publisher without ".digital". Measured 2026-12-01: one publisher's e-books name ~470 print ISBNs (60
+   series, mostly 2016–2021) that DNB holds no record of; 9 of 10 sampled by `num=<isbn>` were absent from DNB
+   altogether. A bridged volume never keys a line, loses a number clash to a print record, and is dropped when a
+   print record of its ISBN turns up (carried-ISBN recovery). E-book records are never volumes themselves.
+   **Evidence, not trust.** An e-book's own title can found a line of its own ("<title> - <German subtitle> 01") and
+   its own numbering can differ from print ("E-Manga 26" is print 13): bridging every e-book of the pairs DNB holds
+   both of, one print volume per line removed, put 82% on the print line and number. So a bridged volume stays only
+   in a line whose e-books are shown to mirror it (`build_dnb.shape_line`, decided before numbers are): a print
+   volume confirms when an e-book names it under its own number (DNB slips happen: print 1 named by e-books 1 and
+   12), disagrees when e-books name it only otherwise, and the line needs 2 confirmations (`BRIDGE_MIN_AGREE`) and 4
+   per disagreement (`BRIDGE_AGREE_RATIO`). Re-run with that rule (two seeds, 940 lines): 346 / 328 placed right, 1
+   on a second line of the same series, none on a wrong number. A line of bridged volumes alone has no evidence and
+   does not ship. A print record always keeps its number against a bridged volume (announcement or limited edition
+   too). A bridged volume adds a volume and nothing else: the line's name, titles, publisher and edition stay its
+   print records'. An e-book catalogued less than 300 days (008/00-05; deposit lag p90 293 days) before the newest
+   record DNB returned is not bridged -- its print may still come; the reference is the data's, not the clock's, so
+   a rebuild of one cache bridges the same e-books on any day. Nor is one whose 776 names the print record's IDN
+   (`$w`): DNB holds that record, so it is no deposit hole. Carried-ISBN recovery does not count a bridged record as
+   holding its ISBN. Result on the 2026-12-01 data: 550 e-books bridged; 86 volumes ship in 11 lines (Detektiv
+   Conan 86-98 among them: the German line is now 1-108), 2 more attach to Wikipedia volumes by ISBN; 433 lack
+   evidence, 5 lose a number to a print record, 24 are no volume or sit in an unlinked / review line.
 Manga signals: `041$h jpn`, DDC `741.5`, `655` "Comic", `653` VLB-WN 1182/2182 "Manga, Manhwa", Thema `XAM*`.
 LN signals: Thema `FYS`/`YFZS` ("Ranobe"), "Light Novel" in title/keywords (publishers also stamp XAM on LNs —
 XAM ≠ manga); page count (LN median 289 vs manga 186 [M]) is supporting only. LN medium = light_novel.
@@ -45,13 +73,16 @@ sharing the ISBN; twins agree on year 22/22 [M]); a box-set ISBN shared by sever
 volumes. Page count `300$a` ("N Seiten", "N S.", "circa N Seiten", "[N] S.", "N, [N] S.", "N ungezählte Seiten").
 Bundles/box sets/samplers ("Bundle", "Doppelband", "Sammelschuber", "Komplettpack", "im Schuber") are not volumes in v1.
 Legal-deposit holes exist (Egmont 2015–2019 print volumes, TOKYOPOP 2005–2009 combined "1 - 3" records [M]) — no
-completeness claim.
+completeness claim. The Egmont hole is bridged from the e-book records since 2026-12-01 (channel 5).
 
 ## Dates
 - `release_date` = `008[7:11]` year, `release_date_precision='year'`, `release_date_type='published'` (late-December
   releases can carry the next year — Wikipedia day dates win resolution). `264$c` is unreliable except a month on a
   few recent records (9/930 [M]) — may be used as month precision when it parses as "Mai 2025".
 - `263` planned month → `release_date_type='projected'`, precision 'month' (new type, decision 2).
+- A bridged volume (channel 5) has no print date anywhere: its e-book's `008` year, precision 'year',
+  `release_date_type='digital'` — the print came out no later (810 of 811 pairs where DNB holds both; the same year
+  in 58%, often years earlier for a back catalogue digitised late). A finer date from another source wins resolution.
 - The A-listing week (`015`) is NOT a release date (median lag 120 days [M]); if kept, a separate claim type.
 - Announcement-only records with an `008` year after the current year never produce a dated exported volume
   (2027–2030 placeholders, likely cancellations).

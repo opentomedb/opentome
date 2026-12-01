@@ -138,6 +138,24 @@ def isbns(r):
     return out
 
 
+
+def print_isbns(r):
+    """An e-book record's ISBN-13s of the PRINT edition it reproduces: 776 $z where the 776 says so --
+    'Elektronische Reproduktion von' ($i, or $n after $i 'In Beziehung stehende Ressource'), or $n 'Druck-Ausgabe'
+    ('Erscheint auch als'). A 776 to another
+    online form names no print book. The e-book bridge (dnb_enumerate.bridge_ebooks) reads it."""
+    out = []
+    for s in fields(r, "776"):
+        d = dict(s)
+        if not (re.search(r"reproduktion von", d.get("i", "") + " " + d.get("n", ""), re.I)
+                or re.search(r"druck", d.get("n", ""), re.I)):
+            continue
+        for c, v in s:
+            i13 = _isbn13(v) if c == "z" else None
+            if i13 and i13 not in out:
+                out.append(i13)
+    return out
+
 # ---- volume number ----------------------------------------------------------------
 
 _NUM_WORD = r"(?:vol(?:ume)?\.?|band|bd\.?|teil|nr\.?|no\.?|tome|buch|#|n[uú]mm?er|folge)"

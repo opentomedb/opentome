@@ -6,11 +6,12 @@ German Wikipedia documents ~35 manga lines with volume tables (docs/german-marke
 legal deposit puts every German print volume in DNB, CC0. This stage turns DNB's
 Japanese-origin print manga and light novels into DE release lines:
 
-  1. records     tier0/dnb_enumerate.py (three channels, cached; zero network on a rerun), plus
+  1. records     tier0/dnb_enumerate.py (five channels, cached; zero network on a rerun), plus
                  the carried-ISBN recovery: a published German volume the channels no longer
                  return is fetched by ISBN once (recover_carried, 2026-11-07)
   2. select      Japanese origin; manga or light novel (tier0/dnb_marc.classify); print
-                 only (the queries say bbg=A*); bundles, box sets, artbooks, guides and
+                 only (the queries say bbg=A*; an e-book only as the print volume it reproduces,
+                 channel 5, dropped when a print record of that ISBN exists); bundles, box sets, artbooks, guides and
                  combined "1 - 3" records are not volumes in v1
   3. volumes     ISBN twins merged (a pre-publication record + the deposit copy, or a
                  special edition sharing the ISBN); an ISBN on records with DIFFERENT
@@ -199,9 +200,13 @@ def select(recs, parents=None, in_scope=None):
     JP round (the default), dnb_marc.krcn_in_scope for the KR/CN round (tier0/krcn_lines.py)."""
     in_scope = in_scope or M.origin_in_scope
     boxes = {k for k, p in (parents or {}).items() if M.box_parent(p)}
+    printed = {i for r in recs.values() if not r.get("ebook") for i in M.isbns(r)}
     kept, drop = [], collections.Counter()
     for r in recs.values():
         if M.is_parent(r):
+            continue
+        if r.get("ebook") and printed & set(M.isbns(r)):
+            drop["ebook_print_held"] += 1      # a bridged e-book (channel 5) whose print record turned up
             continue
         in_box = bool(boxes & set(M.parent_idns(r)))
         if in_box and not M.isbns(r):
@@ -289,6 +294,8 @@ def group_of(ms, boxset):
         "pages": next((n for n in (M.pages(v["r"]) for v in ms) if n), None),
         "date": group_date(ms),
         "publisher": M.publisher(r), "bare": M.bare_title(r),
+        # known only through its e-book (dnb_enumerate.bridge_ebooks): never keys a line or wins a number
+        "bridged": all(v["r"].get("ebook") for v in ms),
     }
 
 
@@ -297,7 +304,9 @@ def group_date(ms):
     deposited = [v for v in ms if not v["ann"]]
     if deposited:
         ys = sorted(y for y in (M.year(v["r"]) for v in deposited) if y)
-        return (ys[0], "year", "published") if ys else None
+        # a bridged volume's year is its e-book's: the print came out no later -- a 'digital' date
+        kind = "digital" if all(v["r"].get("ebook") for v in deposited) else "published"
+        return (ys[0], "year", kind) if ys else None
     planned = next((m for m in (M.planned_month(v["r"]) for v in ms) if m), None)
     ys = [int(y) for y in (M.year(v["r"]) for v in ms) if y]
     if planned:
@@ -372,8 +381,9 @@ def cluster(groups, parents):
     out = {}
 
     def emit(gs, parent_ids):
-        key = "dnb:" + (min(parent_ids, key=idn_key) if parent_ids else
-                        min((i for g in gs for i in g["idns"]), key=idn_key))
+        # a bridged volume's IDN is an e-book's: it keys a line only when the line has no print record
+        own = [i for g in gs if not g.get("bridged") for i in g["idns"]] or [i for g in gs for i in g["idns"]]
+        key = "dnb:" + (min(parent_ids, key=idn_key) if parent_ids else min(own, key=idn_key))
         if key in out:
             # a record that is a set's id AND a kept volume: writing on would drop the first cluster's volumes
             # (serial records did this until 2026-12-01, dnb_marc.is_parent)
@@ -489,10 +499,28 @@ def shape_line(key, gs, parents):
     wins), an unnumbered group is volume 1 of a one-volume line and dropped otherwise.
     -> (line dict, [(group, fate)] for the groups that did not make it)"""
     out, lost, seen = [], [], set()
-    # the regular edition beats a limited / special one; a deposited volume an announcement;
-    # a volume with its own ISBN one without; then the first catalogued (a later record of
-    # the same number is usually a reprint)
-    gs = sorted(gs, key=lambda g: (g["date"] is not None and g["date"][0] == "HELD",
+    if any(g.get("bridged") for g in gs):
+        # A bridged volume (dnb_enumerate.bridge_ebooks) stays only where the line's e-books are shown to mirror
+        # it -- decided BEFORE numbers are, so a print record never loses its number to a volume that then goes.
+        # Measured 2026-12-01 on the pairs DNB holds both of (one print volume per line removed, its e-book
+        # bridged): 82% land on the print line and number; the rest found a line of their own from an e-book
+        # title ('<title> - <German subtitle> 01') or carry e-book numbering ('E-Manga 26' is print 13). A print
+        # volume confirms when an e-book names it under its own number (DNB slips: print 1 named by e-books 1 and
+        # 12), disagrees when e-books name it only otherwise; the line needs BRIDGE_MIN_AGREE confirmations and
+        # BRIDGE_AGREE_RATIO of them per disagreement.
+        agree = disagree = 0
+        for g in gs:
+            en = {n for v in g["members"] for n in v["r"].get("ebook_nums", ())}
+            if en and not g.get("bridged"):
+                agree += g["num"] in en
+                disagree += g["num"] not in en
+        if agree < BRIDGE_MIN_AGREE or agree < BRIDGE_AGREE_RATIO * disagree:
+            lost += [(g, "dropped_bridge_unconfirmed") for g in gs if g.get("bridged")]
+            gs = [g for g in gs if not g.get("bridged")]
+    # a print record beats a bridged volume (known only through its e-book); the regular edition beats a limited /
+    # special one; a deposited volume an announcement; a volume with its own ISBN one without; then the first
+    # catalogued (a later record of the same number is usually a reprint)
+    gs = sorted(gs, key=lambda g: (bool(g.get("bridged")), g["date"] is not None and g["date"][0] == "HELD",
                                    all(v["ann"] for v in g["members"]), g["edition"] is not None,
                                    not g["isbns"], idn_key(g["primary"])))
     for g in gs:
@@ -512,26 +540,29 @@ def shape_line(key, gs, parents):
             continue
         seen.add(num)
         out.append(dict(g, number=num))
+    # a bridged volume adds a volume and nothing else: the line's name, titles, authors, publisher, medium and
+    # edition are its print records' (an e-book's series statement renamed a print line, 2026-12-01)
+    basis = [g for g in out if not g.get("bridged")] or out
     pidn = key[4:] if key[4:] in parents else None
     p = parents.get(pidn) if pidn else None
     name = (M.clean(M.first(p, "245", "a")) if p is not None else None) \
-        or next((g["series"] for g in out if g["series"]), None) \
-        or (out[0]["bare"] if out else None)
-    pubs = collections.Counter(g["publisher"] for g in out if g["publisher"])
-    media = collections.Counter(g["medium"] for g in out)
-    recs = ([p] if p is not None else []) + [v["r"] for g in out for v in g["members"]]
+        or next((g["series"] for g in basis if g["series"]), None) \
+        or (basis[0]["bare"] if basis else None)
+    pubs = collections.Counter(g["publisher"] for g in basis if g["publisher"])
+    media = collections.Counter(g["medium"] for g in basis)
+    recs = ([p] if p is not None else []) + [v["r"] for g in basis for v in g["members"]]
     titles, orig = [], []
     # a volume's original title (240) names the SERIES in a normal set ("Kawaii Koi wa
     # Kikazaranai 1", "... 2") but the PART in an anthology set (Toriyama short stories: one
     # volume 240 'Kajika', the next 'Cowa!'): a volume's original title counts only when at
     # least half the line's volumes carry the same folded title
     vol_orig = collections.Counter()
-    for g in out:
+    for g in basis:
         vol_orig.update({L.fold(t) for v in g["members"] for t in M.original_titles(v["r"])})
     for r in recs:
         o = M.original_titles(r)
         if r is not p:
-            o = [t for t in o if 2 * vol_orig[L.fold(t)] >= len(out)]
+            o = [t for t in o if 2 * vol_orig[L.fold(t)] >= len(basis)]
         orig += o
         titles += o
         # the title proper is a line title only on the parent or on a volume that belongs to
@@ -553,11 +584,15 @@ def shape_line(key, gs, parents):
     line = {"key": key, "rl_id": _id("rl_", key), "name": name,
             "publisher": pubs.most_common(1)[0][0] if pubs else (M.publisher(p) if p is not None else None),
             "medium": "light_novel" if media.get("light_novel", 0) > media.get("manga", 0) else "manga",
-            "edition": next((g["edition"] for g in out if g["edition"]), None) or
+            "edition": next((g["edition"] for g in basis if g["edition"]), None) or
                        (M.edition_marker(p) if p is not None else None),
             "vols": out, "titles": list(dict.fromkeys(titles)), "orig": list(dict.fromkeys(orig)),
             "authors": authors}
     return line, lost
+
+
+BRIDGE_MIN_AGREE = 2           # print volumes whose e-book carries their number: a line's evidence for bridging
+BRIDGE_AGREE_RATIO = 4         # ... and at least this many of them per print volume its e-books name otherwise
 
 
 FORMAT = {"massiv": "omnibus", "mehrfachband": "omnibus", "deluxe": "deluxe", "perfect": "deluxe",
@@ -779,7 +814,7 @@ def _volume_claims(c, vid, g):
         _claim(c, "volume", vid, "isbn13", g["isbn"], p)
     d = g["date"]
     if d and d[0] != "HELD":
-        _claim(c, "volume", vid, "release_date" if d[2] == "published" else "projected_date", d[0], p)
+        _claim(c, "volume", vid, "projected_date" if d[2] == "projected" else "release_date", d[0], p)
     if g["pages"]:
         _claim(c, "volume", vid, "page_count", g["pages"], p)
     _claim(c, "volume", vid, "volume_number", g["number"], p)
@@ -1094,6 +1129,9 @@ def run(dbpath, carry=None):
     if tally.get("children_uncached"):
         print("  WARNING DNB channel 4: %d children batch(es) not in the cache and not fetched (offline): the volumes "
               "only they hold are absent from this build" % tally["children_uncached"], flush=True)
+    print("  channel 5: %d of %d e-books bridged to a print volume no DNB record holds (%d print records held, %d "
+          "ambiguous)" % (tally.get("bridged", 0), tally.get("bridge_ebooks", 0), tally.get("bridge_print_held", 0),
+                          tally.get("bridge_ambiguous", 0)), flush=True)
     # carried-ISBN recovery (dnb_enumerate.recover_carried): a published German volume the channels no
     # longer return is fetched by ISBN once; its set record too, when it is new
     c_isbns = carried_isbns(carry)
