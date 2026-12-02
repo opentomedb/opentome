@@ -1,6 +1,52 @@
 # HANDOFF — OpenTome
 
-## 2026-12-01 evening (4) — DNB channel 5: print volumes DNB holds only as e-books — **WAITS ON NICK'S PUSH** (5f8187b + this commit, with c582ebe, cf5716e, 108c480, e88b57b below), then build-only CI (first run: ~400 DNB requests, ~20 min, once), then his publish dispatch
+## 2026-12-01 night (5) — the German review queue linked by hand, the stale cluster_with entries — **ef62fec + 1a8266e + this commit LOCAL; push AFTER the channel-5 publish** (main must stay at b0f1312 for it), then build-only CI, then publish
+
+Nick: "The main concern was the corrections and what can be fixed" -> my order (review queue, a missing-volume
+correction shape, the stale entries) -> "Push", "Go", "Confirm if you can". Pushed c582ebe..b0f1312 (github; forgejo
+too). Build-only CI 46794633973 on b0f1312: green, numbers = the local channel-5 build (DE 1,752 lines / 14,390 vols,
+moved 40, retired vols 18, newly stalled 0, library gate ok, DNB 0 live requests). **The publish dispatch was denied by
+the session's permission classifier** -- Nick runs `gh workflow run catalogue.yml --repo opentomedb/opentome --ref main
+-f publish=true -f cold_start=false` (or allows it); only after that run has checked out b0f1312 do these commits go up.
+- **ef62fec -- 121 link_work entries (corrections/lines.json, checked 2026-12-01):** all 193 lines of build/dnb-review.tsv
+  judged against the DNB record (creators, 240, 245 $b, 773 $q) and the catalogue's own filing in EN / FR / JA: plain
+  German editions; named editions; spin-offs that are works of their own (MHA Team-Up Missions, Shaman King The Super
+  Star / Flowers, Rurouni Kenshin Restoration = Kinema-ban, AoT Lost Girls, JoJo Golden Wind); spin-offs / sequels /
+  novels with no work of their own as lines of the main work (the a95c9a2 Slime precedent). Plus the unlinked main
+  German Tokyo Revengers (dnb:1244563927, 15 vols): its volumes' 773 names set 1255802340, which the build does not
+  hold, so shape_line gave it no title (245 $a of a set member is skipped as a possible part title).
+- **Not linked (and why), by class:** other creators' same-title works (Gate = Kisaragi, I'm No Angel = Shigematsu,
+  Rin!, Cocktails im Bett, Cantarella, Noise = Nihei, Japan = Buronson, Angel = Sakurazawa, Uzumaki = Kishimoto, Alive =
+  Takahashi, Blood + Yako Joshi, Haruko = Yamaura, Hinowa ga CRUSH!, Monstress); novels / artbooks / fanbooks /
+  guidebooks typed manga (the vgs 978-3-8025 novels, LN volumes in manga lines, AoT Inside/Outside, MHA Ultra Age /
+  Kritzelkurs, JJK Fanbuch, Daydream Hour, TG zakki:re, Shield Hero artworks, the MHA film books); unclear work (Super
+  Dragon Ball Heroes x2, Peace Maker Kurogane vol 6, Rosario+Vampire season I, Princess Princess Premium); spin-offs whose
+  main series has no German line (they would become main: Waiting for Spring Loose Ends, RaaS Another Wish, BRS Innocent
+  Soul, Manga Messias); and what the contract gates showed (first full rebuild: 3 rules red) would move a work's main
+  line to a sequel / fragment or add a same-name line: Bronze, Ein Fremder im Fruehlingswind, Twilight Outfocus Long
+  Take, AJIN 16-17, AoT Lost Girls manga, Sailor Moon (12 vols) + Short Stories, Eden 2020s vols 1-8, Manga Cult GTO x2,
+  Aqua (1 vol). Reviewed allowances: MAIN_LOSS_OK Boruto Two Blue Vortex and the one-volume Eden fragment (the main
+  series takes the slot), NAME_DUP_OK Eden first edition (2001, 18 vols) beside that fragment.
+- **11 links wait for publication** (every volume announced -> role absorbed -> the link_work gate fails; re-add each
+  when its line exports: build/dnb-review.tsv lists it again): dnb:1395395861 -> w_fe11298aefc4, dnb:1398595527 -> w_ec41ae38cf6c, dnb:1402652380 -> w_eed7fa769bb7, dnb:1403806292 -> w_82441b5d364a, dnb:1403806667 -> w_b989491ee701, dnb:1422471535 -> w_d448187e0aa0, dnb:1423578473 -> w_bc0a03865f11, dnb:1423579038 -> w_00f48ced4615, dnb:1423579496 -> w_6f7f2d216b71, dnb:1423886992 -> w_5099e22a3c85, dnb:1422463621 -> w_95d2f1c118c8.
+- **3 more to add** (the only lines that reach the linker with no title -- measured over all 4,334 clusters, so not a
+  systematic bug; each links high by name): dnb:1079409297 Akira -> w_928d36906d17, dnb:967726875 Berserk ->
+  w_752cd2d04527, dnb:1326323997 7th Time Loop -> w_66ab594c1afe (check edition / medium / main first).
+- **1a8266e -- the stale cluster_with entries:** Payback 4-6 and Heaven Official's Blessing Animation Manhua 3-7 now sit
+  in their sets; the split returned one volume later (Payback 07 dnb:1423777646, Animation Manhua 06-07 dnb:1401820514),
+  entries re-pointed; Rueckkehr in meinen Koerper's entry removed. cluster_with keeps lines in one WORK, it does not join
+  two lines of one edition.
+- **Measured** (full offline rebuild against the published 15:56Z carry, AniList live for one new term 'Payback 07'; log
+  build/rebuild-review3.log): every gate green, measure gate unchanged, no STALE CORRECTION; DE 1,873 lines / 14,951
+  volumes (channel-5 build: 1,752 / 14,390); DNB lines linked 1,513, review 193 -> 74.
+- **Follow-ups:** (1) DNB edition splits -- one edition shipping as 2+ lines of a work (Eden 1-8 / 9, AJIN 1-2 / 16-17,
+  HOB 1-5 / 6-7, Manga Cult GTO 1-8 / 9-12, Apothecary Diaries x3, City Hunter XYZ 1-5 / 6-7, Yasha Hime 1 / 2-5,
+  Classroom of the Elite LN 1-4.5 / 5): a pipeline join, not a correction; (2) a correction shape that adds volumes to
+  an existing line (the next item of Nick's order); (3) the KR/CN review queue (84 lines: containment,
+  duplicate_numbers, ize-medium, no-class-signal, writer_only -- different rules, its own pass); (4) AJIN 3-14 are
+  e-book bridges without print evidence (channel-5 evidence rule).
+
+## 2026-12-01 evening (4) — DNB channel 5: print volumes DNB holds only as e-books — **PUSHED (b0f1312), build-only CI green (46794633973); publish waits on Nick's dispatch** (see (5))
 
 Nick, on "German Conan 86-98 are not in DNB": "Is there something that can be done?"
 - **Finding:** DNB holds no print record for those 13 volumes (checked live by title and author), but does hold their
@@ -32,7 +78,7 @@ Nick, on "German Conan 86-98 are not in DNB": "Is there something that can be do
 - **Next for CI:** the first run must reach DNB (channels 4 + 5 cold, ~400 requests); an unreachable-DNB run without
   those cached result sets fails stage 3e loudly (by policy).
 
-## 2026-12-01 evening (3) — line names, DNB channel 4, a spin-off novel — **WAITS ON NICK'S PUSH** (108c480 + this commit, with c582ebe and cf5716e below), then build-only CI, then his publish dispatch
+## 2026-12-01 evening (3) — line names, DNB channel 4, a spin-off novel — **PUSHED with channel 5 (b0f1312); CI green; publish waits on Nick's dispatch** (see (5))
 
 Nick: "Keep working on it until nothing left is open" (after the serial-record round).
 - **Line names (tier0/release_lines._clean_heading):** the cleaner ended with `.strip(" ()")`, which also ate a heading
@@ -76,7 +122,7 @@ Nick: "Keep working on it until nothing left is open" (after the serial-record r
   search for a corrected name (cached locally; CI's 8a is online). Pre-existing, not this round: 3 stale KR/CN
   cluster_with entries in lines.json (`STALE CORRECTION ... not a line of this build`).
 
-## 2026-12-01 evening (2) — DNB serial records, subtitle artbooks, bonus editions — **WAITS ON NICK'S PUSH** (with the Conan commit below), then build-only CI, then his publish dispatch
+## 2026-12-01 evening (2) — DNB serial records, subtitle artbooks, bonus editions — **PUSHED with channel 5 (b0f1312); CI green; publish waits on Nick's dispatch** (see (5))
 
 Nick: "can you work on those now?" (the one-volume set-record lines and the missing German Conan volumes).
 - **Cause 1 (tier0/dnb_marc.is_parent):** DNB catalogues some series as SERIAL records (leader/07 's': 008 date range,
@@ -114,7 +160,7 @@ Nick: "can you work on those now?" (the one-volume set-record lines and the miss
   line; the recovered 23-volume line now holds main). dnb:975017683 is the German *Detective Conan: Special Cases*
   (Eiichi Yamagishi), unlinked -- right not to sit in the main line.
 
-## 2026-12-01 evening — the German Detektiv Conan line linked to Case Closed — **WAITS ON NICK'S PUSH**, then build-only CI, then his publish dispatch
+## 2026-12-01 evening — the German Detektiv Conan line linked to Case Closed — **PUSHED with channel 5 (b0f1312); CI green; publish waits on Nick's dispatch** (see (5))
 
 Nick: "fix that to close everything" (the Conan misfile noted below).
 - **Cause (tier0/dnb_link.py):** the German records' 240 is "Meitantei Conan". Case Closed's romaji claim spells
