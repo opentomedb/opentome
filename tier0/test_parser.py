@@ -866,6 +866,88 @@ try:
 except ValueError:
     eq("origin_line pin: non-origin-market (EN) line rejected", True, True)
 
+# ---- line volumes (2026-12-01): a sourced report adds volumes to a line that EXISTS, keyed by the line's own id --
+# (a DNB / library line's id hashes its natural key, so the new-line shape above can never reach it)
+LV = {"line": rid, "volumes": [{"number": "3", "isbn13": "978-1-64505-003-2", "release_date": "2021-06",
+                               "release_date_type": "digital", "page_count": 192}],
+      "source_url": "https://example.test/vol3", "checked": "2026-12-01"}
+corr.apply_line_corrections(cdb, entries=[LV], verbose=False)
+v3 = corr._id("v_", rid, "3")
+eq("line volumes: the volume lands on the line under the id every loader gives volume 3",
+   cdb.execute("SELECT id, isbn13, release_date, release_date_precision, release_date_type, page_count FROM volume "
+               "WHERE release_line_id=? AND number='3'", (rid,)).fetchone(),
+   (v3, "9781645050032", "2021-06", "month", "digital", 192))
+eq("line volumes: one override + one claim per value",
+   (cdb.execute("SELECT COUNT(*) FROM override WHERE entity='volume' AND entity_id=?", (v3,)).fetchone()[0],
+    cdb.execute("SELECT COUNT(*) FROM claim WHERE entity='volume' AND entity_id=? AND source='correction'", (v3,)).fetchone()[0]),
+   (3, 3))
+eq("line volumes: the date is a correction claim the resolver ranks",
+   cdb.execute("SELECT value FROM claim WHERE entity='volume' AND entity_id=? AND field='release_date'", (v3,)).fetchone(),
+   ("2021-06",))
+corr.apply_line_corrections(cdb, entries=[LV], verbose=False)
+eq("line volumes: idempotent", cdb.execute("SELECT COUNT(*) FROM volume WHERE release_line_id=?", (rid,)).fetchone()[0], 3)
+v1 = corr._id("v_", rid, "1")
+before = cdb.execute("SELECT isbn13, release_date FROM volume WHERE id=?", (v1,)).fetchone()
+n_over = cdb.execute("SELECT COUNT(*) FROM override").fetchone()[0]
+corr.apply_line_corrections(cdb, entries=[dict(LV, volumes=[{"number": "1", "release_date": "1999-03-04"}])], verbose=False)
+eq("line volumes: a number the line already has is superseded -- nothing written",
+   (cdb.execute("SELECT isbn13, release_date FROM volume WHERE id=?", (v1,)).fetchone(),
+    cdb.execute("SELECT COUNT(*) FROM override").fetchone()[0]), (before, n_over))
+corr.apply_line_corrections(cdb, entries=[dict(LV, volumes=[{"number": "4", "isbn13": "9781645050001"}])], verbose=False)
+eq("line volumes: an ISBN another volume of the market carries is a conflict -- nothing written",
+   cdb.execute("SELECT COUNT(*) FROM volume WHERE release_line_id=? AND number='4'", (rid,)).fetchone()[0], 0)
+for label, bad, exc in (
+        ("a line not in the catalogue", dict(LV, line="rl_000000000000"), SystemExit),
+        ("an ISBN of another market", dict(LV, volumes=[{"number": "5", "isbn13": "9784063842760"}]), ValueError),
+        ("a date type outside on_sale / published / digital",
+         dict(LV, volumes=[{"number": "5", "release_date": "2021", "release_date_type": "legal_deposit"}]), ValueError),
+        ("a date that is not YYYY, YYYY-MM or YYYY-MM-DD", dict(LV, volumes=[{"number": "5", "release_date": "06/2021"}]), ValueError),
+        ("a date type without a date", dict(LV, volumes=[{"number": "5", "release_date_type": "digital"}]), ValueError),
+        ("a volume without a number", dict(LV, volumes=[{"isbn13": "9781645050049"}]), ValueError),
+        ("an entry without a source", {k: v for k, v in LV.items() if k != "source_url"}, ValueError)):
+    try:
+        corr.apply_line_corrections(cdb, entries=[bad], verbose=False)
+        eq("line volumes: %s rejected" % label, "no error", exc.__name__)
+    except exc:
+        eq("line volumes: %s rejected" % label, True, True)
+eq("line volumes: a rejected entry leaves no volume 5",
+   cdb.execute("SELECT COUNT(*) FROM volume WHERE release_line_id=? AND number='5'", (rid,)).fetchone()[0], 0)
+eq("line volumes: the ids 3e must treat as present (load_line_volume_ids)",
+   corr.load_line_volume_ids(entries=[LV, dict(LV, line="rl_x", volumes=[{"number": "7"}, {"number": " 8 "}])]),
+   {v3, corr._id("v_", "rl_x", "7"), corr._id("v_", "rl_x", "8")})
+
+# review fixes (2026-12-01): the id every loader gives a number is case-blind and canonical ("01" is "1")
+vex = corr._id("v_", rid, "Ex")
+cdb.execute("INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,release_date_type,"
+            "created_at,updated_at) VALUES(?,?,'Ex','2020-05-05','day','on_sale','x','x')", (vex, rid))
+n_over = cdb.execute("SELECT COUNT(*) FROM override").fetchone()[0]
+corr.apply_line_corrections(cdb, entries=[dict(LV, volumes=[{"number": "EX", "release_date": "1999"}])], verbose=False)
+eq("line volumes: a case variant of a source's number is that volume -- superseded, its values untouched",
+   (cdb.execute("SELECT release_date, release_date_precision FROM volume WHERE id=?", (vex,)).fetchone(),
+    cdb.execute("SELECT COUNT(*) FROM override").fetchone()[0]), (("2020-05-05", "day"), n_over))
+corr.apply_line_corrections(cdb, entries=[dict(LV, volumes=[{"number": "01", "release_date": "1999"}])], verbose=False)
+eq("line volumes: '01' is volume 1 -- superseded, no second volume 1",
+   cdb.execute("SELECT COUNT(*) FROM volume WHERE release_line_id=? AND number IN ('01','1')", (rid,)).fetchone()[0], 1)
+eq("line volumes: load_line_volume_ids canonicalises '07' to volume 7",
+   corr.load_line_volume_ids(entries=[dict(LV, line="rl_x", volumes=[{"number": "07"}])]), {corr._id("v_", "rl_x", "7")})
+cdb.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)"
+            " VALUES('rl_de_k','w_t','manga','DE','de','x','x')")
+corr.apply_line_corrections(cdb, entries=[dict(LV, line="rl_de_k", volumes=[{"number": "1", "isbn13": "9782889510009"}])],
+                            verbose=False)
+eq("line volumes: a KAZE German ISBN (registration group 2) is accepted on a German line, as stage 6b accepts it",
+   cdb.execute("SELECT isbn13 FROM volume WHERE release_line_id='rl_de_k' AND number='1'").fetchone(), ("9782889510009",))
+for label, bad in (
+        ("a licensed (non-JP) volume with neither a date nor an ISBN (stage 7 refuses it)", {"number": "6"}),
+        ("a January 1 day date (resolve reads it as a bare year)", {"number": "6", "release_date": "2021-01-01"}),
+        ("a date more than two years out (resolve drops it)", {"number": "6", "release_date": "2099"}),
+        ("a date that is not a calendar date", {"number": "6", "release_date": "2021-02-31"}),
+        ("a page count the export drops (outside 20-2000)", {"number": "6", "isbn13": "9781645050056", "page_count": 5})):
+    try:
+        corr.apply_line_corrections(cdb, entries=[dict(LV, volumes=[bad])], verbose=False)
+        eq("line volumes: %s rejected" % label, "no error", "ValueError")
+    except ValueError:
+        eq("line volumes: %s rejected" % label, True, True)
+
 # ---- medium override (2026-09-23 follow-up: the Denma orig_series_id defect) --
 # Denma's shape: three already-cataloged lines (JP/EN/KR), all tagged plain
 # 'manga' upstream (no medium hint), so pick_origin's step 2 (earliest date)

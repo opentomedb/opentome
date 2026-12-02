@@ -62,7 +62,7 @@ def _corrected_lines():
     for e in CORR._read("lines.json", CORR.DIR):
         if e.get("line"):
             out.add(e["line"])
-        if "volumes" in e:
+        if "volumes" in e and "work" in e:      # a new line; a line-volumes entry is keyed by `line` above
             out.add(CORR._id("rl_", e["work"], e["medium"], e["market"].upper(), e["name"].strip()))
         if e.get("origin_line"):
             out.add(e["origin_line"])

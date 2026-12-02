@@ -851,6 +851,30 @@ eq("N2: its volumes retire to that LINE (reason retired) -- never to the main li
    cat4.execute("SELECT old_id, new_id, reason FROM id_redirect WHERE entity='volume' ORDER BY old_id").fetchall(),
    [("v_arc1", "rl_de_main", "retired"), ("v_arc2", "rl_de_main", "retired")])
 
+# line volumes (2026-12-01): a published volume a corrections/lines.json line-volumes entry adds is created at 5b, AFTER
+# this stage -- 3e must count it as present, or it retires an id 5b brings back (an id both present and redirected)
+def _lv_case(keep):
+    cat = sqlite3.connect(":memory:")
+    cat.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+    cat.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_lv','Lv',?,?)", (T, T))
+    cat.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
+                   VALUES('rl_lv','w_lv','manga','DE','de',?,?)""", (T, T))
+    cat.execute("""INSERT INTO volume(id,release_line_id,number,isbn13,created_at,updated_at)
+                   VALUES('v_lv1','rl_lv','1','9783753900011',?,?)""", (T, T))
+    art_lv = os.path.join(tmp, "carry-lv-%d.sqlite" % len(keep))
+    A_ = sqlite3.connect(art_lv)
+    A_.executescript("CREATE TABLE series (gcd_series_id INTEGER PRIMARY KEY, tome_id TEXT, tome_work_id TEXT, language TEXT);"
+                     "CREATE TABLE volumes (id INTEGER PRIMARY KEY, gcd_series_id INTEGER, volume_number INTEGER,"
+                     " tome_id TEXT, isbn13 TEXT);")
+    A_.execute("INSERT INTO series VALUES(1, 'rl_lv', 'w_lv', 'de')")
+    A_.executemany("INSERT INTO volumes VALUES(?, 1, ?, ?, ?)",
+                   [(1, 1, "v_lv1", "9783753900011"), (2, 2, "v_lv2", "9783753900028")])
+    A_.commit(); A_.close()
+    B.redirects(cat, art_lv, keep=keep)
+    return cat.execute("SELECT old_id FROM id_redirect WHERE entity='volume'").fetchall()
+eq("line volumes: without the entry, the carried volume 2 the build lacks is retired", _lv_case(set()), [("v_lv2",)])
+eq("line volumes: a volume a line-volumes entry adds at 5b is not retired at 3e", _lv_case({"v_lv2"}), [])
+
 # a published line the linker no longer links is kept, never silently dropped
 cat3 = sqlite3.connect(":memory:")
 cat3.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())

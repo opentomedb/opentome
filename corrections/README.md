@@ -437,6 +437,53 @@ A pair in `build/krcn-duplicates.tsv` that is NOT a duplicate gets a verdict row
 fixture is the only file the build's duplicate gate reads; it needs a verdict for every title row at
 ratio 0.9 or more and every AniList-id row that no correction settled.
 
+### `lines.json` — `line` + `volumes`: volumes a line lacks (a seventh entry shape, same file)
+
+For a line the catalogue **already has** that is missing volumes a source shows: a publisher page, a library record,
+the book itself. It works for every kind of line, including a German DNB line or a library line, whose id hashes a
+library key and which the whole-edition shape above can therefore never reach.
+
+```json
+[
+  {
+    "line": "rl_0123456789ab",
+    "volumes": [
+      {"number": "19", "isbn13": "978-3-7704-0000-0", "release_date": "2024-03", "release_date_type": "on_sale",
+       "page_count": 192}
+    ],
+    "source_url": "https://publisher.example/series/volume-19",
+    "reason": "publisher page; DNB has no print record for this volume",
+    "checked": "2026-12-01"
+  }
+]
+```
+
+Required: `line` (the line's `tome_id`), `volumes`, `source_url`, `checked`. Each volume needs a `number`; `isbn13`,
+`release_date`, `release_date_type`, `page_count` and `title` are optional.
+
+- **Dates are never bare.** `release_date` is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, and the precision is read from that
+  form. `release_date_type` says what the date is: `on_sale` (the street date), `published`, or `digital` (an
+  e-book's date standing in for a print one). It defaults to `published` and needs a date.
+- **The id is the one a source would give it.** Volume N gets the id every loader gives volume N of that line, so
+  when a source later carries the volume, it lands on the same id and nothing moves.
+- **A source wins.** If the line already has that number when the build runs, the entry writes nothing for it and
+  the build prints `SUPERSEDED -- ... remove it from the entry`. Remove it then; the job is done. The pull-request
+  check cannot tell: once published, the volume is in the artifact either way, so `--check` only notes "already
+  published". It never asks you to remove an entry.
+- **Numbers are read the way the loaders store them.** `"01"` is volume 1, and case does not matter (`"EX"` is a
+  source's `"Ex"`).
+- **Nothing the later stages would drop.** A licensed (non-JP) volume needs an `isbn13` or a `release_date`, because
+  the audit refuses a volume with neither. A day date of January 1 is read as a bare year, so write `YYYY`. A date
+  more than two years out is dropped, and so is a page count outside 20-2000. All of these are refused up front.
+  KAZÉ's German ISBNs (978-2-88…) are accepted on German lines, as the build accepts them.
+- **An ISBN may sit on one volume only.** If another volume of the market already carries it, the build prints
+  `CONFLICT` and writes nothing, and the contract test fails until the entry is fixed.
+- A line that is not in the catalogue is a `STALE CORRECTION`, and the build stops.
+
+The contract test (`export/test_artifact.py`) asserts that every volume of every entry ships under its line
+("line-volume corrections missing from the artifact"), and that every value an entry wrote ships as written
+("line-volume correction values not shipped as written").
+
 ### `anilist.json` — a hand-checked AniList id for a line
 
 For a line `export/resolve_anilist.py` binds to the wrong AniList entry, where no

@@ -265,6 +265,20 @@ eq("E1: ... explained by meta.comic_medium's flips",
 A.close()
 C.close()
 
+# a lines.json line-volumes entry (2026-12-01: `line` + `volumes`, no work) names a line the corrections own, like a
+# medium override -- reading it as a new-line entry (work / medium / market / name) is a KeyError
+_lv_dir = tempfile.mkdtemp(prefix="cm-lv-")
+with open(os.path.join(_lv_dir, "lines.json"), "w", encoding="utf8") as f:
+    f.write('[{"line": "rl_lv0000000001", "volumes": [{"number": "3"}], "source_url": "https://example.test/lv",'
+            ' "checked": "2026-12-01"}]')
+_saved_dir, corr.DIR = corr.DIR, _lv_dir
+try:
+    eq("a line-volumes entry's line is a corrected line", CM._corrected_lines(), {"rl_lv0000000001"})
+except KeyError as err:
+    eq("a line-volumes entry's line is a corrected line", "KeyError %s" % err, {"rl_lv0000000001"})
+finally:
+    corr.DIR = _saved_dir
+
 print()
 if FAILS:
     print("%d FAILED: %s" % (len(FAILS), FAILS))

@@ -25,6 +25,56 @@ def rule(label, n, detail=""):
         FAILS.append(label)
 
 
+def line_volume_misses(db, entries):
+    """corrections/lines.json line-volumes entries (`line` + `volumes`, no work; 2026-12-01): -> [(line, number)] of
+    their volumes the artifact lacks under that line -- the correction's own or a source's volume of that number. An
+    integer number is read from `volumes`, any other label from `volumes_special`."""
+    out = []
+    for e in entries:
+        if not (isinstance(e, dict) and "line" in e and "volumes" in e and "work" not in e):
+            continue
+        line = str(e["line"]).strip()
+        sid = db.execute("SELECT gcd_series_id FROM series WHERE tome_id=?", (line,)).fetchone()
+        for v in e["volumes"]:
+            num = str(v.get("number", "")).strip()
+            num = str(int(num)) if re.fullmatch(r"[0-9]+", num) else num        # corrections.canon_number
+            if sid is None:
+                hit = None
+            elif re.fullmatch(r"[0-9]+", num):
+                hit = db.execute("SELECT 1 FROM volumes WHERE gcd_series_id=? AND volume_number=?",
+                                 (sid[0], int(num))).fetchone()
+            else:
+                hit = db.execute("SELECT 1 FROM volumes_special WHERE gcd_series_id=? AND volume_label=?",
+                                 (sid[0], num)).fetchone()
+            if not hit:
+                out.append((line, num))
+    return out
+
+
+def line_volume_value_misses(art, cat, vids):
+    """The values a line-volumes entry wrote (its override rows in the catalogue -- a superseded volume has none) must
+    ship: resolve, 6b and the export can each drop one silently. -> [(volume id, field, wanted, shipped)]."""
+    col = {"isbn13": "isbn13", "page_count": "page_count", "title": "title", "release_date": "release_date_raw"}
+    out = []
+    for vid in sorted(vids):
+        for field, want in cat.execute("SELECT field, value FROM override WHERE entity='volume' AND entity_id=? "
+                                       "ORDER BY field", (vid,)).fetchall():
+            if field not in col:
+                continue
+            row = art.execute("SELECT %s FROM volumes WHERE tome_id=?" % col[field], (vid,)).fetchone()
+            got = None if row is None or row[0] in (None, "") else str(row[0])
+            if got != str(want):
+                out.append((vid, field, want, got))
+    return out
+
+
+def run_line_volume_values(artifact, catalogue):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tier2"))
+    import corrections as CORR
+    misses = line_volume_value_misses(sqlite3.connect(artifact), sqlite3.connect(catalogue), CORR.load_line_volume_ids())
+    rule("line-volume correction values not shipped as written", len(misses), str(misses[:5]))
+
+
 def orig_mismatches(db):
     """gcd_series_id of every line whose orig_series_id is a missing series, another work, a non-origin language
     or its own language, or another medium. A different medium passes only as a comic-family pair
@@ -187,13 +237,15 @@ def run(path):
 
     missing_line = 0
     for e in corr._read("lines.json"):
-        if "volumes" not in e:
-            continue        # a medium override, not a new line -- checked below
+        if "volumes" not in e or "work" not in e:
+            continue        # a medium / market override or a line-volumes entry -- checked below
         rid = corr._id("rl_", e["work"], e["medium"], e["market"].upper(), e["name"].strip())
         want = sum(1 for v in e["volumes"] if str(v.get("number", "")).strip().isdigit())
         row = db.execute("SELECT volume_count FROM series WHERE tome_id=?", (rid,)).fetchone()
         missing_line += (row is None or row[0] < want)
     rule("line corrections missing from the artifact", missing_line)
+    lv_misses = line_volume_misses(db, corr._read("lines.json"))
+    rule("line-volume corrections missing from the artifact", len(lv_misses), str(lv_misses[:5]))
 
     missing_medium = 0
     for e in corr._read("lines.json"):
@@ -1628,6 +1680,7 @@ if __name__ == "__main__":
         print("\n  -- German (DNB) rules, catalogue %s --" % sys.argv[2])
         run_dnb(sys.argv[1], sys.argv[2])
         run_link_work(sys.argv[2])
+        run_line_volume_values(sys.argv[1], sys.argv[2])
         print("\n  -- KR/CN rules (licence, R6, provenance, dates, works, ids, fixtures) --")
         run_krcn(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None)
     if len(sys.argv) > 3 and sys.argv[3] and os.path.exists(sys.argv[3]):

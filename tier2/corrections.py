@@ -65,6 +65,26 @@ CLUSTER_WITH_KEYS = ("line_key", "cluster_with", "source_url", "checked", "why")
 REVIEW_KEYS = ("line_key", "review", "source_url", "checked")
 PRE_CREATION = ("link_work", "cluster_with", "review")
 ALIAS_KEYS = ("line", "alias", "source_url", "checked")
+# lines.json `line` + `volumes` (2026-12-01, docs/superpowers/specs/2026-12-01-line-volumes-correction-design.md):
+# hand-checked volumes a line that EXISTS lacks, keyed by the line's own id -- the only key every line kind shares
+# (a DNB / library line's id hashes its natural key, so the new-line shape, keyed by work/medium/market/name, can
+# never reach it). Volume N gets _id("v_", line, N), the id every loader gives that volume, so a source that later
+# carries it lands on the same id; a number the line already has writes nothing (SUPERSEDED). Applied at 5b; 3e reads
+# load_line_volume_ids() so a published corrected volume is not retired before 5b brings it back.
+LINE_VOLUMES_KEYS = ("line", "volumes", "source_url", "checked")
+DATE_TYPES = ("on_sale", "published", "digital")
+DATE_FORM = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?\Z")
+DIGITS = re.compile(r"[0-9]+\Z")
+# what the later stages would silently discard (review, 2026-12-01): resolve reads a January 1 day as a bare year and
+# drops a date more than two years out (tier2/resolve.write_back); the export drops a page count outside 20-2000
+FUTURE_DAYS = 730
+PAGES = (20, 2000)
+
+
+def canon_number(n):
+    """A volume number as every loader stores it: an all-digit number without leading zeros ('01' -> '1')."""
+    n = str(n).strip()
+    return str(int(n)) if DIGITS.match(n) else n
 # A whole WORK the catalogue should not carry at all (2026-09-23 cleanup): a work
 # that entered through a Wikipedia list-of-volumes page but is not in scope (The
 # Walking Dead, a US comic -- Arrietty (Comics), a legitimate Japanese Ghibli
@@ -97,9 +117,11 @@ ARTIFACT_URL = "https://github.com/opentomedb/mangarr-metadata/releases/download
 
 sys.path.insert(0, os.path.join(ROOT, "schema"))
 sys.path.insert(0, os.path.join(ROOT, "tier0"))
+sys.path.insert(0, os.path.join(ROOT, "tier2"))     # sanity, loaded by path from the tier0 / export tests
 from load import _id, LICENCE, MARKET_LANG        # noqa: E402  (ids must match the loader's)
 from isbn import isbn_market, normalise_isbn      # noqa: E402
 from release_lines import MEDIUM_HINTS            # noqa: E402  (canonical medium names)
+from sanity import ALLOWED as ISBN_ALLOWED         # noqa: E402  (6b's ISBN group -> line markets rule)
 
 ORIGIN_LANGS = {MARKET_LANG[m] for m in ORIGIN_MARKETS}
 
@@ -420,6 +442,131 @@ def apply_exclusions(db, entries=None, verbose=True):
     return n
 
 
+def is_line_volumes(e):
+    """A lines.json entry of the line-volumes shape: the line's own id and a volume list, no work."""
+    return isinstance(e, dict) and "line" in e and "volumes" in e and "work" not in e
+
+
+def load_line_volume_ids(directory=None, entries=None):
+    """-> {volume id} every line-volumes entry will add (stage 3e treats them as present)."""
+    entries = _read("lines.json", directory or DIR) if entries is None else entries
+    out = set()
+    for e in entries:
+        if is_line_volumes(e) and isinstance(e["volumes"], list):
+            for v in e["volumes"]:
+                num = canon_number(v.get("number", "")) if isinstance(v, dict) else ""
+                if num:
+                    out.add(_id("v_", str(e["line"]).strip(), num))
+    return out
+
+
+def line_volume_problem(v, i, market):
+    """-> why one volume of a line-volumes entry is invalid, or None (apply and --check share it)."""
+    if not isinstance(v, dict):
+        return "lines.json[%d]: a volume that is not an object" % i
+    num = str(v.get("number", "")).strip()
+    if not num:
+        return "lines.json[%d]: a volume without a number" % i
+    if v.get("page_count") not in (None, ""):
+        if not DIGITS.match(str(v["page_count"]).strip()):
+            return "lines.json[%d] v%s: page_count %r is not a number" % (i, num, v["page_count"])
+        if not PAGES[0] <= int(str(v["page_count"]).strip()) <= PAGES[1]:
+            return "lines.json[%d] v%s: page_count %s is outside %d-%d -- the export drops it" % (
+                i, num, v["page_count"], PAGES[0], PAGES[1])
+    if v.get("isbn13") not in (None, ""):
+        isbn, _ = normalise_isbn(str(v["isbn13"]))
+        if not isbn:
+            return "lines.json[%d] v%s: %r is not an ISBN" % (i, num, v["isbn13"])
+        group = isbn_market(isbn)
+        if market and group and market not in ISBN_ALLOWED.get(group, {group}):
+            return "lines.json[%d] v%s: ISBN %s belongs to the %s market, not %s" % (i, num, isbn, group, market)
+    date = v.get("release_date")
+    if date not in (None, ""):
+        d = str(date).strip()
+        if not DATE_FORM.match(d):
+            return "lines.json[%d] v%s: release_date %r is not YYYY, YYYY-MM or YYYY-MM-DD" % (i, num, date)
+        try:
+            datetime.date(int(d[:4]), int(d[5:7] or 1), int(d[8:10] or 1))
+        except ValueError:
+            return "lines.json[%d] v%s: release_date %r is not a calendar date" % (i, num, date)
+        if len(d) == 10 and d.endswith("-01-01"):
+            return ("lines.json[%d] v%s: release_date %s -- a January 1 day is read as a bare year; write %s"
+                    % (i, num, d, d[:4]))
+        if d > (datetime.date.today() + datetime.timedelta(days=FUTURE_DAYS)).isoformat():
+            return "lines.json[%d] v%s: release_date %s is more than two years out -- resolve drops it" % (i, num, d)
+    elif market != "JP" and v.get("isbn13") in (None, ""):
+        return ("lines.json[%d] v%s: a licensed (non-JP) volume needs an isbn13 or a release_date -- stage 7 refuses "
+                "one with neither" % (i, num))
+    kind = v.get("release_date_type")
+    if kind not in (None, ""):
+        if date in (None, ""):
+            return "lines.json[%d] v%s: release_date_type without a release_date" % (i, num)
+        if kind not in DATE_TYPES:
+            return "lines.json[%d] v%s: release_date_type %r is not one of %s" % (i, num, kind, ", ".join(DATE_TYPES))
+    return None
+
+
+def _apply_line_volumes(c, e, i):
+    """One line-volumes entry -> (volumes written, volumes superseded or in conflict)."""
+    _require(e, LINE_VOLUMES_KEYS, "lines.json", i)
+    line = str(e["line"]).strip()
+    row = c.execute("SELECT market FROM release_line WHERE id=?", (line,)).fetchone()
+    if not row:
+        print("\n  STALE CORRECTION -- lines.json[%d]: line %s is not in the catalogue" % (i, line), flush=True)
+        raise SystemExit(1)
+    market = row[0]
+    if not isinstance(e["volumes"], list) or not e["volumes"]:
+        raise ValueError("lines.json[%d]: volumes must be a non-empty array" % i)
+    for v in e["volumes"]:                   # every volume is valid, or the entry writes nothing
+        problem = line_volume_problem(v, i, market)
+        if problem:
+            raise ValueError(problem)
+    reason = "%s | %s" % (e.get("reason", "hand-checked"), e["source_url"])
+    author = e.get("author", "corrections/lines.json")
+    written = skipped = 0
+    for v in e["volumes"]:
+        num = canon_number(v["number"])
+        vid = _id("v_", line, num)
+        # the id probe catches a case variant ('EX' vs a source's 'Ex': _id is case-blind), which would otherwise
+        # write the override onto the source's own volume
+        if c.execute("SELECT 1 FROM volume WHERE (release_line_id=? AND number=?) OR id=?", (line, num, vid)).fetchone():
+            print("  SUPERSEDED -- lines.json[%d]: line %s already has volume %s from a source; remove it from the entry"
+                  % (i, line, num), flush=True)
+            skipped += 1
+            continue
+        isbn = normalise_isbn(str(v["isbn13"]))[0] if v.get("isbn13") not in (None, "") else None
+        if isbn:
+            other = c.execute("""SELECT v.id FROM volume v JOIN release_line rl ON rl.id=v.release_line_id
+                                 WHERE v.isbn13=? AND rl.market=? AND v.id<>?""", (isbn, market, vid)).fetchone()
+            if other:
+                print("  CONFLICT -- lines.json[%d]: ISBN %s of line %s volume %s is already on volume %s; nothing written"
+                      % (i, isbn, line, num, other[0]), flush=True)
+                skipped += 1
+                continue
+        c.execute("""INSERT OR IGNORE INTO volume(id,release_line_id,number,created_at,updated_at)
+                     VALUES(?,?,?,?,?)""", (vid, line, num, NOW, NOW))
+        for field in sorted(VOLUME_FIELDS):
+            if v.get(field) in (None, ""):
+                continue
+            val = isbn if field == "isbn13" else str(v[field]).strip()
+            c.execute("""INSERT OR REPLACE INTO override (entity,entity_id,field,value,reason,author,created_at)
+                         VALUES('volume',?,?,?,?,?,?)""", (vid, field, val, reason, author, NOW))
+            c.execute("""INSERT OR REPLACE INTO claim
+                         (entity,entity_id,field,value,source,source_url,licence,retrieved_at)
+                         VALUES('volume',?,?,?,'correction',?,?,?)""",
+                      (vid, field, val, e["source_url"], LICENCE["correction"], NOW))
+            if field == "release_date":
+                c.execute("""UPDATE volume SET release_date=?, release_date_precision=?, release_date_type=?,
+                             updated_at=? WHERE id=?""",
+                          (val, _precision(val), v.get("release_date_type") or "published", NOW, vid))
+            elif field == "page_count":
+                c.execute("UPDATE volume SET page_count=?, updated_at=? WHERE id=?", (int(val), NOW, vid))
+            else:
+                c.execute("UPDATE volume SET %s=?, updated_at=? WHERE id=?" % field, (val, NOW, vid))
+        written += 1
+    return written, skipped
+
+
 def apply_line_corrections(db, entries=None, verbose=True):
     """Add a release line the sources do not carry, from a hand-checked volume list.
 
@@ -438,10 +585,15 @@ def apply_line_corrections(db, entries=None, verbose=True):
     """
     c = db.cursor()
     entries = _read("lines.json") if entries is None else entries
-    n_lines = n_vols = n_medium = n_market = 0
+    n_lines = n_vols = n_medium = n_market = n_added = n_superseded = 0
     for i, e in enumerate(entries):
         if any(k in e for k in PRE_CREATION):
             continue                    # consumed by 3e / 3f (load_link_work, load_cluster_with, load_review_lines)
+        if is_line_volumes(e):
+            w, sk = _apply_line_volumes(c, e, i)
+            n_added += w
+            n_superseded += sk
+            continue
         if "volumes" not in e:
             if "medium" in e:
                 _require(e, MEDIUM_KEYS, "lines.json", i)
@@ -582,6 +734,8 @@ def apply_line_corrections(db, entries=None, verbose=True):
               % (format(n_lines, ","), format(n_vols, ",")))
         print("  medium overrides applied          %8s" % format(n_medium, ","))
         print("  market overrides applied          %8s" % format(n_market, ","))
+        print("  line volumes added                %8s  (%s superseded or in conflict)"
+              % (format(n_added, ","), format(n_superseded, ",")))
     return n_lines
 
 
@@ -760,7 +914,7 @@ def check(directory=DIR, artifact=None):
     def exists(sql, value):
         return db.execute(sql, (value,)).fetchone() is not None
 
-    n_vol = n_line = n_medium = n_market = n_alias = n_link = n_cluster = n_review = 0
+    n_vol = n_line = n_medium = n_market = n_alias = n_link = n_cluster = n_review = n_line_vols = 0
     for i, e in entries("volumes.json", VOLUME_KEYS):
         field = str(e["field"])
         if field not in VOLUME_FIELDS:
@@ -840,6 +994,40 @@ def check(directory=DIR, artifact=None):
                 problems.append("lines.json[%d]: link_work %r is not a work id" % (i, e["link_work"]))
             elif not exists("SELECT 1 FROM series WHERE tome_work_id=?", e["link_work"]):
                 stale.append(("lines.json", i, "work %s" % e["link_work"]))
+            continue
+        if is_line_volumes(e):
+            try:
+                _require(e, LINE_VOLUMES_KEYS, "lines.json", i)
+            except ValueError as err:
+                problems.append(str(err))
+                continue
+            line = str(e["line"]).strip()
+            row = db.execute("SELECT gcd_series_id, language FROM series WHERE tome_id=?", (line,)).fetchone()
+            if not row:
+                stale.append(("lines.json", i, "line %s" % line))
+                continue
+            if not isinstance(e["volumes"], list) or not e["volumes"]:
+                problems.append("lines.json[%d]: volumes must be a non-empty array" % i)
+                continue
+            market = {lang: m for m, lang in MARKET_LANG.items()}.get(row[1])
+            for v in e["volumes"]:
+                problem = line_volume_problem(v, i, market)
+                if problem:
+                    problems.append(problem)
+                    continue
+                num = canon_number(v["number"])
+                if DIGITS.match(num) and db.execute("SELECT 1 FROM volumes WHERE gcd_series_id=? AND volume_number=?",
+                                                    (row[0], int(num))).fetchone():
+                    # the artifact cannot say whose volume it is -- this correction's own, published last time, or a
+                    # source's; only the build (5b) can tell, and prints SUPERSEDED there
+                    print("  note  lines.json[%d]: line %s volume %s is already published (this correction's own or a "
+                          "source's)" % (i, line, num))
+                    continue
+                if v.get("isbn13") not in (None, ""):
+                    isbn = normalise_isbn(str(v["isbn13"]))[0]
+                    if exists("SELECT 1 FROM volumes WHERE isbn13=?", isbn):
+                        problems.append("lines.json[%d] v%s: ISBN %s is already on a published volume" % (i, num, isbn))
+            n_line_vols += 1
             continue
         if "volumes" not in e:
             # a medium or market override (2026-09-23): narrower shapes than a
@@ -983,9 +1171,9 @@ def check(directory=DIR, artifact=None):
         label = db.execute("SELECT value FROM meta WHERE key='gcd_dump'").fetchone()
     except sqlite3.OperationalError:
         label = None
-    print("  corrections check ok: %d volume, %d line, %d medium, %d market, %d link_work, %d cluster_with, "
-          "%d review, %d alias, %d anilist, %d excluded entries resolve against %s%s"
-          % (n_vol, n_line, n_medium, n_market, n_link, n_cluster, n_review, n_alias, n_anilist, n_excluded,
+    print("  corrections check ok: %d volume, %d line, %d line-volume, %d medium, %d market, %d link_work, "
+          "%d cluster_with, %d review, %d alias, %d anilist, %d excluded entries resolve against %s%s"
+          % (n_vol, n_line, n_line_vols, n_medium, n_market, n_link, n_cluster, n_review, n_alias, n_anilist, n_excluded,
              os.path.basename(artifact),
              " (%s)" % label[0] if label else ""))
     return 0

@@ -995,7 +995,7 @@ def carried_names(carry):
         return {}
 
 
-def redirects(db, carry):
+def redirects(db, carry, keep=()):
     """Retired ids resolve forever (docs/id-scheme.md). From the carried artifact:
       1. its own id_redirect rows are re-read, so a redirect survives every later build;
       2. a German line id it has that this build does not is redirected to the German line
@@ -1005,6 +1005,8 @@ def redirects(db, carry):
          market, else the successor LINE itself ('retired': the volume is no longer in the
          catalogue, the id still resolves to where it belonged). When the LINE was retired to
          its work's main line, numbers are never used: the main line's vol N is another book.
+    keep: volume ids corrections/lines.json line-volumes entries add at stage 5b, after this stage (corrections.
+    load_line_volume_ids): present, never retired -- retiring one would leave an id both present and redirected.
     -> (lines redirected, lines with no successor)."""
     if not carry or not os.path.exists(carry):
         return 0, []
@@ -1022,6 +1024,7 @@ def redirects(db, carry):
     now = {r[0] for r in db.execute("SELECT id FROM release_line WHERE market='DE'")}
     vol_now = {r[0] for r in db.execute("""SELECT v.id FROM volume v JOIN release_line rl
                                            ON rl.id=v.release_line_id WHERE rl.market='DE'""")}
+    vol_now |= set(keep)
     isbn_to, isbn_vols, line_of = {}, collections.defaultdict(list), {}
     for vid, rid, i in db.execute("""SELECT v.id, v.release_line_id, v.isbn13 FROM volume v JOIN release_line rl
                                      ON rl.id=v.release_line_id WHERE rl.market='DE' AND v.isbn13 IS NOT NULL"""):
@@ -1184,7 +1187,7 @@ def run(dbpath, carry=None):
     if stats["edition_named"]:
         print("  new edition lines named with their edition: %s" % stats["edition_named"][:6], flush=True)
     fates = load(db, lines, lost, W, w_isbn)
-    moved, orphans = redirects(db, carry)
+    moved, orphans = redirects(db, carry, keep=CORR.load_line_volume_ids())
     os.makedirs(BUILD, exist_ok=True)
     n_review = review_file(lines, idx, os.path.join(BUILD, "dnb-review.tsv"))
 

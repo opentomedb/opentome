@@ -273,6 +273,98 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
     # -- medium override (2026-09-23 follow-up: the Denma orig_series_id defect)
+    # -- line volumes (2026-12-01): volumes a line that exists lacks, keyed by the line's own id
+    LV = {"line": "rl_aaaaaaaaaaaa", "volumes": [{"number": "4", "release_date": "2021-06", "release_date_type": "digital",
+                                                  "isbn13": "9784063842760"}],
+          "source_url": "https://example.org/vol4", "checked": "2026-12-01"}
+
+    def test_line_volumes_resolve(self):
+        code, out = self.check(self.corrections(lines=[self.LV]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 line-volume", out)
+
+    def test_line_volumes_stale_line_fails(self):
+        code, out = self.check(self.corrections(lines=[dict(self.LV, line="rl_999999999999")]))
+        self.assertEqual(code, 1)
+        self.assertIn("STALE CORRECTION", out)
+        self.assertIn("rl_999999999999", out)
+
+    def test_line_volumes_number_the_line_has_is_noted_not_failed(self):
+        # once published, the artifact holds the correction's OWN volume too and cannot say whose it is: the check
+        # must never tell a contributor to remove a live entry (only the build, at 5b, can tell SUPERSEDED)
+        for num in ("2", "02"):
+            with self.subTest(num=num):
+                code, out = self.check(self.corrections(lines=[dict(self.LV, volumes=[{"number": num}])]))
+                self.assertEqual(code, 0, out)
+                self.assertIn("already published", out)
+                self.assertNotIn("SUPERSEDED", out)
+                self.assertNotIn("remove", out)
+
+    def test_line_volumes_licensed_volume_needs_a_date_or_isbn(self):
+        code, out = self.check(self.corrections(lines=[dict(self.LV, line="rl_eeeeeeeeeeee", volumes=[{"number": "5"}])]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("isbn13 or a release_date", out)
+
+    def test_contract_line_volume_value_misses(self):
+        # the values must ship too, not only the volume: resolve, 6b and the export can each drop one
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "test_artifact", os.path.join(os.path.dirname(HERE), "export", "test_artifact.py"))
+        TA = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(TA)
+        art = sqlite3.connect(":memory:")
+        art.executescript("""CREATE TABLE volumes (tome_id TEXT, isbn13 TEXT, page_count INTEGER, title TEXT,
+                                                   release_date_raw TEXT);
+                             INSERT INTO volumes VALUES ('v_a', '9781645050032', 192, NULL, '2021-06');
+                             INSERT INTO volumes VALUES ('v_b', '9781645050049', NULL, NULL, NULL);""")
+        cat = sqlite3.connect(":memory:")
+        cat.executescript("""CREATE TABLE override (entity TEXT, entity_id TEXT, field TEXT, value TEXT);
+                             INSERT INTO override VALUES ('volume','v_a','isbn13','9781645050032');
+                             INSERT INTO override VALUES ('volume','v_a','page_count','192');
+                             INSERT INTO override VALUES ('volume','v_a','release_date','2021-06');
+                             INSERT INTO override VALUES ('volume','v_b','release_date','2021-07');
+                             INSERT INTO override VALUES ('volume','v_c','page_count','100');""")
+        self.assertEqual(TA.line_volume_value_misses(art, cat, {"v_a", "v_b", "v_c"}),
+                         [("v_b", "release_date", "2021-07", None), ("v_c", "page_count", "100", None)])
+
+    def test_line_volumes_isbn_on_another_volume_fails(self):
+        # an English line (the fixture's rl_eee), and an English ISBN a published volume (v_111) already carries
+        code, out = self.check(self.corrections(lines=[dict(self.LV, line="rl_eeeeeeeeeeee",
+                                                             volumes=[{"number": "5", "isbn13": "9781234567890"}])]))
+        self.assertEqual(code, 1)
+        self.assertIn("already", out)
+
+    def test_line_volumes_bad_values_fail(self):
+        # each is refused by the apply path too, so a pull request that passes cannot fail the build on it
+        for bad, word in (({"number": "5", "release_date": "2021", "release_date_type": "street"}, "release_date_type"),
+                          ({"number": "5", "release_date": "June 2021"}, "release_date"),
+                          ({"number": "5", "isbn13": "9781645050032"}, "market"),
+                          ({"release_date": "2021"}, "number")):
+            with self.subTest(bad=bad):
+                code, out = self.check(self.corrections(lines=[dict(self.LV, volumes=[bad])]))
+                self.assertEqual(code, 1, out)
+                self.assertIn(word, out)
+
+    def test_line_volumes_missing_source_fails(self):
+        code, out = self.check(self.corrections(lines=[{k: v for k, v in self.LV.items() if k != "source_url"}]))
+        self.assertEqual(code, 1)
+        self.assertIn("source_url", out)
+
+    def test_contract_line_volume_misses(self):
+        # export/test_artifact.py's rule: every volume of a line-volumes entry is in the artifact under its line
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "test_artifact", os.path.join(os.path.dirname(HERE), "export", "test_artifact.py"))
+        TA = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(TA)
+        db = sqlite3.connect(self.art)
+        entries = [dict(self.LV, line=" rl_aaaaaaaaaaaa ",
+                        volumes=[{"number": "2"}, {"number": "03"}, {"number": "9"}, {"number": "2.5"}, {"number": "7.5"}]),
+                   {"line": "rl_aaaaaaaaaaaa", "medium": "manhwa"},           # another shape: not read
+                   {"work": "w_aaaaaaaaaaaa", "market": "EN", "medium": "manga", "name": "X", "volumes": [{"number": "1"}]}]
+        self.assertEqual(TA.line_volume_misses(db, entries), [("rl_aaaaaaaaaaaa", "9"), ("rl_aaaaaaaaaaaa", "7.5")])
+        db.close()
+
     def test_medium_override_resolves(self):
         m = {"line": "rl_aaaaaaaaaaaa", "medium": "manhwa",
              "source_url": "https://example.org/medium", "checked": "2026-09-18"}
