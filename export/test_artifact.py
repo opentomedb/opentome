@@ -1340,8 +1340,16 @@ MAIN_LOSS_OK = {
     # DNB channel 5 (dnb_enumerate.bridge_ebooks, 2026-12-01) fills the first German edition's volumes 3 and 4, which
     # DNB holds only as e-books; that edition (3 -> 5 volumes) outgrows the later 3-volume printing and takes main
     "rl_7b27e45fd77b": "a later German printing (3 volumes) yields main to the first edition completed by DNB channel 5",
+    # the German review queue linked by hand (corrections/lines.json link_work, 2026-12-01): the work's main series
+    # reaches the catalogue and takes the slot a sequel or a one-volume fragment held
+    "rl_2a8fc21d2077": "the sequel Boruto: Two Blue Vortex (6 volumes) yields main to Boruto: Naruto Next Generations (20)",
+    "rl_2d0c3320450b": "a one-volume fragment (vol. 9) of the 2020s Eden edition yields main to the complete first edition (18)",
 }
-NAME_DUP_OK = {}
+NAME_DUP_OK = {
+    # the complete first German edition of Eden (Egmont 2001-, 18 volumes, linked 2026-12-01) and the carried one-volume
+    # fragment of the 2020s Egmont Manga edition both print the plain title; publisher and year tell them apart
+    ("w_f5e21b85b182", "de", "manga", "eden"): "first edition (18 volumes) beside a one-volume fragment of the reissue",
+}
 
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order
 # dry run (build/krcn-replay/exportfix): the comic-family origin rule only fills a line whose own medium has no

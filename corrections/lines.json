@@ -673,5 +673,852 @@
     "source_url": "https://d-nb.info/1255083034",
     "reason": "A German edition of the work's spin-off NOVEL (a different author's prose short stories, 215 pages): its one DNB record carries the manga's title proper alone in 245$a (the spin-off's own title is the 245$b subtitle), the manga codes (DDC 741.5, GND Comic, Thema XAMG) and credits 'Vorlage: <mangaka> ; Roman: <novelist>' -- so dnb_marc.classify() read a manga, and the one-volume line competed for (and held, until the series record's 23 volumes came back on 2026-12-01) the German manga line's main slot. 'Roman: <name>' as a credit occurs on this record only in the 31.6k cached DNB records (every other 'Roman' credit is 'nach einem Roman von', a manga adaptation), so it is a correction, not a classify rule.",
     "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:987510754",
+    "link_work": "w_6cd9edcff666",
+    "source_url": "https://d-nb.info/987510754",
+    "reason": "Manga Love Story is Carlsen's German title for Futari Ecchi (Aki Katsu).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:973089784",
+    "link_work": "w_348a786e51b8",
+    "source_url": "https://d-nb.info/973089784",
+    "reason": "Magister Negi Magi is the German edition of Negima! (Ken Akamatsu), the full 38-volume run.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:964976889",
+    "link_work": "w_17293e564bb1",
+    "source_url": "https://d-nb.info/964976889",
+    "reason": "GTO (Egmont) is the German edition of Great Teacher Onizuka (Toru Fujisawa), the full 25-volume run.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1130271110",
+    "link_work": "w_1a4f47fdafb0",
+    "source_url": "https://d-nb.info/1130271110",
+    "reason": "Boruto: Naruto next generation (Carlsen) is the German edition of Boruto (Kodachi / Ikemoto / Kishimoto).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:963117130",
+    "link_work": "w_f5e21b85b182",
+    "source_url": "https://d-nb.info/963117130",
+    "reason": "Eden (Egmont) is the German first edition of Eden: It's an Endless World! (Hiroki Endo), the full 18-volume run.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:995724083",
+    "link_work": "w_357c07d7bb5b",
+    "source_url": "https://d-nb.info/995724083",
+    "reason": "Spiral (Carlsen) is the German edition of Spiral: The Bonds of Reasoning (Kyo Shirodaira / Eita Mizuno).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1184939071",
+    "link_work": "w_dbd35958e592",
+    "source_url": "https://d-nb.info/1184939071",
+    "reason": "Goblin Slayer! Year one is the German edition of Goblin Slayer Side Story: Year One (Kumo Kagyu / Kento Sakaeda); the catalogue files the Goblin Slayer manga spin-offs as lines of the main work (EN, and DE Brand New Day).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:989859843",
+    "link_work": "w_3e5bed64376b",
+    "source_url": "https://d-nb.info/989859843",
+    "reason": "Alice Academy (Carlsen) is the German edition of Gakuen Alice (Tachibana Higuchi).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1009345583",
+    "link_work": "w_04663794853c",
+    "source_url": "https://d-nb.info/1009345583",
+    "reason": "Angel Sanctuary Deluxe (Carlsen) is a German deluxe edition of Angel Sanctuary (Kaori Yuki).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1316656632",
+    "link_work": "w_b8f19db225df",
+    "source_url": "https://d-nb.info/1316656632",
+    "reason": "Shaman King The Super Star (TOKYOPOP) is the German edition of the Shaman King: The Super Star sequel, a work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1216068461",
+    "link_work": "w_dbd35958e592",
+    "source_url": "https://d-nb.info/1216068461",
+    "reason": "Goblin Slayer! The Singing Death (Altraverse) is the German edition of Goblin Slayer Side Story II: Dai Katana (Kumo Kagyu / Shogo Aoki, character design lack); the catalogue files the Goblin Slayer manga spin-offs as lines of the main work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1273477928",
+    "link_work": "w_9fa7b44d45ef",
+    "source_url": "https://d-nb.info/1273477928",
+    "reason": "Nana & Kaoru Max (Panini) is a sequel series of Nana & Kaoru by Ryuta Amazume; the catalogue already files the Black Label sequel as a German line of the same work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1221975064",
+    "link_work": "w_ef6af3c0d2cc",
+    "source_url": "https://d-nb.info/1221975064",
+    "reason": "My Hero Academia Team Up Mission (Carlsen) is the German edition of My Hero Academia: Team-Up Missions (Yoko Akiyama), a work of its own in the catalogue -- not the main My Hero Academia work the linker offered.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:969118821",
+    "link_work": "w_03d8e199b938",
+    "source_url": "https://d-nb.info/969118821",
+    "reason": "Chrno Crusade (Carlsen) is the German edition of Chrono Crusade (Daisuke Moriyama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1239139527",
+    "link_work": "w_0924fd4ba9c0",
+    "source_url": "https://d-nb.info/1239139527",
+    "reason": "Pokémon Schwert und Schild (Panini) is the Sword & Shield arc of Pokémon Adventures (Hidenori Kusaka / Satoshi Yamamoto; original 'Poketto monsutā supesharu sōdo shīrudo'); the catalogue files the other German arcs as lines of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1337603171",
+    "link_work": "w_fe603cfb82bc",
+    "source_url": "https://d-nb.info/1337603171",
+    "reason": "Marmalade Boy Little (TOKYOPOP) is the sequel series of Marmalade Boy by Wataru Yoshizumi; the catalogue has no work of its own for it, and files sequel series as lines of the main work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1349279307",
+    "link_work": "w_b5b8a99521a4",
+    "source_url": "https://d-nb.info/1349279307",
+    "reason": "Starving Anonymous re:velation (Egmont Manga) is the sequel series of Starving Anonymous (Yuu Kuraishi / Kazu Inabe); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1350320447",
+    "link_work": "w_70156037bf93",
+    "source_url": "https://d-nb.info/1350320447",
+    "reason": "A Wild Last Boss Appeared! (Manga JAM Session) is the German manga edition of Yasei no Last Boss ga Arawareta! (Fire Head).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:973090952",
+    "link_work": "w_e83975d1ea18",
+    "source_url": "https://d-nb.info/973090952",
+    "reason": "Gash! (Egmont) is the German edition of Zatch Bell! / Konjiki no Gash!! (Makoto Raiku).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1272351459",
+    "link_work": "w_34db712b1d2b",
+    "source_url": "https://d-nb.info/1272351459",
+    "reason": "Shaman King Flowers (TOKYOPOP) is the German edition of Shaman King: Flowers, a work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1075393957",
+    "link_work": "w_0924fd4ba9c0",
+    "source_url": "https://d-nb.info/1075393957",
+    "reason": "Pokémon X & Y (Panini) is the X & Y arc of Pokémon Adventures (Kusaka / Yamamoto); the catalogue files the other German arcs as lines of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1189359758",
+    "link_work": "w_0924fd4ba9c0",
+    "source_url": "https://d-nb.info/1189359758",
+    "reason": "Pokémon Sonne und Mond (Panini) is the Sun & Moon arc of Pokémon Adventures (Kusaka / Yamamoto); the catalogue files the other German arcs as lines of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1253413509",
+    "link_work": "w_8b2ef5e704ed",
+    "source_url": "https://d-nb.info/1253413509",
+    "reason": "Ich bin eine Spinne, na und? Die vier Schwestern (Manga Cult) is the spin-off 'Kumo desu ga, nani ka? Kumoko shisutazu no nichijo' (Okina Baba / Gratinbird); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:129978464X",
+    "link_work": "w_bc0a03865f11",
+    "source_url": "https://d-nb.info/129978464X",
+    "reason": "Therapy Game Re (Egmont Manga) is Therapy Game Restart, the sequel series by Meguru Hinohara; no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1307407749",
+    "link_work": "w_7878c29fe835",
+    "source_url": "https://d-nb.info/1307407749",
+    "reason": "Demon Slayer School Days! (Manga Cult) is the spin-off Kimetsu Gakuen! (Natsuki Hokami, after Koyoharu Gotouge); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1317526279",
+    "link_work": "w_3f255ad1c0d7",
+    "source_url": "https://d-nb.info/1317526279",
+    "reason": "Tokyo Revengers: Bajis Brief (Carlsen) is the spin-off 'Baji Keisuke kara no tegami' (Yukinori Natsukawaguchi, after Ken Wakui); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1362779032",
+    "link_work": "w_01ac35c5087a",
+    "source_url": "https://d-nb.info/1362779032",
+    "reason": "Magic Knight Rayearth Premium Collection (Carlsen) is a German collector's edition of Magic Knight Rayearth (CLAMP).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1380595401",
+    "link_work": "w_9df5637762ed",
+    "source_url": "https://d-nb.info/1380595401",
+    "reason": "Record of Ragnarok: The Jack the Ripper Case Files (Manga Cult) is the spin-off 'Shuumatsu no Walkure kitan: Jack the Ripper no jikenbo' (Umemura / Fukui / Azychika); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:992552974",
+    "link_work": "w_1921b455a65a",
+    "source_url": "https://d-nb.info/992552974",
+    "reason": "Dragon Ball Z - die Ginyu-Saga (Carlsen) is an anime-comic volume set of Dragon Ball Z; the catalogue files Carlsen's other Dragon Ball Z anime comics under this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1021653551",
+    "link_work": "w_30d2999fdf8d",
+    "source_url": "https://d-nb.info/1021653551",
+    "reason": "Bibliotheca mystica (Egmont) is the German edition of the manga of Bibliotheca Mystica de Dantalian (Gakuto Mikumo / Chako Abeno).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1022231014",
+    "link_work": "w_33cbeee04e56",
+    "source_url": "https://d-nb.info/1022231014",
+    "reason": "Vampire Princess (Panini) is a Vampire Princess Miyu series by Toshihiro Hirano / Narumi Kakinouchi; no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1154627284",
+    "link_work": "w_2dcc3c79ec4f",
+    "source_url": "https://d-nb.info/1154627284",
+    "reason": "Gangsta: Cursed (Carlsen) is the spin-off 'Gangsta. Cursed. EP_Marco Adriano' (Syuhei Kamo, after Kohske); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1225705819",
+    "link_work": "w_8d857edf5aa7",
+    "source_url": "https://d-nb.info/1225705819",
+    "reason": "BL Metamorphosen (Carlsen) is the German edition of BL Metamorphosis / Metamorphose no Engawa (Kaori Tsurutani).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1380083761",
+    "link_work": "w_1200673f3c70",
+    "source_url": "https://d-nb.info/1380083761",
+    "reason": "Arifureta Zero (Altraverse) is the manga of the prequel Arifureta Shokugyou de Sekai Saikyou Zero (Ryo Shirakome / Ataru Kamichi); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1380107199",
+    "link_work": "w_8f069e7d06ac",
+    "source_url": "https://d-nb.info/1380107199",
+    "reason": "Angels of Death: Episode.0 (TOKYOPOP) is the prequel manga Satsuriku no Tenshi Episode.0 (Makoto Sanada / Kudan Naduka); the main German Angels of Death manga is already a line of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:992552796",
+    "link_work": "w_1921b455a65a",
+    "source_url": "https://d-nb.info/992552796",
+    "reason": "Dragon Ball Z - die Saiyajin (Carlsen) is an anime-comic set of Dragon Ball Z; the catalogue files Carlsen's other Dragon Ball Z anime comics under this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1027001629",
+    "link_work": "w_560c2518039f",
+    "source_url": "https://d-nb.info/1027001629",
+    "reason": "Earl & Fairy (Tokyopop) is the manga of Hakushaku to Yousei (Mizue Tani, art Ayuko).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:105824289X",
+    "link_work": "w_b38e8c94df03",
+    "source_url": "https://d-nb.info/105824289X",
+    "reason": "Shakugan no Shana X (Egmont) is the manga Shakugan no Shana X Eternal Song (Yashichiro Takahashi / Shii Kiya); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1285325540",
+    "link_work": "w_40830cb36de6",
+    "source_url": "https://d-nb.info/1285325540",
+    "reason": "I Hear the Sunspot - die vier Jahreszeiten (Carlsen) is the sequel Hidamari ga Kikoeru: Shunka Shuutou (Yuki Fumino); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1300484594",
+    "link_work": "w_e99ad79b6b30",
+    "source_url": "https://d-nb.info/1300484594",
+    "reason": "The Saint's Magic Power Is Omnipotent: The Other Saint (TOKYOPOP) is the spin-off 'Mou Hitori no Seijo' (Yuka Tachibana / Aoagu); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1362770760",
+    "link_work": "w_0bae287c9d22",
+    "source_url": "https://d-nb.info/1362770760",
+    "reason": "Overlord New World (Carlsen) is an Overlord spin-off manga (Kugane Maruyama / Satoshi Oshio / Matsukitou); the catalogue already files the TOKYOPOP Overlord spin-offs as German lines of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1392737273",
+    "link_work": "w_3a196d1e1f57",
+    "source_url": "https://d-nb.info/1392737273",
+    "reason": "Albus verändert die Welt (Altraverse) is the German edition of Albus Changes the World / Kaiten no Albus (Akihisa Maki / Miki Yatsubo).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:963758810",
+    "link_work": "w_17a95ab3f269",
+    "source_url": "https://d-nb.info/963758810",
+    "reason": "Oh! My Goddess Anime (Egmont) is the anime-comic series of Oh My Goddess! (Kosuke Fujishima).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1035537745",
+    "link_work": "w_69c7def4252d",
+    "source_url": "https://d-nb.info/1035537745",
+    "reason": "Puella Magi Madoka Magica (Carlsen, 3 volumes) is the official manga by Hanokage / Magica Quartet; the work's author claim names a novelist, which is why the linker saw the creators differ.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1081173866",
+    "link_work": "w_bbb023e1afc8",
+    "source_url": "https://d-nb.info/1081173866",
+    "reason": "School Court (Tokyopop) is the German edition of School Judgment: Gakkyu Hotei (Nobuaki Enoki / Takeshi Obata).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1121043259",
+    "link_work": "w_f8bd9adf531b",
+    "source_url": "https://d-nb.info/1121043259",
+    "reason": "Kuroneko - Nachtaktiv (Egmont) is Kuroneko Kareshi no Afurika, the sequel of Kuroneko Kareshi (Aya Sakyo); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1231491140",
+    "link_work": "w_40830cb36de6",
+    "source_url": "https://d-nb.info/1231491140",
+    "reason": "I Hear the Sunspot - Limit (Carlsen) is the sequel Hidamari ga Kikoeru: Limit (Yuki Fumino); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1231563710",
+    "link_work": "w_310183401871",
+    "source_url": "https://d-nb.info/1231563710",
+    "reason": "Color of Happiness (Egmont Manga) is the German edition of One Room of Happiness / Sachiiro no One Room (Hakuri).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1317809416",
+    "link_work": "w_c6dfc32ad296",
+    "source_url": "https://d-nb.info/1317809416",
+    "reason": "Twisted Wonderland, der Manga: Episode of Heartslabyul (Carlsen) is the German edition of the Disney Twisted-Wonderland manga (Wakana Hazuki / Sumire Kowono).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1333876114",
+    "link_work": "w_a8dbdfa04cb1",
+    "source_url": "https://d-nb.info/1333876114",
+    "reason": "Yomotsuhegui (Panini) is the German edition of The Tree of Death: Yomotsuhegui (Masasumi Kakizaki).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1346049076",
+    "link_work": "w_2df83cf2b906",
+    "source_url": "https://d-nb.info/1346049076",
+    "reason": "Requiem of the Rose King: die Königin und der Ritter der Rose (Carlsen) is the spin-off Bara-ou no Souretsu: Ouhi to Bara no Kishi (Aya Kanno); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1385109823",
+    "link_work": "w_653632188038",
+    "source_url": "https://d-nb.info/1385109823",
+    "reason": "Kaijin Fugeki - Kindled Spirits (TOKYOPOP) is the German edition of Kaijin Fugeki (Oh! great).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1385109866",
+    "link_work": "w_3c681a30fd0b",
+    "source_url": "https://d-nb.info/1385109866",
+    "reason": "Show-ha Shoten! Champions of Comedy (TOKYOPOP) is the German edition of Show-ha Shoten! (Akinari Asakura / Takeshi Obata).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1385110872",
+    "link_work": "w_1ca64bb0de74",
+    "source_url": "https://d-nb.info/1385110872",
+    "reason": "Once Upon a Witch's Death Light Novel (TOKYOPOP) is the German edition of the novel Aru Majo ga Shinu Made (Saka / Chorefuji); the German manga is already a line of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:965041859",
+    "link_work": "w_800d2e7ada06",
+    "source_url": "https://d-nb.info/965041859",
+    "reason": "Cowboy Bebop (Egmont, 3 volumes) is the Cowboy Bebop manga by Yutaka Nanten.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:986672580",
+    "link_work": "w_ae7af4a0b3a0",
+    "source_url": "https://d-nb.info/986672580",
+    "reason": "Train Man (Carlsen, 3 volumes) is Hidenori Hara's manga of Densha Otoko.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1008218421",
+    "link_work": "w_4b6fd34179b4",
+    "source_url": "https://d-nb.info/1008218421",
+    "reason": "21st Century Boys (Planet Manga) is the two-volume sequel of 20th Century Boys (Naoki Urasawa); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:107732796X",
+    "link_work": "w_7aeb11df130f",
+    "source_url": "https://d-nb.info/107732796X",
+    "reason": "Detektiv Conan: der Scharfschütze aus einer anderen Dimension (Egmont) is the anime comic of the Detective Conan film Dimensional Sniper (Gosho Aoyama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1120960533",
+    "link_work": "w_f8bd9adf531b",
+    "source_url": "https://d-nb.info/1120960533",
+    "reason": "Kuroneko - Fang mich! (Egmont) is Kuroneko Kareshi no Aishikata, a sequel of Kuroneko Kareshi (Aya Sakyo); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1153410877",
+    "link_work": "w_9a70cdb7d0bf",
+    "source_url": "https://d-nb.info/1153410877",
+    "reason": "Girls und Panzer Little Army (Egmont) is a Girls und Panzer spin-off manga (Tsuchii, Girls und Panzer Projekt); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1153753324",
+    "link_work": "w_72abc0c1f4f3",
+    "source_url": "https://d-nb.info/1153753324",
+    "reason": "Dance in the Vampire Bund: Scarlet Order (Tokyopop) is the sequel of Dance in the Vampire Bund (Nozomu Tamaki); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:115509929X",
+    "link_work": "w_7aeb11df130f",
+    "source_url": "https://d-nb.info/115509929X",
+    "reason": "Detektiv Conan - Special Black Edition (Egmont) is Meitantei Conan vs. Kurozukume no Otokotachi, a compilation of the Case Closed chapters about the Black Organization (Gosho Aoyama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1219936316",
+    "link_work": "w_e71c2bc1eaf1",
+    "source_url": "https://d-nb.info/1219936316",
+    "reason": "Spice & Wolf - die Abenteuer von Col und Miyuri (Panini) is the manga of the sequel Ookami to Youhishi / Wolf & Parchment (Isuna Hasekura / Hidori); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:125614438X",
+    "link_work": "w_fdb51aac3037",
+    "source_url": "https://d-nb.info/125614438X",
+    "reason": "5 cm per second (Egmont) is the manga of 5 Centimeters per Second (Makoto Shinkai / Yukiko Seike).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1285187288",
+    "link_work": "w_53e3260fb037",
+    "source_url": "https://d-nb.info/1285187288",
+    "reason": "Bloom Into You: die Manga-Anthologie (Carlsen) is the official Bloom Into You anthology (Nio Nakatani); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1325609390",
+    "link_work": "w_93f8564e3f4d",
+    "source_url": "https://d-nb.info/1325609390",
+    "reason": "My Hero Academia Geheimakten (Carlsen) is the light novel series Yuuei Hakusho / School Briefs (Anri Yoshi, after Kohei Horikoshi); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1335344837",
+    "link_work": "w_9fa7b44d45ef",
+    "source_url": "https://d-nb.info/1335344837",
+    "reason": "Nana & Kaoru Black Label Max (Panini) is a sequel series of Nana & Kaoru by Ryuta Amazume; the catalogue already files Black Label as a German line of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1359905006",
+    "link_work": "w_6cf81fe252f3",
+    "source_url": "https://d-nb.info/1359905006",
+    "reason": "Mein Schulgeist Hanako - After School (Manga Cult) is the spin-off Houkago Shounen Hanako-kun (AidaIro); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1363890247",
+    "link_work": "w_c7815404a8a4",
+    "source_url": "https://d-nb.info/1363890247",
+    "reason": "Kageki Shojo!! - Ouvertüre (Crunchyroll) is Kageki Shoujo!! Season Zero, the prequel by Kumiko Saiki; no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1365885240",
+    "link_work": "w_c6dfc32ad296",
+    "source_url": "https://d-nb.info/1365885240",
+    "reason": "Twisted Wonderland, der Manga: Episode of Octavinelle (Carlsen) is the German edition of the Disney Twisted-Wonderland manga (Wakana Hazuki / Sumire Kowono).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1384273662",
+    "link_work": "w_ef2fe57b6d8c",
+    "source_url": "https://d-nb.info/1384273662",
+    "reason": "City Hunter XYZ Edition (TOKYOPOP) is a German edition of City Hunter (Tsukasa Hojo); its volumes 1-5 shipped as a separate line (dnb:1364041715).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1402652135",
+    "link_work": "w_91146fa5bd72",
+    "source_url": "https://d-nb.info/1402652135",
+    "reason": "Gute Nacht, Punpun - Perfect Edition (TOKYOPOP) is a German edition of Goodnight Punpun (Inio Asano).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:142176606X",
+    "link_work": "w_4e16f1c64340",
+    "source_url": "https://d-nb.info/142176606X",
+    "reason": "Meine Wiedergeburt als Schleim. Das Leben im Land der Dämonen, volumes 10-11 (Altraverse) are later volumes of the Trinity in Tempest spin-off, whose volumes 1-9 are already a line of the Slime work (dnb:1344306934, linked 2026-12-01).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:968013732",
+    "link_work": "w_2f23c3180b96",
+    "source_url": "https://d-nb.info/968013732",
+    "reason": "Video-Girl Len (Carlsen) is volumes 14-15 of Video Girl Ai / Den'ei Shoujo (Masakazu Katsura), the closing story Carlsen titled separately; the 13 earlier volumes are already a German line of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:983306826",
+    "link_work": "w_8c959e9ce4ef",
+    "source_url": "https://d-nb.info/983306826",
+    "reason": "Aqua (Tokyopop, 2 volumes) is the prequel of Aria by Kozue Amano; no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:993031544",
+    "link_work": "w_3a0aa7146b16",
+    "source_url": "https://d-nb.info/993031544",
+    "reason": "Gravitation EX (Tokyopop) is the sequel of Gravitation by Maki Murakami; no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:994961634",
+    "link_work": "w_5874078371a9",
+    "source_url": "https://d-nb.info/994961634",
+    "reason": "Blood+ Adagio (Carlsen) is a Blood+ manga by Kumiko Suekane (the work's author claim names the main manga's artist); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1034506196",
+    "link_work": "w_72abc0c1f4f3",
+    "source_url": "https://d-nb.info/1034506196",
+    "reason": "Dive in the Vampire Bund (Tokyopop) is the prequel of Dance in the Vampire Bund (Nozomu Tamaki); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1049461207",
+    "link_work": "w_f17606f00b4d",
+    "source_url": "https://d-nb.info/1049461207",
+    "reason": "Rurouni Kenshin - Cinema Edition (Egmont) is Rurouni Kenshin: Kinema-ban, published in English as Rurouni Kenshin: Restoration (Nobuhiro Watsuki), a work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1050045165",
+    "link_work": "w_670dd47cbdb2",
+    "source_url": "https://d-nb.info/1050045165",
+    "reason": "HighSchool DxD - Special Asia & Koneko (Panini) is a High School DxD spin-off manga (Ichiei Ishibumi / Hiroichi); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1061208869",
+    "link_work": "w_670dd47cbdb2",
+    "source_url": "https://d-nb.info/1061208869",
+    "reason": "HighSchool DxD - Special Dämonenservice (Panini) is the spin-off High School DxD: Akuma no Oshigoto (Ichiei Ishibumi / Sosei Soda); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:106898807X",
+    "link_work": "w_f8bd9adf531b",
+    "source_url": "https://d-nb.info/106898807X",
+    "reason": "Kuroneko - Verwöhn mich! (Egmont) is Kuroneko Kareshi no Amaekata, a sequel of Kuroneko Kareshi (Aya Sakyo); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1133037372",
+    "link_work": "w_f6a5c1d5f175",
+    "source_url": "https://d-nb.info/1133037372",
+    "reason": "I Am a Hero in Osaka (Carlsen) is a spin-off of I Am a Hero (Kengo Hanazawa); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1145169694",
+    "link_work": "w_f6a5c1d5f175",
+    "source_url": "https://d-nb.info/1145169694",
+    "reason": "I Am a Hero in Nagasaki (Carlsen) is a spin-off of I Am a Hero (Kensuke Nishida, after Kengo Hanazawa); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1147790116",
+    "link_work": "w_a8416ca67974",
+    "source_url": "https://d-nb.info/1147790116",
+    "reason": "Tekkon Kinkreet - Master Edition (Manga Cult) is a German edition of Tekkonkinkreet (Taiyo Matsumoto).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1156399629",
+    "link_work": "w_f6a5c1d5f175",
+    "source_url": "https://d-nb.info/1156399629",
+    "reason": "I Am a Hero in Ibaraki (Carlsen) is a spin-off of I Am a Hero (Kazuya Fujisawa, after Kengo Hanazawa); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:115640259X",
+    "link_work": "w_75c8b7097580",
+    "source_url": "https://d-nb.info/115640259X",
+    "reason": "Dragon Ball Side Stories - wiedergeboren als Yamchu (Carlsen) is the spin-off Dragon Ball Gaiden: Tensei shitara Yamcha datta ken (Dragon Garow Lee, after Akira Toriyama); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1156728525",
+    "link_work": "w_bc0a03865f11",
+    "source_url": "https://d-nb.info/1156728525",
+    "reason": "Secret XXX (Egmont Manga) is the Therapy Game spin-off by Meguru Hinohara, which the work's title index already lists; no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1170904335",
+    "link_work": "w_7aeb11df130f",
+    "source_url": "https://d-nb.info/1170904335",
+    "reason": "Detektiv Conan - Dead or Alive Selection (Egmont) is Meitantei Conan Zettai Zetsumei Selection, a compilation of Case Closed chapters (Gosho Aoyama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:117090694X",
+    "link_work": "w_7aeb11df130f",
+    "source_url": "https://d-nb.info/117090694X",
+    "reason": "Detektiv Conan - Double Face Edition (Egmont) is Meitantei Conan Double Face Selection, a compilation of Case Closed chapters (Gosho Aoyama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1183945124",
+    "link_work": "w_7aeb11df130f",
+    "source_url": "https://d-nb.info/1183945124",
+    "reason": "Detektiv Conan - Bourbon on the Rocks (Egmont) is Meitantei Conan Amuro Toru Selection, a compilation of Case Closed chapters (Gosho Aoyama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1186831081",
+    "link_work": "w_ec41ae38cf6c",
+    "source_url": "https://d-nb.info/1186831081",
+    "reason": "Tokyo Ghoul:re Light Novel - Suche (KAZÉ) is a Tokyo Ghoul:re novel (Shin Towada, after Sui Ishida); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1192524993",
+    "link_work": "w_6fe0557e6751",
+    "source_url": "https://d-nb.info/1192524993",
+    "reason": "Die Braut des Magiers - das goldene Garn (TOKYOPOP) is the Ancient Magus' Bride novel anthology Shousetsu Mahoutsukai no Yome: Kinshihen (Kore Yamazaki); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1199630101",
+    "link_work": "w_7aeb11df130f",
+    "source_url": "https://d-nb.info/1199630101",
+    "reason": "Detektiv Conan - Black Belt Edition (Egmont) is Meitantei Conan Kyogoku Makoto Selection, a compilation of Case Closed chapters (Gosho Aoyama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1203043406",
+    "link_work": "w_6fe0557e6751",
+    "source_url": "https://d-nb.info/1203043406",
+    "reason": "Die Braut des Magiers - das silberne Garn (TOKYOPOP) is the Ancient Magus' Bride novel anthology Shousetsu Mahoutsukai no Yome: Ginshihen (Kore Yamazaki); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1231730897",
+    "link_work": "w_dc4dbab76c71",
+    "source_url": "https://d-nb.info/1231730897",
+    "reason": "Battle Angel Alita - Other Stories (Carlsen) is Gunnm: Other Stories (Yukito Kishiro); the catalogue files the other Alita series as German lines of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1236360516",
+    "link_work": "w_703e8703b64c",
+    "source_url": "https://d-nb.info/1236360516",
+    "reason": "Die Legende von Azfareo - der Silberdrache (Altraverse) is the sequel Azfareo no Sobayounin: Hakugin no Ryuu-hen (Shiki Chitose); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1245948377",
+    "link_work": "w_60ea32f8943e",
+    "source_url": "https://d-nb.info/1245948377",
+    "reason": "Come to where the Bitch Boys are - Special Edition (Egmont) is a special edition of volume 4 of Yarichin Bitch Club (Ogeretsu Tanaka).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1255085665",
+    "link_work": "w_7aeb11df130f",
+    "source_url": "https://d-nb.info/1255085665",
+    "reason": "Detektiv Conan - Heiji & Kazuha Selection (Egmont) is Meitantei Conan Heiji & Kazuha Selection, a compilation of Case Closed chapters (Gosho Aoyama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1256050636",
+    "link_work": "w_670dd47cbdb2",
+    "source_url": "https://d-nb.info/1256050636",
+    "reason": "HighSchool DxD - Special Max (Panini) is a High School DxD spin-off manga (Ichiei Ishibumi / Hiroichi / Sosei Soda); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1256368628",
+    "link_work": "w_462052dff637",
+    "source_url": "https://d-nb.info/1256368628",
+    "reason": "Jujutsu Kaisen - Light Novel: der Sommer ist vorbei (Crunchyroll) is the novel Jujutsu Kaisen: Yuku Natsu to Kaeru Aki (Ballad Kitaguni, after Gege Akutami); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1256370150",
+    "link_work": "w_462052dff637",
+    "source_url": "https://d-nb.info/1256370150",
+    "reason": "Jujutsu Kaisen - Light Novel: der dornige Pfad der Dämmerung (Crunchyroll) is the novel Jujutsu Kaisen: Yoake no Ibaramichi (Ballad Kitaguni, after Gege Akutami); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1267209844",
+    "link_work": "w_df1db2a8ee7a",
+    "source_url": "https://d-nb.info/1267209844",
+    "reason": "Shaman King Faust 8 (TOKYOPOP) is a Shaman King novel (Kakeru Kobashiri, after Hiroyuki Takei); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1274463904",
+    "link_work": "w_dc2a65571d83",
+    "source_url": "https://d-nb.info/1274463904",
+    "reason": "Deep Insanity: Nirvana (KAZÉ) is the German edition of the Deep Insanity manga drawn by Etorouji Shiono.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1274464609",
+    "link_work": "w_600d265af26b",
+    "source_url": "https://d-nb.info/1274464609",
+    "reason": "Spy x Family - Familienporträt (Crunchyroll) is the novel Spy x Family: Kazoku no Shouzou (Aya Yajima, after Tatsuya Endo); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1285617126",
+    "link_work": "w_7878c29fe835",
+    "source_url": "https://d-nb.info/1285617126",
+    "reason": "Demon Slayer: Wasser und Flammen (Manga Cult) is Kimetsu no Yaiba Gaiden (Ryoji Hirano, after Koyoharu Gotouge); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1306106079",
+    "link_work": "w_c280ee0e3acb",
+    "source_url": "https://d-nb.info/1306106079",
+    "reason": "Keine Cheats für die Liebe Complete Edition (Altraverse) is a German edition of Wotakoi: Love Is Hard for Otaku (Fujita).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1312476141",
+    "link_work": "w_fa954d212d71",
+    "source_url": "https://d-nb.info/1312476141",
+    "reason": "Black Clover - das Buch des wilden Stiers (TOKYOPOP) is the novel Black Clover: Bogyuu no Sho (Johnny Onda, after Yuki Tabata); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1326896997",
+    "link_work": "w_542f3d71c82d",
+    "source_url": "https://d-nb.info/1326896997",
+    "reason": "Black Museum: Springald (Panini) is the German edition of The Black Museum: Springald (Kazuhiro Fujita).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1331714745",
+    "link_work": "w_2400c5ea71c2",
+    "source_url": "https://d-nb.info/1331714745",
+    "reason": "Minato's Coin Laundry: wie ein flüchtiger Kuss (TOKYOPOP) is the novel Minato Shouji Coin Laundry: Utakata no Kiss (Yuzu Tsubaki); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1371258627",
+    "link_work": "w_814d32df35f9",
+    "source_url": "https://d-nb.info/1371258627",
+    "reason": "Mein Nachbar Yokai - Spin-off (Splitter) is Tonari no Youkai-san Gaiden (noho); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1385109718",
+    "link_work": "w_d8ed27fa73ea",
+    "source_url": "https://d-nb.info/1385109718",
+    "reason": "All You Need Is Kill - Diamond Edition (TOKYOPOP) is a German edition of the All You Need Is Kill manga (Takeshi Obata / Ryosuke Takeuchi, after Hiroshi Sakurazaka).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1385910909",
+    "link_work": "w_98b0858765a4",
+    "source_url": "https://d-nb.info/1385910909",
+    "reason": "BanG Dream! It's MyGO!!!!! Swaying in the Rain (Dokico) is the German edition of the BanG Dream! It's MyGO!!!!! manga (Yuama).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:139562187X",
+    "link_work": "w_1c4db5fbc5ec",
+    "source_url": "https://d-nb.info/139562187X",
+    "reason": "Ouran High School Host Club Pearls (Carlsen) is a German edition of Ouran High School Host Club (Bisco Hatori).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:978045262",
+    "link_work": "w_6650a4d52352",
+    "source_url": "https://d-nb.info/978045262",
+    "reason": "Gorgeous Carat Galaxy (Carlsen) is the sequel of Gorgeous Carat by You Higuri; the catalogue already files La Esperanza as a German line of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:991815165",
+    "link_work": "w_dc4dbab76c71",
+    "source_url": "https://d-nb.info/991815165",
+    "reason": "Battle Angel Alita Other Stories (Carlsen, first edition) is Gunnm: Other Stories (Yukito Kishiro); the catalogue files the other Alita series as German lines of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:998759961",
+    "link_work": "w_6bb0b4b8a459",
+    "source_url": "https://d-nb.info/998759961",
+    "reason": "Lady Snowblood Extra (Carlsen) is the later Lady Snowblood series by Kazuo Koike / Ryoichi Ikegami; no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:995524092",
+    "link_work": "w_a80e31c1ed07",
+    "source_url": "https://d-nb.info/995524092",
+    "reason": "High School Nights (Tokyopop) is the German edition of Can't Win with You! / Kimi ni wa Katenai! (Satosumi Takaguchi / Yukine Honami); the work's title index lists High School Nights as an alias.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:982300077",
+    "link_work": "w_f1e954263d51",
+    "source_url": "https://d-nb.info/982300077",
+    "reason": "Peace Maker (Tokyopop, 5 volumes, original title 'Pīsumēkā' without Kurogane) is the German edition of Nanae Chrono's first Peace Maker series, the work that holds Tokyopop's five-volume English edition -- not Peacemaker Kurogane.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1244563927",
+    "link_work": "w_3f255ad1c0d7",
+    "source_url": "https://d-nb.info/1244563927",
+    "reason": "Tokyo Revengers (Carlsen Manga!, 15 volumes) is the German edition of Tokyo Revengers by Ken Wakui; the linker found no candidate for it, and without it the Baji spin-off would have been the work's only German line.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1068988061",
+    "link_work": "w_f8bd9adf531b",
+    "source_url": "https://d-nb.info/1068988061",
+    "reason": "Kuroneko - spiel mit mir! (Egmont) is Kuroneko Kareshi no Asobikata, an installment of Aya Sakyo's Kuroneko Kareshi series (the record's 700 $t); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
   }
 ]
