@@ -456,13 +456,6 @@
     "why": "one series: Faeries' Landing by You Hyun (DNB 100/700, BnF 700); DE Tokyopop 10 vols + FR Tokebi 9 vols"
   },
   {
-    "line_key": "dnb:1395993513",
-    "cluster_with": "dnb:139599577X",
-    "source_url": "https://d-nb.info/1395993513",
-    "checked": "2026-10-01",
-    "why": "vol. 2 and vol. 1 of one papertoons series: consecutive ISBNs 978-3-98950-267-3 / -266-6, same creators Solar Shin, Tamseong, SSALBAP, KALTA; vol 2's 245 reads 'Rückkehr in meinen Körper 02', only its 490 says 'Rückkehr in meine Welt'"
-  },
-  {
     "line_key": "dnb:1337575046",
     "cluster_with": "bnf:ark:/12148/cb47437770j",
     "source_url": "https://d-nb.info/1337575046",
@@ -598,11 +591,11 @@
     "why": "King's Maker: Triple Crown (DNB 240 'King seu me i keo: teu li peul keu la un') by Haga and Kang Ji-Young: the sequel of King's Maker, same creators and publisher (papertoons)"
   },
   {
-    "line_key": "dnb:1366900464",
+    "line_key": "dnb:1401820514",
     "cluster_with": "dnb:1370329571",
-    "source_url": "https://d-nb.info/1366900464",
-    "checked": "2026-10-01",
-    "why": "Heaven Official's Blessing Animation Manhua vols 3-7 (TOKYOPOP; bilibili, BeDream; transl. Tina Bischof) continue TOKYOPOP's vols 1-2 (dnb:1370329571, illustrated by bilibili, same translator)"
+    "source_url": "https://d-nb.info/140182191X",
+    "checked": "2026-12-01",
+    "why": "Heaven Official's Blessing Animation Manhua 06-07 (TOKYOPOP; bilibili, BeDream; transl. Tina Bischof) continue TOKYOPOP's vols 1-5 (set dnb:1370329571): the next ISBNs (vol 5 978-3-7593-0898-6, vol 6 -0899-3), same creators and translator. Replaces the 2026-10-01 entry for vols 3-7 (dnb:1366900464), which DNB has since filed under the set itself"
   },
   {
     "line_key": "dnb:139498314X",
@@ -626,11 +619,11 @@
     "why": "The Broken Ring - Diese Ehe ist zum Scheitern verurteilt vols 7-9 (490 of the announcement records 1394984715, 1422831051, 1422830594) by Cheong-gwa, Chokam and Chacha Kim (papertoons) continue The Broken Ring vols 1-6, same creators. Re-keyed 2026-11-23: the former key dnb:1379672163 (vol 4) and vols 5-6 were catalogued by DNB as parts of the set 1366412087 (245 $n, 773 $w), so they sit on the set's line now"
   },
   {
-    "line_key": "dnb:1379905052",
+    "line_key": "dnb:1423777646",
     "cluster_with": "dnb:1339213753",
-    "source_url": "https://d-nb.info/1379905052",
-    "checked": "2026-10-01",
-    "why": "Payback. Ich will dich vernichten vols 4-6 (DNB 240 'Payback 04-06') by SAMK and Fujoking continue Payback vols 1-3, same creators and publisher (Altraverse)"
+    "source_url": "https://d-nb.info/1423777646",
+    "checked": "2026-12-01",
+    "why": "Payback 07 (DNB 240 'Payback 07', 490 'Payback. Ich will dich vernichten ; 7') by SAMK and Fujoking continues Payback vols 1-6, same creators and publisher (Altraverse). Replaces the 2026-10-01 entry for vols 4-6 (dnb:1379905052), which now cluster with the series on their own"
   },
   {
     "line_key": "loc:2024941991",
