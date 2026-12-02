@@ -1,6 +1,27 @@
 # HANDOFF — OpenTome
 
-## 2026-12-01 night (5) — the German review queue linked by hand, the stale cluster_with entries — **ef62fec + 1a8266e + this commit LOCAL; push AFTER the channel-5 publish** (main must stay at b0f1312 for it), then build-only CI, then publish
+## 2026-12-01 night (6) — channel 5 PUBLISHED; the review round's CI green, its publish waits on Nick; a line-volumes correction shape (d40af59, LOCAL)
+
+- **Published:** Nick dispatched 46801876262 on b0f1312 -> `opentome-2026-12-02` (sha256 ba84c6ce…, 13,135 series /
+  122,399 volumes, DE 14,390; German Detektiv Conan 1-108). Mangarr MetadataUpdate command 487624, file sha matches;
+  FlightLog ledger 21:33 + backups `mangarr-manga-metadata.sqlite.before-20261202-ch5`, `LEDGER.md.20261202-ch5`. Local
+  carry = build/manga-metadata.sqlite.published-20261202-ch5 (7681a6f4 by shasum-1).
+- **Review round (ef62fec + 1a8266e + e0a520b, pushed both remotes):** build-only 46801928969 green on the new carry --
+  series 13,256 / volumes 122,960, DE 1,873 lines / 14,951 volumes, moved 0, newly stalled 0, library gate ok, no STALE.
+  **Publish waits on Nick's dispatch** (`gh workflow run catalogue.yml --repo opentomedb/opentome --ref main -f
+  publish=true -f cold_start=false`; my dispatch is refused by the session's permission classifier). Push d40af59 + this
+  commit only after that run has checked out e0a520b.
+- **d40af59 -- lines.json `line` + `volumes`** (design: docs/superpowers/specs/2026-12-01-line-volumes-correction-design.md,
+  gitignored): hand-checked volumes for a line that exists, any line kind incl. DNB / library; corrections/README.md
+  documents it. Fresh opus review: 1 critical + 5 important fixed RED -> GREEN (see the commit). Deferred minors: extra
+  shape keys ignored (forbid medium/market/origin_line/name/link_work like LINK_WORK_FORBIDDEN); the same (line, number)
+  in two entries; titles skip bad_title; --check's ISBN probe misses volumes_special and repeats inside one entry; a
+  market override later in the file is not seen by apply; prefix-run lines ("Ex7" ships as 7); a JSON 19.0; a corrected
+  line merged at 4c / 6c (STALE at 5b, or overrides moved onto the survivor's volume at 6c); covers (4b) never see a
+  corrected ISBN. **Next for it:** the Tower browser correction form (web/) writing this shape; its first real entries
+  (#corrections "missing volume" reports).
+
+## 2026-12-01 night (5) — the German review queue linked by hand, the stale cluster_with entries — **PUSHED (e0a520b); build-only CI green; publish waits on Nick** (see (6))
 
 Nick: "The main concern was the corrections and what can be fixed" -> my order (review queue, a missing-volume
 correction shape, the stale entries) -> "Push", "Go", "Confirm if you can". Pushed c582ebe..b0f1312 (github; forgejo
@@ -46,7 +67,7 @@ the session's permission classifier** -- Nick runs `gh workflow run catalogue.ym
   duplicate_numbers, ize-medium, no-class-signal, writer_only -- different rules, its own pass); (4) AJIN 3-14 are
   e-book bridges without print evidence (channel-5 evidence rule).
 
-## 2026-12-01 evening (4) — DNB channel 5: print volumes DNB holds only as e-books — **PUSHED (b0f1312), build-only CI green (46794633973); publish waits on Nick's dispatch** (see (5))
+## 2026-12-01 evening (4) — DNB channel 5: print volumes DNB holds only as e-books — **PUBLISHED 2026-12-02 03:30Z** (see (6))
 
 Nick, on "German Conan 86-98 are not in DNB": "Is there something that can be done?"
 - **Finding:** DNB holds no print record for those 13 volumes (checked live by title and author), but does hold their
@@ -78,7 +99,7 @@ Nick, on "German Conan 86-98 are not in DNB": "Is there something that can be do
 - **Next for CI:** the first run must reach DNB (channels 4 + 5 cold, ~400 requests); an unreachable-DNB run without
   those cached result sets fails stage 3e loudly (by policy).
 
-## 2026-12-01 evening (3) — line names, DNB channel 4, a spin-off novel — **PUSHED with channel 5 (b0f1312); CI green; publish waits on Nick's dispatch** (see (5))
+## 2026-12-01 evening (3) — line names, DNB channel 4, a spin-off novel — **PUBLISHED with channel 5, 2026-12-02** (see (6))
 
 Nick: "Keep working on it until nothing left is open" (after the serial-record round).
 - **Line names (tier0/release_lines._clean_heading):** the cleaner ended with `.strip(" ()")`, which also ate a heading
@@ -122,7 +143,7 @@ Nick: "Keep working on it until nothing left is open" (after the serial-record r
   search for a corrected name (cached locally; CI's 8a is online). Pre-existing, not this round: 3 stale KR/CN
   cluster_with entries in lines.json (`STALE CORRECTION ... not a line of this build`).
 
-## 2026-12-01 evening (2) — DNB serial records, subtitle artbooks, bonus editions — **PUSHED with channel 5 (b0f1312); CI green; publish waits on Nick's dispatch** (see (5))
+## 2026-12-01 evening (2) — DNB serial records, subtitle artbooks, bonus editions — **PUBLISHED with channel 5, 2026-12-02** (see (6))
 
 Nick: "can you work on those now?" (the one-volume set-record lines and the missing German Conan volumes).
 - **Cause 1 (tier0/dnb_marc.is_parent):** DNB catalogues some series as SERIAL records (leader/07 's': 008 date range,
@@ -160,7 +181,7 @@ Nick: "can you work on those now?" (the one-volume set-record lines and the miss
   line; the recovered 23-volume line now holds main). dnb:975017683 is the German *Detective Conan: Special Cases*
   (Eiichi Yamagishi), unlinked -- right not to sit in the main line.
 
-## 2026-12-01 evening — the German Detektiv Conan line linked to Case Closed — **PUSHED with channel 5 (b0f1312); CI green; publish waits on Nick's dispatch** (see (5))
+## 2026-12-01 evening — the German Detektiv Conan line linked to Case Closed — **PUBLISHED with channel 5, 2026-12-02** (see (6))
 
 Nick: "fix that to close everything" (the Conan misfile noted below).
 - **Cause (tier0/dnb_link.py):** the German records' 240 is "Meitantei Conan". Case Closed's romaji claim spells
