@@ -72,6 +72,8 @@ ALIAS_KEYS = ("line", "alias", "source_url", "checked")
 # carries it lands on the same id; a number the line already has writes nothing (SUPERSEDED). Applied at 5b; 3e reads
 # load_line_volume_ids() so a published corrected volume is not retired before 5b brings it back.
 LINE_VOLUMES_KEYS = ("line", "volumes", "source_url", "checked")
+LINE_VOLUMES_ALLOWED = LINE_VOLUMES_KEYS + ("reason", "author")
+LINE_VOLUME_FIELDS = ("number", "release_date", "release_date_type", "isbn13", "page_count", "title")
 DATE_TYPES = ("on_sale", "published", "digital")
 DATE_FORM = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?\Z")
 DIGITS = re.compile(r"[0-9]+\Z")
@@ -464,9 +466,15 @@ def line_volume_problem(v, i, market):
     """-> why one volume of a line-volumes entry is invalid, or None (apply and --check share it)."""
     if not isinstance(v, dict):
         return "lines.json[%d]: a volume that is not an object" % i
+    if isinstance(v.get("number"), bool) or not isinstance(v.get("number", ""), (str, int)):
+        return "lines.json[%d]: volume number %r must be a string or an integer" % (i, v.get("number"))
     num = str(v.get("number", "")).strip()
     if not num:
         return "lines.json[%d]: a volume without a number" % i
+    unknown = sorted(k for k in v if k not in LINE_VOLUME_FIELDS)
+    if unknown:
+        return "lines.json[%d] v%s: unknown field(s) %s -- a volume takes %s" % (
+            i, num, ", ".join(unknown), ", ".join(LINE_VOLUME_FIELDS))
     if v.get("page_count") not in (None, ""):
         if not DIGITS.match(str(v["page_count"]).strip()):
             return "lines.json[%d] v%s: page_count %r is not a number" % (i, num, v["page_count"])
@@ -504,6 +512,38 @@ def line_volume_problem(v, i, market):
         if kind not in DATE_TYPES:
             return "lines.json[%d] v%s: release_date_type %r is not one of %s" % (i, num, kind, ", ".join(DATE_TYPES))
     return None
+
+
+def line_volumes_problems(entries):
+    """-> [why] for the line-volumes entries of lines.json taken together (apply and --check share it): a key
+    another shape uses (it would be ignored), and the same (line, number) or the same ISBN twice."""
+    out, seen_num, seen_isbn = [], {}, {}
+    for i, e in enumerate(entries):
+        if not is_line_volumes(e):
+            continue
+        extra = sorted(k for k in e if k not in LINE_VOLUMES_ALLOWED)
+        if extra:
+            out.append("lines.json[%d]: key(s) %s do not belong to a line-volumes entry (it takes %s)"
+                       % (i, ", ".join(extra), ", ".join(LINE_VOLUMES_ALLOWED)))
+        if not isinstance(e["volumes"], list):
+            continue
+        line = str(e["line"]).strip()
+        for v in e["volumes"]:
+            if not isinstance(v, dict) or isinstance(v.get("number"), bool) or not isinstance(v.get("number", ""), (str, int)):
+                continue
+            num = canon_number(v.get("number", ""))
+            if num:
+                if (line, num) in seen_num:
+                    out.append("lines.json[%d]: line %s volume %s is listed twice (also lines.json[%d])"
+                               % (i, line, num, seen_num[(line, num)]))
+                seen_num.setdefault((line, num), i)
+            if v.get("isbn13") not in (None, ""):
+                isbn = normalise_isbn(str(v["isbn13"]))[0]
+                if isbn and isbn in seen_isbn:
+                    out.append("lines.json[%d]: ISBN %s is listed twice (also lines.json[%d])" % (i, isbn, seen_isbn[isbn]))
+                if isbn:
+                    seen_isbn.setdefault(isbn, i)
+    return out
 
 
 def _apply_line_volumes(c, e, i):
@@ -585,15 +625,15 @@ def apply_line_corrections(db, entries=None, verbose=True):
     """
     c = db.cursor()
     entries = _read("lines.json") if entries is None else entries
+    problems = line_volumes_problems(entries)
+    if problems:
+        raise ValueError(problems[0])
     n_lines = n_vols = n_medium = n_market = n_added = n_superseded = 0
     for i, e in enumerate(entries):
         if any(k in e for k in PRE_CREATION):
             continue                    # consumed by 3e / 3f (load_link_work, load_cluster_with, load_review_lines)
         if is_line_volumes(e):
-            w, sk = _apply_line_volumes(c, e, i)
-            n_added += w
-            n_superseded += sk
-            continue
+            continue                    # after every other entry, below: they see the medium / market overrides
         if "volumes" not in e:
             if "medium" in e:
                 _require(e, MEDIUM_KEYS, "lines.json", i)
@@ -728,6 +768,11 @@ def apply_line_corrections(db, entries=None, verbose=True):
                                             for x in v["contains"]]), origin))
             n_vols += 1
         n_lines += 1
+    for i, e in enumerate(entries):             # line volumes last: a line's medium / market overrides and a line
+        if is_line_volumes(e) and not any(k in e for k in PRE_CREATION):    # an entry creates are in place
+            w, sk = _apply_line_volumes(c, e, i)
+            n_added += w
+            n_superseded += sk
     db.commit()
     if verbose:
         print("  line corrections applied          %8s  (%s volumes)"
@@ -958,6 +1003,7 @@ def check(directory=DIR, artifact=None):
         line_data = []
     # the build refuses a key corrected twice too: a PR that passes must not fail the build
     problems += ["lines.json[%d]: line_key %s corrected twice" % (i, k) for i, k in _corrected_twice(enumerate(line_data))]
+    problems += line_volumes_problems([e for e in line_data if isinstance(e, dict)])
     for i, e in enumerate(line_data):
         if not isinstance(e, dict):
             problems.append("lines.json[%d]: not an object" % i)
@@ -1002,7 +1048,7 @@ def check(directory=DIR, artifact=None):
                 problems.append(str(err))
                 continue
             line = str(e["line"]).strip()
-            row = db.execute("SELECT gcd_series_id, language FROM series WHERE tome_id=?", (line,)).fetchone()
+            row = db.execute("SELECT gcd_series_id, language, name FROM series WHERE tome_id=?", (line,)).fetchone()
             if not row:
                 stale.append(("lines.json", i, "line %s" % line))
                 continue
@@ -1016,6 +1062,12 @@ def check(directory=DIR, artifact=None):
                     problems.append(problem)
                     continue
                 num = canon_number(v["number"])
+                if v.get("title"):
+                    reason = bad_title(v["title"], row[2])
+                    if reason:
+                        problems.append("lines.json[%d] v%s: title %r looks %s -- not a correctable title (see "
+                                        "corrections/README.md)" % (i, num, v["title"], reason))
+                        continue
                 if DIGITS.match(num) and db.execute("SELECT 1 FROM volumes WHERE gcd_series_id=? AND volume_number=?",
                                                     (row[0], int(num))).fetchone():
                     # the artifact cannot say whose volume it is -- this correction's own, published last time, or a

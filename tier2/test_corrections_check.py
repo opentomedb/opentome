@@ -345,6 +345,44 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn(word, out)
 
+    def test_line_volumes_shape_mistakes_fail(self):
+        # deferred minors of 2026-12-01, closed 2026-12-02: each would otherwise pass the check and then be
+        # ignored (an extra key, a misspelt field), write a second volume ("19.0" beside "19"), or print a
+        # misleading SUPERSEDED for the entry's own volume (a repeated number)
+        v5 = {"number": "5", "release_date": "2021"}
+        cases = (("an entry key of another shape", [dict(self.LV, medium="manhwa")], "medium"),
+                 ("a misspelt volume field", [dict(self.LV, volumes=[dict(v5, isbn="9784063842760")])], "isbn"),
+                 ("a number that is not a string or an integer", [dict(self.LV, volumes=[dict(v5, number=19.0)])],
+                  "number"),
+                 ("a number twice in one entry", [dict(self.LV, volumes=[v5, dict(v5, number="05")])], "twice"),
+                 ("a number twice across entries", [dict(self.LV, volumes=[v5]), dict(self.LV, volumes=[v5])],
+                  "twice"),
+                 ("an ISBN twice", [dict(self.LV, volumes=[dict(v5, isbn13="9784063842760"),
+                                                           {"number": "6", "isbn13": "9784063842760"}])], "twice"),
+                 ("a title with markup", [dict(self.LV, volumes=[dict(v5, title="<b>x</b>")])], "title"))
+        for what, lines, word in cases:
+            with self.subTest(what=what):
+                code, out = self.check(self.corrections(lines=lines))
+                self.assertEqual(code, 1, out)
+                self.assertIn(word, out)
+
+    def test_line_volumes_shape_mistakes_refused_by_apply(self):
+        # the build refuses the same entries (a pull request that passes cannot fail the build on them, and a
+        # hand-edited file cannot slip them past it)
+        sys.path.insert(0, os.path.dirname(HERE))
+        import corrections as C
+        v5 = {"number": "5", "release_date": "2021"}
+        for what, lines in (("an entry key of another shape", [dict(self.LV, market="DE")]),
+                            ("a number twice across entries", [dict(self.LV, volumes=[v5]), dict(self.LV, volumes=[v5])])):
+            with self.subTest(what=what):
+                self.assertTrue(C.line_volumes_problems(lines), what)
+        self.assertEqual(C.line_volumes_problems([self.LV]), [])
+        # per-volume mistakes go through the build's per-volume check (_apply_line_volumes validates every volume first)
+        for bad in (dict(v5, number=19.0), dict(v5, isbn="9784063842760")):
+            with self.subTest(bad=bad):
+                self.assertTrue(C.line_volume_problem(bad, 0, "JP"))
+        self.assertIsNone(C.line_volume_problem(v5, 0, "JP"))
+
     def test_line_volumes_missing_source_fails(self):
         code, out = self.check(self.corrections(lines=[{k: v for k, v in self.LV.items() if k != "source_url"}]))
         self.assertEqual(code, 1)

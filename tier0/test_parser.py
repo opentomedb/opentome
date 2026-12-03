@@ -916,6 +916,22 @@ eq("line volumes: the ids 3e must treat as present (load_line_volume_ids)",
    corr.load_line_volume_ids(entries=[LV, dict(LV, line="rl_x", volumes=[{"number": "7"}, {"number": " 8 "}])]),
    {v3, corr._id("v_", "rl_x", "7"), corr._id("v_", "rl_x", "8")})
 
+# deferred minor closed 2026-12-02: a market override later in the file than a line-volumes entry for the same
+# line is applied first (line-volumes entries run after every other lines.json entry), so the ISBN is checked
+# against the line's corrected market
+cdb.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)"
+            " VALUES('rl_mkt_order','w_t','manga','JP','ja','x','x')")
+try:
+    corr.apply_line_corrections(cdb, entries=[
+        dict(LV, line="rl_mkt_order", volumes=[{"number": "2", "isbn13": "9781645050100"}]),
+        {"line": "rl_mkt_order", "market": "EN", "source_url": "https://example.test/m", "checked": "2026-12-02"}],
+        verbose=False)
+    got = cdb.execute("SELECT market, (SELECT isbn13 FROM volume WHERE release_line_id='rl_mkt_order' AND number='2') "
+                      "FROM release_line WHERE id='rl_mkt_order'").fetchone()
+except ValueError as err:
+    got = ("ValueError", str(err)[:60])
+eq("line volumes: a market override later in the file is applied first", got, ("EN", "9781645050100"))
+
 # review fixes (2026-12-01): the id every loader gives a number is case-blind and canonical ("01" is "1")
 vex = corr._id("v_", rid, "Ex")
 cdb.execute("INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,release_date_type,"

@@ -462,7 +462,12 @@ library key and which the whole-edition shape above can therefore never reach.
 ```
 
 Required: `line` (the line's `tome_id`), `volumes`, `source_url`, `checked`. Each volume needs a `number`; `isbn13`,
-`release_date`, `release_date_type`, `page_count` and `title` are optional.
+`release_date`, `release_date_type`, `page_count` and `title` are optional. Any other key, on the entry or on a
+volume, is refused (a misspelt `isbn` would otherwise be ignored without a word), and so is a number that is not a
+string or an integer (`19.0` is not volume 19), a number listed twice for one line, and an ISBN listed twice. A
+`title` is held to the same rule as a new line's titles (no markup, not just a number, not the line name again).
+These entries are applied after every other `lines.json` entry, so a medium or market override of the same line
+is in place first, wherever it sits in the file.
 
 - **Dates are never bare.** `release_date` is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, and the precision is read from that
   form. `release_date_type` says what the date is: `on_sale` (the street date), `published`, or `digital` (an
