@@ -1,8 +1,14 @@
 # HANDOFF — OpenTome
 
-## 2026-12-02 night (8) — the close-out round: splits joined, the KR/CN queue settled, waiting links, two parser gaps — **PUSHED; build-only CI, then publish waits on Nick**
+## 2026-12-02 night (8) — the close-out round: splits joined, the KR/CN queue settled, waiting links, two parser gaps — **PUSHED (010d2d1 + this); build-only CI, then publish waits on Nick**
 
-Nick: "If you do those four items that will close out all known open issues?" -> "Go". Commits 7d1c225..115287e
+Nick: "If you do those four items that will close out all known open issues?" -> "Go". **Review round:** a fresh opus
+review of 8e31bb5 (CI green) found 3 critical faults that only the build AFTER the publish shows (C1 --check
+self-collision, C2 new_work skipped once carried, C3 High School re-keyed) + 3 important; all fixed in 010d2d1 with
+tests, and a TWO-BUILD simulation (A on the published carry, B on A: build/rebuild-two-A2.log / -B2.log) is clean:
+B moves 0 ids, creates 0 works, same ids and names as A. Lesson: verify new correction shapes with a second build
+on the first one's output (a carried line behaves differently). Three KR/CN joins name the fragment by line_key.
+Original commits: Commits 7d1c225..115287e
 (+ this). Local offline rebuild green (build/rebuild-closeout6.log; carry opentome-2026-12-03 01:36Z): 13,299 series /
 123,266 volumes (+41 / +297), no published id gone without a redirect, library gate ok. Local build kept as
 build/manga-metadata.sqlite.local-20261202-closeout; carry restored (59e450b8).
