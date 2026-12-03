@@ -464,6 +464,37 @@ finally:
     CORR.DIR = _saved_dir
     del TA.FAILS[:]
 
+# run_link_work, announced lines (2026-12-02): a corrected DNB line absorbed because every volume is an
+# announcement held for the future waits (an info line, no failure); absorbed for any other reason fails
+catf2 = os.path.join(tempfile.mkdtemp(prefix="krcn-cat-"), "catalogue.db")
+cat = sqlite3.connect(catf2)
+cat.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read() + B.STAGING_DDL)
+for key in ("dnb:20", "dnb:21", "dnb:22"):
+    cat.execute("INSERT INTO dnb_line(key,rl_id,role,exported) VALUES(?,?,'absorbed',0)", (key, "rl_" + key[4:]))
+for idn, key, fate, ann in (("201", "dnb:20", "held_future", 1), ("202", "dnb:20", "held_future", 1),
+                            ("211", "dnb:21", "held_future", 1), ("212", "dnb:21", "attached", 0)):
+    cat.execute("INSERT INTO dnb_member(idn,line_key,fate,announced_only) VALUES(?,?,?,?)", (idn, key, fate, ann))
+cat.commit()
+cat.close()
+_saved_dir = CORR.DIR
+try:
+    for key, want, note in (("dnb:20", 0, "every volume announced: waits"),
+                            ("dnb:21", 1, "one volume attached elsewhere: fails"),
+                            ("dnb:22", 1, "no member rows: fails")):
+        CORR.DIR = tempfile.mkdtemp(prefix="krcn-corr-")
+        with open(os.path.join(CORR.DIR, "lines.json"), "w") as f:
+            json.dump([{"line_key": key, "link_work": "w_aaaaaaaaaaaa", "source_url": "x", "checked": "x"}], f)
+        del TA.FAILS[:]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            TA.run_link_work(catf2)
+        eq("run_link_work absorbed %s (%s): %d failure(s)" % (key, note, want), len(TA.FAILS), want)
+        eq("run_link_work absorbed %s: the waiting info line names it only when it waits" % key,
+           "waiting for DNB to publish" in out.getvalue() and key in out.getvalue(), want == 0)
+finally:
+    CORR.DIR = _saved_dir
+    del TA.FAILS[:]
+
 # ---- Task 6: LoC MARC parsing --------------------------------------------------------------------------
 import loc_marc as LM
 

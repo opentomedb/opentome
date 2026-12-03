@@ -374,7 +374,10 @@ the line must ship under the named work -- linked, kept, or merged / sibling
 by ISBN (a merged line counts under its Wikipedia line's work). Under any other
 work, or not shipped at all (out of scope, absorbed, still in review), it
 fails. A `line_key` the build no longer has (DNB can renumber a set) is
-reported as stale, not failed. `--check` refuses a key that is not a library
+reported as stale, not failed. A DNB line whose every volume is only announced
+(no copy deposited yet, so nothing can ship) is absorbed: the check lists it as
+waiting and does not fail, and the line links by itself in the first build after
+DNB publishes one of its volumes. A line absorbed for any other reason fails. `--check` refuses a key that is not a library
 key, a `link_work` that is not a work id, a key corrected twice, an entry that
 also carries another shape's keys, and a work that is not in the published
 artifact.

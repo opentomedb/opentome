@@ -1549,5 +1549,54 @@
         "page_count": 240
       }
     ]
+  },
+  {
+    "line_key": "dnb:1398595527",
+    "link_work": "w_ec41ae38cf6c",
+    "source_url": "https://d-nb.info/1398595527",
+    "reason": "Tokyo Ghoul:re GIGANTIK (Pegasus) is a German large-format edition of Tokyo Ghoul:re (Sui Ishida), the sequel the catalogue files under Tokyo Ghoul.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1403806292",
+    "link_work": "w_82441b5d364a",
+    "source_url": "https://d-nb.info/1403806292",
+    "reason": "The Holy Grail of Eris S (Dokico) is the novel Eris no Seihai S (Kujira Tokiwa); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1403806667",
+    "link_work": "w_b989491ee701",
+    "source_url": "https://d-nb.info/1403806667",
+    "reason": "Bocchi the Rock!: Kikuri Hirois Tagebuch einer Säuferin (Dokico) is the spin-off Bocchi the Rock! Gaiden: Hiroi Kikuri no Fukazake Nikki (Kumichou, after Aki Hamazi); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1423578473",
+    "link_work": "w_bc0a03865f11",
+    "source_url": "https://d-nb.info/1423578473",
+    "reason": "Therapy Game - Perfect Edition (Egmont Manga) is a German edition of Therapy Game (Meguru Hinohara).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1423579038",
+    "link_work": "w_00f48ced4615",
+    "source_url": "https://d-nb.info/1423579038",
+    "reason": "Bungo Stray Dogs - Detective Agency Origins (Egmont Manga) is the manga of Bungou Stray Dogs: Tanteisha Setsuritsu Hiwa (Kafka Asagiri / Shiwasu Hoshikawa); the catalogue files the other Bungo Stray Dogs spin-offs as German lines of this work.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1423579496",
+    "link_work": "w_6f7f2d216b71",
+    "source_url": "https://d-nb.info/1423579496",
+    "reason": "More than a Doll XOXO (Egmont Manga) is the spin-off Sono Bisque Doll wa Koi wo Suru: Bisque Doll de Chu (Choboraunyopomi, after Shinichi Fukuda); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1423886992",
+    "link_work": "w_5099e22a3c85",
+    "source_url": "https://d-nb.info/1423886992",
+    "reason": "Echt jetzt, Tamon?! - F/ACE off Stage (Altraverse) is the spin-off Tamon-kun Ima Docchi!? F/ACE off Stage (Uzu Natsumo, after Yuki Shiwasu); no work of its own in the catalogue.",
+    "checked": "2026-12-01"
   }
 ]

@@ -883,7 +883,18 @@ def run_link_work(catalogue):
         except sqlite3.OperationalError:
             pass
     ships = ("linked", "kept", "merged", "sibling", "adopting")
-    wrong = [k for k, w in want.items() if k in rows and (rows[k][0] not in ships or rows[k][1] != w)]
+    # a DNB line absorbed only because every volume is an announcement held for the future has nothing
+    # to ship yet: it waits (info) and links by itself once DNB publishes a volume (2026-12-02)
+    try:
+        fates = collections.defaultdict(set)
+        for k, fate in cat.execute("SELECT line_key, fate FROM dnb_member"):
+            fates[k].add(fate)
+    except sqlite3.OperationalError:
+        fates = {}
+    waiting = sorted(k for k in want if k in rows and rows[k][0] == "absorbed" and fates.get(k) == {"held_future"})
+    if waiting:
+        print("  info  link_work lines waiting for DNB to publish a volume (every volume announced): %s" % waiting)
+    wrong = [k for k, w in want.items() if k in rows and k not in waiting and (rows[k][0] not in ships or rows[k][1] != w)]
     rule("link_work corrections not applied (line not linked under the corrected work)", len(wrong), str(wrong[:5]))
     stale = [k for k in want if k not in rows]
     if stale:
