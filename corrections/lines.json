@@ -1513,5 +1513,41 @@
     "source_url": "https://d-nb.info/1068988061",
     "reason": "Kuroneko - spiel mit mir! (Egmont) is Kuroneko Kareshi no Asobikata, an installment of Aya Sakyo's Kuroneko Kareshi series (the record's 700 $t); no work of its own in the catalogue.",
     "checked": "2026-12-01"
+  },
+  {
+    "line_key": "dnb:1079409297",
+    "link_work": "w_928d36906d17",
+    "source_url": "https://d-nb.info/1079409297",
+    "reason": "Carlsen's 2016 six-volume Akira edition in a slipcase (Gesamtwerk ISBN 978-3-551-77940-3; volumes 978-3-551-73931-5 to -73936-0; Katsuhiro Otomo, translated by Junko Iwamoto and Jürgen Seebeck): the third German edition beside the 1991 colour edition (19 volumes) and the 2000 six-volume edition. Its volumes name a set record (1124030913) the build does not hold, so the line reached the linker with no title and never linked.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1326323997",
+    "link_work": "w_66ab594c1afe",
+    "source_url": "https://d-nb.info/1326323997",
+    "reason": "Dokico's German edition of the 7th Time Loop light novel by Touko Amekawa (volume 1, July 2025, 447 pages, artwork by Wan Hachipisu, the novel's illustrator), not the manga, which Dokico publishes as a separate line (176-page volumes). Its record names a set (1376287056) the build does not hold, so the line reached the linker with no title.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_325c98205e08",
+    "source_url": "https://d-nb.info/969142188",
+    "reason": "Berserk, Panini / Planet Manga first German edition: the line skips volumes 20 and 21. DNB holds both in the same edition (set 969142188; 978-3-89921-089-7 continues the 978-3-89921-07x/08x numbers of volumes 9-19, 978-3-89921-428-4 sits next to volume 22's -429-1) under a set record the build does not hold, so they never reached the line.",
+    "checked": "2026-12-02",
+    "volumes": [
+      {
+        "number": "20",
+        "isbn13": "9783899210897",
+        "release_date": "2002",
+        "release_date_type": "published",
+        "page_count": 230
+      },
+      {
+        "number": "21",
+        "isbn13": "9783899214284",
+        "release_date": "2003",
+        "release_date_type": "published",
+        "page_count": 240
+      }
+    ]
   }
 ]

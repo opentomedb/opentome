@@ -1401,6 +1401,9 @@ NAME_DUP_OK = {
     # the complete first German edition of Eden (Egmont 2001-, 18 volumes, linked 2026-12-01) and the carried one-volume
     # fragment of the 2020s Egmont Manga edition both print the plain title; publisher and year tell them apart
     ("w_f5e21b85b182", "de", "manga", "eden"): "first edition (18 volumes) beside a one-volume fragment of the reissue",
+    # three Carlsen editions of Akira all print the plain title: the 1991 colour edition (19 volumes), the 2000 six-volume
+    # edition and the 2016 six-volume slipcase edition (linked 2026-12-02); publisher year and ISBNs tell them apart
+    ("w_928d36906d17", "de", "manga", "akira"): "three Carlsen editions (1991, 2000, 2016) under one title",
 }
 
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order

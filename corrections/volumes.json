@@ -14,5 +14,29 @@
     "source_url": "https://openlibrary.org/books/OL29853690M",
     "reason": "The Apothecary Diaries (Square Enix manga) Vol. 1: Open Library's covers for this ISBN are the Japanese edition's cover and a 60 px stub",
     "checked": "2026-10-20"
+  },
+  {
+    "volume": "v_22e3e5a2e19c",
+    "field": "isbn13",
+    "value": "9783899213249",
+    "source_url": "https://d-nb.info/971484929",
+    "reason": "Berserk (Panini / Planet Manga first German edition) volume 3 has no ISBN in the line; DNB's record of the same edition gives it (between volume 2's 978-3-89921-323-2 and volume 6's -327-0)",
+    "checked": "2026-12-02"
+  },
+  {
+    "volume": "v_a18b7371e1d1",
+    "field": "isbn13",
+    "value": "9783899213256",
+    "source_url": "https://d-nb.info/971484899",
+    "reason": "Berserk (Panini / Planet Manga first German edition) volume 4 has no ISBN in the line; DNB's record of the same edition gives it (between volume 2's 978-3-89921-323-2 and volume 6's -327-0)",
+    "checked": "2026-12-02"
+  },
+  {
+    "volume": "v_f688ae552a29",
+    "field": "isbn13",
+    "value": "9783899213263",
+    "source_url": "https://d-nb.info/967726875",
+    "reason": "Berserk (Panini / Planet Manga first German edition) volume 5 has no ISBN in the line; DNB's record of the same edition gives it (between volume 2's 978-3-89921-323-2 and volume 6's -327-0)",
+    "checked": "2026-12-02"
   }
 ]
