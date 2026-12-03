@@ -32,8 +32,10 @@
   rl_c242b8587998 + rl_41720635740c and 9 volumes added, no id gone, redirects 5,758). Mangarr MetadataUpdate 490025,
   file sha matches; FlightLog 19:37 CST + backups `…before-20261203-names`, `LEDGER.md.20261203-names`. Local carry =
   build/manga-metadata.sqlite (59e450b8; copy .published-20261203b).
-- **Next:** the KR/CN review queue (84), the DNB edition-split join, the Tower correction form for the line-volumes
-  shape, the 11 announced links of (5) as DNB publishes them.
+- **Next:** the KR/CN review queue (84), the DNB edition-split join, the 11 announced links of (5) as DNB publishes
+  them. NOT a follow-up (my error in (6)): the browser correction form left with web/ in the public scrub (63c50a1,
+  September; the pipeline has no Tower sync since 695da27). Corrections come in as #corrections threads and pull
+  requests; corrections/README.md documents the line-volumes shape and `--check` validates it in the PR check.
 
 ## 2026-12-01 night (6) — channel 5 PUBLISHED; a line-volumes correction shape (d40af59) — **review round PUBLISHED, d40af59 pushed + CI green** (see (7))
 
