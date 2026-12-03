@@ -1,5 +1,41 @@
 # HANDOFF — OpenTome
 
+## 2026-12-02 night (8) — the close-out round: splits joined, the KR/CN queue settled, waiting links, two parser gaps — **PUSHED; build-only CI, then publish waits on Nick**
+
+Nick: "If you do those four items that will close out all known open issues?" -> "Go". Commits 7d1c225..115287e
+(+ this). Local offline rebuild green (build/rebuild-closeout6.log; carry opentome-2026-12-03 01:36Z): 13,299 series /
+123,266 volumes (+41 / +297), no published id gone without a redirect, library gate ok. Local build kept as
+build/manga-metadata.sqlite.local-20261202-closeout; carry restored (59e450b8).
+- **New correction shapes** (corrections/README.md): `line` + `join_into` (one edition a library split; 5b via
+  carried_ids.merge_line; 3e keeps the survivor's ids; final, no chains; a fragment whose volumes are all announced
+  waits); `new_work` {title, medium} and `out_of_scope` (3f; never move a published / ISBN-attached line); `link_work`
+  may carry `medium`. Grok + Gemini reviewed both designs (agreed; their guards are in). link_work / new_work /
+  join on lines whose every volume is announced WAIT (info), they no longer fail.
+- **Parsers**: DNB 245 $b "Band N" (HOB Chinabooks 5/7; also renumbered Heyne's "Life" 1 -> 13/14, its twin folded);
+  LoC 008/24 '6' + 651 comic subdivision (most Ize ECIP records).
+- **Data**: 10 joins (Trinity 10, Eden 1-8 into 9, Ajin 16-17 into 1-2, GTO MC 9-12 into 1-8, City Hunter XYZ 6, HOB
+  Animation Manhua 6, HOB Chinabooks 5/7, High School 2007 vol 1; Yasha Hime 2in1 2-5 and CotE LN 5 wait); Ajin 3-14
+  (print ISBNs from DNB e-book 776 $z); 8 waiting links (7 of (5) + JoJo GW 4-5); KR/CN queue 83 -> 8: 23 link_work,
+  29 new_work (28 works), 24 out_of_scope, Unholy Blood 6; Solo Leveling (Roman web) FR -> novel. Line-volumes
+  deferred minors closed (strict keys, repeats, titles, override order).
+- **Still in the KR/CN queue, on purpose**: Priest / Chonchu / Model (BnF mixes first edition + 2007 reissue ISBNs),
+  the HOB novel (hardcover + paperback mixed) -- each needs a split shape (one line -> two editions); Angel Diary
+  (vols 1-3 carry two ISBNs: which shipped?); Yue Man Qian Jiang (manhua only by outside evidence); Passion: Raga
+  (spin-off: link_work to w_<krcn|dnb:1390485250> after that work publishes -- 3f links before it creates works);
+  the Solo Leveling DE fragment dnb:1281034274 (an ISBN sibling; its volumes ship already; nothing to do).
+- **Open findings (not fixed, need a shape or a source)**: Apothecary Diaries DE -- one DNB line mixes Hyuga's light
+  novel 2 (+ announced 3) with Nekokurage's manga 16, and rl_bed1a6ac7a30 is LN vol 1 typed manga; fresh idn fetches
+  show 773 links the build's cached records seem to lack (check cache staleness first), then a medium override +
+  the held link dnb:1422471535 (manga 17); Trinity in Tempest vol 6 = probably 978-3-7539-4364-0 (DNB numbers it 5;
+  no publisher page found); Ajin vol 15 (no DNB record); Edith -- one DE edition split across TWO works
+  (w_8c3b3a1e70e2 / w_93e0f6ab5486: a work merge, no shape); Wind Breaker w_d22fc58b34d2 holds Jo Yong-seok's KR
+  webtoon lines rl_33a91eb8c1e3 (ko) + rl_4c7e7eeec317 (FR) under Satoru Nii's work (Wikipedia lines: no shape moves
+  them); two DE Solo Leveling novel lines share a name (rl_2821959461a1 / rl_031b710adf14, pre-existing); a DNB line
+  mixing Diamond is Unbreakable 11-12 with Golden Wind 2 (dnb:1380595290, unlinked); BnF data errors (Banya FR 1/2
+  one ISBN, Chonchu 10 = 9, Model 7 = I wish 1, Model 6 typo, Siesta's dropped duplicate is vol 2).
+- **By design (documented)**: a line-volumes entry on a line merged at 4c is STALE (loud), at 6c caught by the
+  contract; covers (4b) run before 5b, so a hand-added ISBN gets its cover from a later source; "Ex7" prefix-run lines.
+
 ## 2026-12-02 evening (7) — the review round PUBLISHED as opentome-2026-12-03; d40af59 pushed; the 3 no-title lines (4d8f3e4) — **PUBLISHED 01:36Z (same label, second build)**. Nothing owed.
 
 - **Published:** Nick dispatched 47005469237 on e0a520b -> `opentome-2026-12-03` (sha256 a0a0fb27…, 33,357,824 B,
