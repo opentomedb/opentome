@@ -1598,5 +1598,795 @@
     "source_url": "https://d-nb.info/1423886992",
     "reason": "Echt jetzt, Tamon?! - F/ACE off Stage (Altraverse) is the spin-off Tamon-kun Ima Docchi!? F/ACE off Stage (Uzu Natsumo, after Yuki Shiwasu); no work of its own in the catalogue.",
     "checked": "2026-12-01"
+  },
+  {
+    "line": "rl_f21bf3aa77ef",
+    "join_into": "rl_504866c1c333",
+    "source_url": "https://d-nb.info/142176606X",
+    "reason": "Trinity in Tempest (Altraverse) volume 10 is the same edition as volumes 1-9 (Fuse / Tae Tono; ISBN 978-3-7539-5237-6 continues 978-3-7539-4873-7 of volume 9), filed under a second DNB set record with a shortened series name.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1365372421",
+    "link_work": "w_f5e21b85b182",
+    "source_url": "https://d-nb.info/1365372421",
+    "reason": "Eden (Hiroki Endo), Egmont Manga's 2025 edition, volumes 1-8 (978-3-7555-0503-7 to 978-3-7555-0684-3): the reissue whose volume 9 (978-3-7555-0685-0, dnb:1380524660) ships already as rl_2d0c3320450b; joined into it (next entry).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_0164eff2fdac",
+    "join_into": "rl_2d0c3320450b",
+    "source_url": "https://d-nb.info/1365372421",
+    "reason": "Eden 2025 edition: volumes 1-8 (set 1365372421) and the published volume 9 (rl_2d0c3320450b, ISBN continuing volume 8's) are one edition; the published line survives.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:120871967X",
+    "link_work": "w_2de7f1dbad02",
+    "source_url": "https://d-nb.info/120871967X",
+    "reason": "AJIN - Demi-Human (Gamon Sakurai), Egmont Manga volumes 16-17 (978-3-7704-2719-2, -3097-0): the same German edition as the main line's volumes 1-2 (Egmont, 978-3-7704-8605-2 / -8606-9); the publisher's imprint was renamed in between. Joined into it (next entry).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_64aaa77683b8",
+    "join_into": "rl_d42dc24f06ae",
+    "source_url": "https://d-nb.info/120871967X",
+    "reason": "AJIN: volumes 16-17 (set 120871967X) and volumes 1-2 (rl_d42dc24f06ae, published, main) are one Egmont edition.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_d42dc24f06ae",
+    "source_url": "https://d-nb.info/1142414140",
+    "reason": "AJIN volumes 3-14 (Egmont): DNB holds them only as e-books, and each e-book record names its print edition in 776 $z ('Elektronische Reproduktion von' / 'Erscheint auch als Druck-Ausgabe'): vol 3 9783770486298 (e-book 1142414140); vol 4 9783770486496 (e-book 1142414159); vol 5 9783770491346 (e-book 1142414205); vol 6 9783770491353 (e-book 114241423X); vol 7 9783770492169 (e-book 1142414256); vol 8 9783770492176 (e-book 1142414272); vol 9 9783770492183 (e-book 1142414299); vol 10 9783770495849 (e-book 1148910360); vol 11 9783770498017 (e-book 1162224088); vol 12 9783770499557 (e-book 1173549846); vol 13 9783770456840 (e-book 1182842038); vol 14 9783770459223 (e-book 1204345694). The channel-5 bridge rule dropped them because the line had too few print records to confirm the numbering; the ISBNs run in Egmont's 978-3-7704 sequence between volumes 2 and 16. Volume 15 has no DNB record at all and is left out.",
+    "checked": "2026-12-02",
+    "volumes": [
+      {
+        "number": "3",
+        "isbn13": "9783770486298"
+      },
+      {
+        "number": "4",
+        "isbn13": "9783770486496"
+      },
+      {
+        "number": "5",
+        "isbn13": "9783770491346"
+      },
+      {
+        "number": "6",
+        "isbn13": "9783770491353"
+      },
+      {
+        "number": "7",
+        "isbn13": "9783770492169"
+      },
+      {
+        "number": "8",
+        "isbn13": "9783770492176"
+      },
+      {
+        "number": "9",
+        "isbn13": "9783770492183"
+      },
+      {
+        "number": "10",
+        "isbn13": "9783770495849"
+      },
+      {
+        "number": "11",
+        "isbn13": "9783770498017"
+      },
+      {
+        "number": "12",
+        "isbn13": "9783770499557"
+      },
+      {
+        "number": "13",
+        "isbn13": "9783770456840"
+      },
+      {
+        "number": "14",
+        "isbn13": "9783770459223"
+      }
+    ]
+  },
+  {
+    "line_key": "dnb:1332733611",
+    "link_work": "w_17293e564bb1",
+    "source_url": "https://d-nb.info/1332733611",
+    "reason": "GTO (Toru Fujisawa), Manga Cult's 2024 edition volumes 1-8 (978-3-7573-0330-3 to -0337-2): a second German edition beside Egmont's 25 volumes.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:136278298X",
+    "link_work": "w_17293e564bb1",
+    "source_url": "https://d-nb.info/136278298X",
+    "reason": "GTO, Manga Cult edition volumes 9, 10 and 12 (978-3-7573-0338-9, -0339-6, -0341-9): volumes 9 and 10 name the set 1332733611 in 773; joined into it (next entry).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_e70c9051e940",
+    "join_into": "rl_de2582b63172",
+    "source_url": "https://d-nb.info/136278298X",
+    "reason": "GTO Manga Cult edition: volumes 9-12 and volumes 1-8 are one edition (773 names set 1332733611, ISBNs continue).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_81bf914b09f0",
+    "join_into": "rl_ac2bb38cb2f5",
+    "source_url": "https://d-nb.info/1384273662",
+    "reason": "City Hunter XYZ Edition (TOKYOPOP) volume 6 (978-3-7593-0859-7) names the set of volumes 1-5 (1364041715) in 773; one edition, filed as a second line by its later series name.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1395395861",
+    "link_work": "w_fe11298aefc4",
+    "source_url": "https://d-nb.info/1395395861",
+    "reason": "Yasha Hime - 2in1 Edition (Egmont Manga) is the German 2-in-1 edition of the Yashahime manga (Takashi Shiina); its volume 1 shipped as a separate one-volume line (dnb:1426288743).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line": "rl_5d21278fa3c2",
+    "join_into": "rl_7740e0fe3e86",
+    "source_url": "https://d-nb.info/1395395861",
+    "reason": "Yasha Hime 2in1 Edition (Egmont Manga): volumes 2-5 (announced, 978-3-7555-0853-3..) and the published volume 1 (rl_7740e0fe3e86, 978-3-7555-0852-6, main) are one edition; joins once DNB publishes a volume.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1402652380",
+    "link_work": "w_eed7fa769bb7",
+    "source_url": "https://d-nb.info/1402652380",
+    "reason": "Classroom of the Elite Light Novel 05 (TOKYOPOP) is volume 5 of the German edition of the Classroom of the Elite novels (Syougo Kinugasa / Tomose Shunsaku); volumes 1-4.5 shipped as a separate line (dnb:1350322350).",
+    "checked": "2026-12-01"
+  },
+  {
+    "line": "rl_59c610f8d91b",
+    "join_into": "rl_93a1511bd626",
+    "source_url": "https://d-nb.info/1402652380",
+    "reason": "Classroom of the Elite light novel (TOKYOPOP) volume 5 (978-3-7593-0845-0) continues volumes 1-4.5 (978-3-7593-0841-2..); one edition; joins once DNB publishes it.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1422463621",
+    "link_work": "w_95d2f1c118c8",
+    "source_url": "https://d-nb.info/1422463621",
+    "reason": "JoJo's Bizarre Adventure - Part 5: Golden Wind (Manga Cult, volumes 4-5) is the German edition of Golden Wind (Hirohiko Araki), a work of its own in the catalogue.",
+    "checked": "2026-12-01"
+  },
+  {
+    "line": "rl_906c5e44f69c",
+    "join_into": "rl_b0d1d8b043a2",
+    "source_url": "https://d-nb.info/1401820514",
+    "reason": "Heaven Official's Blessing Animation Manhua (TOKYOPOP) volume 6 (978-3-7593-0899-3) continues volumes 1-5 of the same edition (978-3-7593-0894-8 to -0898-6).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1398947172",
+    "link_work": "w_97ecc892bd5f",
+    "source_url": "https://d-nb.info/1398947172",
+    "reason": "Set record 1398947172: 240 'Ag yeog ui en ding eun jug eum ppun' (악역의 엔딩은 죽음뿐 = Villains Are Destined to Die), 245 $b Roman, author Gwon Gyeoeul, Altraverse 2026, vols 1-2 (9783753937519, 9783753937526). Same German title as the work's shipped DE manhwa line rl_36a1d81744e8 (Altraverse); the work already carries EN/KO novel lines. This is the German novel line of that work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1236360222",
+    "link_work": "w_3ba932a5a30c",
+    "source_url": "https://d-nb.info/1236360222",
+    "reason": "DNB vols 1-9 (Altraverse 2021-2024, 9783963589867 ... 9783753921242): 490 'Raeliana', 245 $c Whale ; Original Story: Milcha, 800 Go lae (고래 = Whale), 655 Comic, 041 $h kor. Same creators as the work (Whale / Milcha). Candidate correct: the work has EN/FR/KO lines but no DE line yet. Row 17 (vol 9 Collectors Edition) belongs to this line as a variant.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb40989330m",
+    "link_work": "w_32960af68b46",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb40989330m",
+    "reason": "BnF 'Banya' $e hell's angel delivery man, Kim Young Oh (700), Tokebi 2006-2007, vols 1-5, series $0 41021819. Same title and creator as the work (EN/KO lines). One edition: vol 4 has two records with the same ISBN (cb40989330m DL 2006 + ALS record cb43465282r), and BnF gives vols 1 and 2 the same ISBN 2-7507-0356-5 (BnF error on vol 2).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1026945852",
+    "link_work": "w_6edda68c81eb",
+    "source_url": "https://d-nb.info/1026945852",
+    "reason": "DNB set 1026945852, Tokyopop 2012-2013, 5 vols (9783842005495 ... 9783842005532, 377-385 pp each): 'The breaker', Text Keuk-jin Jeon, Zeichn. Jin-hwan Park (700 Chŏn Gŭk-chin, Pak Chin-hwan). Candidate w_d22fc58b34d2 Wind Breaker is WRONG (Satoru Nii / Jo Yong-seok, unrelated). The original The Breaker has no work of its own; its sequel line rl_a12825829638 'The breaker - new waves' (same creators, same publisher Tokyopop) is w_6edda68c81eb, which already holds the alias 'The breaker'. Link here per the catalogue's sequel-as-line-of-one-work practice; the alternative is a NEW work 'The Breaker",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:984479120",
+    "link_work": "w_32960af68b46",
+    "source_url": "https://d-nb.info/984479120",
+    "reason": "DNB set 984479120, Tokyopop 2007-2008, vols 1-5 (9783867190466 ... 9783867190503): 'Banya - ein höllisch guter Kurier', Young-Oh Kim, 041 $h kor. Same title and creator as the work; the work has no DE line yet.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1392735831",
+    "link_work": "w_e08cdcbc22fe",
+    "source_url": "https://d-nb.info/1392735831",
+    "reason": "DNB Altraverse 2026-2027: regular vols 1-3 (9783753945392, -945439, -951362) by JIN (art), Daul (story), Brix (REDICE STUDIO), 240 'Solo Leveling Ragnarok 0x', 'Durchgehend farbig illustriert'. Candidate w_fcc23d3e51fe Ragnarök (Lee Myung-jin's Panini/Tokebi manhwa) is WRONG. Ragnarok is the Solo Leveling sequel (new protagonist Sooho Sung); no work of its own, so a line of Solo Leveling per the sequel practice (NEW 'Solo Leveling: Ragnarok' only if sequels get their own work). NOTE: the line key 1392735831 is itself 'Collector's Edition 01' (ISBN 9783753945422, 'Broschur in Behältnis', stande",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2026936116",
+    "link_work": "w_e08cdcbc22fe",
+    "source_url": "https://lccn.loc.gov/2026936116",
+    "reason": "LoC 2026936116, Ize Press 2026, v.1-3 (9798400904776, -904790, -904813): 245 'Solo Leveling : Ragnarok / JIN(REDICE STUDIO), Brix(REDICE STUDIO), Daul', 700 JIN illustrator; 520 'sequel to the hit fantasy novel and comic Solo Leveling'. The comic edition (JIN art). Not Ragnarök (Lee Myung-jin). Same placement as row 13.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1412477255",
+    "link_work": "w_e08cdcbc22fe",
+    "source_url": "https://d-nb.info/1412477255",
+    "reason": "DNB 1412477255 + 1423776135, Altraverse 2026-2027: 'Solo Leveling: Ragnarok Roman 01/02' by Daul alone (9783753945460, 9783753953281), 490 'Solo Leveling: Ragnarok. Roman'. The web novel the comic adapts; a novel line beside rows 13/14.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb400148314",
+    "link_work": "w_1ea34f220a72",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb400148314",
+    "reason": "BnF 'Rure', Seo Moon Da Mi (700 Seo Moon Da Mi 1976-), 454 Rure, Saphira 2005-2006 then Samji 2009-2010, vols 1-10, series $0 40049494. Same creator as the work's EN Tokyopop line (LoC 2009290670, Seomoon Da-Mi, Haksan). One edition: vol 1 has a second Saphira ISBN 2-7522-0078-1 (ALS record) besides 2-7522-0044-7; vol 6 was announced by Saphira (2-7522-0188-5, 2006) and published by Samji (978-2-8128-0040-5, 2009).",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb39951259n",
+    "link_work": "w_4bd037543c2e",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb39951259n",
+    "reason": "BnF 'I wish...', Seo Hyun-Joo (700 Seo Hyun-Joo 1973-), 101 $c kor, Saphira 2005-2006, vols 1-7, series $0 39973858. Same creator as the work's DE Egmont line (dnb:975798391, 'Joo, Seo Hyun'). One edition: vol 1 has two ISBNs, 2-7522-0051-X (cb39951259n) and 2-7522-0052-8 (ALS record, dropped); 2-7522-0051-X is also on Model vol 7, so one BnF record is wrong -- 2-7522-0052-8 is the likelier vol 1.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "dnb:1370959923",
+    "link_work": "w_117d58ff777b",
+    "source_url": "https://d-nb.info/1370959923",
+    "reason": "DNB Altraverse 2025-2027, vols 1-5 (9783753930039, -930060, -940304, -946078, -950884): 'Level up with the Gods', B.Ain + Ohyeon, 041 $h kor, 'Durchgehend farbig illustriert'. Same title and writer as the work's FR Kbooks line (cb47431402s, Ohyeon). The duplicate is the vol 1 Collectors Edition (1345326629, 9783753930091, acrylic standee) -- a variant, not a second edition.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "loc:2023951865",
+    "link_work": "w_1e2b732a60d3",
+    "source_url": "https://lccn.loc.gov/2023951865",
+    "reason": "LoC 2023951865, Ize Press 2024-, v.1-8: 'The perks of being an S-class heroine / Grrr, Irinbi', 700 Grrr illustrator, 008/24 '6' (comics). The DE line rl_38f6668848fd (dnb:139058660X, papertoons) is by Irinbi with Grrr as illustrator, alias 빙의자를 위한 특혜 -- same creators, same series under a German title.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "loc:2024941992",
+    "link_work": "w_cfb781b6b9fa",
+    "source_url": "https://lccn.loc.gov/2024941992",
+    "reason": "LoC 2024941992, Ize Press 2024-, v.1-7: 'I tamed my ex-husband's mad dog / Jagae, CMJM, Jkyum', 008/24 '6'. The DE line rl_9debbeecb3c9 (dnb:1333654685, papertoons) is by Jagae (art), CMJM (story), Jkyum (original), 240 'Jeon nam pyeon ui mi chin gae leul gil deul yeoss da' = I tamed my ex-husband's mad dog.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "loc:2024945512",
+    "link_work": "w_5d885e784cf1",
+    "source_url": "https://lccn.loc.gov/2024945512",
+    "reason": "LoC 2024945512, Ize Press 2025-, v.1-7: 'Kill the villainess / Haegi, Your April', 700 Haegi illustrator, 008/24 '6'; 520 names the heroine Eris Miserian. The DE line rl_bdac423c31b9 (dnb:134817370X, papertoons) is by Haegi with Your April, 240 'Ag nyeo leul jug yeo jwo' (악녀를 죽여 줘 = Kill the Villainess).",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "loc:2024941070",
+    "link_work": "w_7be9aa942919",
+    "source_url": "https://lccn.loc.gov/2024941070",
+    "reason": "LoC 2024941070, Ize Press 2024-, v.1-6 (9798400902628 ... -902727): 'Semantic error / Angy, J. Soori', 700 Angy illustrator, 008/24 '6' (comics). The comic, not the novel: the work's EN novel line rl_a23af7c964ef (LoC 2025033006, 655 Novels) has other ISBNs (9798400903168, -904073, -904103). The work has DE manhwa + DE/EN novel lines but no EN comic line yet.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "loc:2025936373",
+    "link_work": "w_3838f19d21da",
+    "source_url": "https://lccn.loc.gov/2025936373",
+    "reason": "LoC 2025936373, Ize Press 2025-, v.1-6: 'Marriage of convenience / Antstudio, Hanheun, KEN', 008/24 '6'; heroine Bianca de Arno. The DE line rl_73e5b00956cb (dnb:1371485550, Altraverse) is 'Bianca : Ehe ohne Liebe?', Artwork Antstudio, Adaption hanheun, Story KEN, 240 'Gyeol hon jang sa' -- same creators.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "loc:2025946330",
+    "link_work": "w_f099c93a083d",
+    "source_url": "https://lccn.loc.gov/2025946330",
+    "reason": "LoC 2025946330, Ize Press 2026-, v.1-2: 'The merman trapped in my lake / R.PPOBI, Mitchu, Chi pa rang', 700 R.PPOBI illustrator, 008/24 '6'. The DE line rl_9d58e8c3e642 (dnb:1391268334, papertoons) is by 'Chiparang, Mitchu' with R.PPOBI illustrator -- same creators, same series.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "loc:2025946329",
+    "link_work": "w_8c3b3a1e70e2",
+    "source_url": "https://lccn.loc.gov/2025946329",
+    "reason": "LoC 2025946329, Ize Press 2026, v.1 (9798400904967): 'Not Your Typical Reincarnation Story / A-jin, Lemon Frog, DOYOSAY', heroine Edith Rigelhof. DE line rl_4e5fc8720393 (dnb:1382833369, Altraverse) 'Edith : keine gewöhnliche Wiedergeburt', artwork A-jin, adaptation Doyosay, original story Lemon Frog, 240 'Heun han bing ui mul in jul al ass da' (흔한 빙의물인 줄 알았다). The catalogue ALSO has w_93e0f6ab5486 'Edith - Keine gewöhnliche Wiedergeburt' (dnb:1412477042, vol 5, 240 'Not your typical reincarnation story vol. 5', same creators): one series split into two works -- merge.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb411483084",
+    "link_work": "w_4b5546c2cf48",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb411483084",
+    "reason": "BnF 'Unbalance X2' $e unbalance unbalance, Lim Dall-Young / Lee Soo-Hyon, 101 $c kor, Tokebi 2007-2008, vols 1-7 (978-2-7507-0397-4 ... -0479-7), series $0 41172889. The work's shipped FR line rl_d7d4d2830ce3 (cb42191684j) is the Samji run 2009-2010 (978-2-8128-01xx), BnF series $0 42387158 -- different ISBNs, so a separate edition of the same work, not the same line.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1380078563",
+    "link_work": "w_a07aa318bbee",
+    "source_url": "https://d-nb.info/1380078563",
+    "reason": "DNB Altraverse 2026-2027, vols 1-6 (9783753940823 ... -940878): 'Killing Stalking - Perfect Edition 0x', Koogi, 240 'Killing Stalking 1-6', 'Durchgehend vollfarbig illustriert', 041 $h kor. A new German edition of the work whose Season I-III lines (Altraverse 2019-2021, 978-3-96358-...) already ship; different ISBNs, so its own line.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "dnb:1348159901",
+    "link_work": "w_9097761dd9de",
+    "source_url": "https://d-nb.info/1348159901",
+    "reason": "DNB set 1348159901, C Lines (Carlsen) 2024-2025, 4 vols (9783551630667 ... -630698): 240 'La di o seu tom', 110 Tim S & S (Team S&S), 655 Comic, 'Boys love'. Same title as the work's EN Ize / FR Kbooks lines; the work has no DE line.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "dnb:1422828077",
+    "link_work": "w_5edd4ab3d1cd",
+    "source_url": "https://d-nb.info/1422828077",
+    "reason": "DNB papertoons 2027, vols 1-2 (9783989503755, -503762): 'Tower of God 01 : Epic Edition', SIU, 240 신의 탑. The work has FR/KO lines and no DE line.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "dnb:1380593565",
+    "link_work": "w_dec558ba1fd0",
+    "source_url": "https://d-nb.info/1380593565",
+    "reason": "DNB 1380593565: 'The Horizon 3', JH, 240 수평선, Manhwa Cult 2026, 9783989491038. Same title and creator as the work's EN Ize line (LoC 2022950724, 'JH (Cartoonist)'). Only vol 3 has a DNB record; no German vols 1-2 found in the staging tables.",
+    "checked": "2026-12-02",
+    "medium": "manhwa"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb39026833n",
+    "new_work": "High School",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb39026833n",
+    "reason": "BnF 200 'High school' $f Kim Young Oh / Jeon Sang Young, 454 $t Baljak, 101 $c kor, Tokebi 2003-2005, vols 1-12 (2-7507-0001-9 ... 2-7507-0166-X), series 461 $0 39076626. Candidate w_1ca42fe9a5ef The God of High School is a DIFFERENT series: its FR Kbooks line (cb46988662n) is by Park Yong-je. No catalogue work for Baljak (alias search 'Baljak' empty). This is the 2003 first edition; rows 3 + 16 are the 2007 'Nouv. éd.' of the same work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb411775547",
+    "new_work": "High School",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb411775547",
+    "reason": "BnF records: 205 'Nouv. éd.' / 'Nouv. présentation', Tokebi 2007-2008, vols 2-10 (978-2-7507-0393-6 ... 0489-6), series $0 43388419, Kim Young-Oh + Jeon Sang-Young, 7.95 EUR. Row 16 (cb40990086f, vol 1, 978-2-7507-0370-7, DL 2007) is volume 1 of this edition: merge it into this line. Not The God of High School (Park Yong-je).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb40990086f",
+    "new_work": "High School",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb40990086f",
+    "reason": "BnF cb40990086f: 'High school' 1, Jeon Sang Young + Kim Young Oh, 454 Baljak, Tokebi DL 2007, 978-2-7507-0370-7 (ISBN-13 era, same run as row 3's 2007-2008 vols 2-10). BnF filed it under another series id ($0 41024294), which is why it became its own line. Not The God of High School (Park Yong-je).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1390485250",
+    "new_work": "Passion",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/1390485250",
+    "reason": "DNB vols 1-7 papertoons 2026-2027 (9783989502161 ... 9783989503632): 245 'Passion 0x' $c YUUJI, 700 GangJak Illustrator, 240 패션, 041 $h kor. Candidate w_a3fc50abb815 'Clean with passion' is a DIFFERENT series (FR Kbooks record cb47023800s by Aengo). No catalogue work for Passion.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb39064687c",
+    "new_work": "Hunter",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb39064687c",
+    "reason": "BnF 'Hunter' $f Yun Dae Chung (700 Yun Dae-Chung 1975-), 101 $c kor, Tokebi 2003-2004, vols 1-4 (2-7507-0016-7 ... 2-7507-0051-5), series $0 39076878. Candidate w_3e57e44cba23 Witch Buster (= Witch Hunter) is a DIFFERENT series: its FR Ki-oon line (cb41244520r) is by Cho Jung-man. No catalogue work by Yun Dae-chung.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb42501447m",
+    "new_work": "Buster",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb42501447m",
+    "reason": "BnF 'Buster' $e le combat de Sun Wukong $f Hoyah (700), 101 $c kor, Clair de lune (Haksan collection) 2011-2012, vols 1-3 (978-2-35325-336-4, -379-1, -441-5). Candidate w_3e57e44cba23 Witch Buster is a DIFFERENT series (Cho Jung-man). No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1362733474",
+    "new_work": "Sherlock Holmes: Find the Culprit!",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/1362733474",
+    "reason": "DNB vols 1-3 Ullmann 2025-2026 (9783741528637, -528644, -529030): 240 'Syeol log Hom seu, beom in eul chaj a la!', 490 'Sherlock Holmes', 'Manhwa für Kids', 655 Comic, 800 Gim Eon-jeong, 700 Choe U-bin. Candidate w_300c8124770d is a DIFFERENT series: its line rl_44742178048c (dnb:1325247766) is 'Myeong tam jeong syeol log hom seu' (명탐정 셜록 홈스) by Noh Yi-jeong, a single volume in 'Manhwa - Klassiker für Kids'. A Korean children's comic adaptation; in scope on the same footing as w_300c8124770d.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb39026840x",
+    "new_work": "Yongbi the Invincible",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb39026840x",
+    "reason": "BnF 'Yongbi', Moon Jung Hoo (700), 454 'Yong bi bul pae', Tokebi 2003-2008 then Samji (Tokebi's new name), vols 1-17 + 19-23 (vol 18 has no record), series $0 39076677. ONE edition, not two: the duplicate is vol 23 -- announced under the Tokebi ISBN 978-2-7507-0477-3 (cb434726098, dropped) and published as Samji 978-2-8128-0002-3 (cb421683765). No catalogue work (alias search 'Yongbi' / 'Yong bi' empty).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb400494504",
+    "new_work": "Les ailes du phénix",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb400494504",
+    "reason": "BnF 'Les ailes du phénix', Lim Yae-Ju / Lim Jin-Ju (700/701/702), 101 $c kor, Tokebi 2005-2008 then Samji 2008-2010, vols 1-15 + 17 (vol 16 no record), series $0 40076677. One edition: the duplicate is vol 9, announced as Tokebi 978-2-7507-0486-5 (cb43472951w, dropped) and published as Samji 978-2-8128-0010-8. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb40209903h",
+    "new_work": "Metal Heart",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb40209903h",
+    "reason": "BnF 'Metal heart', Yoon Jae Ho (700), 101 $c kor, Tokebi 2006-2008 then Samji 2008-2010, vols 1-15, series $0 40949839. One edition: vol 6 has two records with one ISBN (978-2-7507-0375-2); vol 7 was announced as Tokebi 978-2-7507-0384-4 (cb43472878n, dropped) and published as Samji 978-2-8128-0000-9. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb40012691z",
+    "new_work": "Trois soeurs jumelles",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb40012691z",
+    "reason": "BnF 'Trois soeurs jumelles', Lee Jong Eun (700), 454 'Shihwamong', 101 $c kor, Saphira 2005-2007 then Samji 2008-2009, vols 1-12, series $0 40049481. One edition: vol 11 announced as Saphira 978-2-7522-0248-2 (cb434729229, dropped), published as Samji 978-2-8128-0007-8. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb411513613",
+    "new_work": "Veritas",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb411513613",
+    "reason": "BnF 'Veritas', Yun Jun-Sik / Kim Dong-Hoon (700/701), 101 $c kor, Tokebi 2007-2008 then Samji 2008-2009, vols 1-9, series $0 41171917. One edition: vol 4 announced as Tokebi 978-2-7507-0487-2 (cb43472986j, dropped), published as Samji 978-2-8128-0006-1. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb42625458t",
+    "new_work": "Siesta",
+    "medium": "manhwa",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb42625458t",
+    "reason": "BnF 'Siesta', Lee Young-Yoo (700), 454 'Si e sŭ t'a' / 시에스타, Clair de lune 2012. The 'duplicate' cb42755981h (978-2-35325-451-4) is really vol 2: 454 $h 2 and its own summary, but 200 $h wrongly says 1. Line = vol 1 978-2-35325-381-4 + vol 2 978-2-35325-451-4. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2023944000",
+    "new_work": "See You in My 19th Life",
+    "medium": "manhwa",
+    "source_url": "https://lccn.loc.gov/2023944000",
+    "reason": "LoC 2023944000, Ize Press 2024-, v.1-11 (9798400901096 ... 9798400904752): 008/24 = '6' (comics/graphic novels), single creator JeongHye Lee (author-artist). No catalogue work (searched '19th', 'Leben', Korean title).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2023949821",
+    "new_work": "The Uncanny Counter",
+    "medium": "manhwa",
+    "source_url": "https://lccn.loc.gov/2023949821",
+    "reason": "LoC 2023949821, Ize Press 2024-, v.1-5 (9798400901300 ... -901386): 'The Uncanny Counter / E Jang', 008/24 '6' (comics); the webtoon behind the TV drama. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2026942565",
+    "new_work": "Reunion",
+    "medium": "manhwa",
+    "source_url": "https://lccn.loc.gov/2026942565",
+    "reason": "LoC 2026942565, Ize Press 2026, v.1-5 (9798400905650 ... -905735): 'Reunion / DeulSum, 2coin', 700 DeulSum illustrator (prelim record, no 008 comic code). Publisher/press coverage: BL webtoon serialized on Manta, Ize print in 5 volumes (yenpress.com/series/reunion). No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2026945560",
+    "new_work": "Merry Marbling",
+    "medium": "manhwa",
+    "source_url": "https://lccn.loc.gov/2026945560",
+    "reason": "LoC 2026945560, Ize Press 2026, v.1-4: 'Merry Marbling / Pengki' (prelim record). Yen Press / ANN: BL webcomic from Lezhin, Korean print by Haksan; Ize print edition. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2026945567",
+    "new_work": "On the Way to Meet Mom",
+    "medium": "manhwa",
+    "source_url": "https://lccn.loc.gov/2026945567",
+    "reason": "LoC 2026945567, Ize Press 2026, v.1-2 (9798400905933, -905940), 'On the Way to Meet Mom / Gomyang' (prelim). Ize announced it as a webcomic print edition (Sakura-Con 2026). Row 81 is the German C Lines edition (DNB 1423380983, 'Mit farbigen Zeichnungen', 240 'On the Way to Meet Mom'). No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2026949885",
+    "new_work": "Footsteps in the Snow",
+    "medium": "manhwa",
+    "source_url": "https://lccn.loc.gov/2026949885",
+    "reason": "LoC 2026949885, Ize Press 2027, one volume (9798400907234), 'Footsteps in the Snow / SAISA' (prelim, no 008 comic code). Ize/Yen Press announcement (Anime Expo 2026): a complete single-volume webtoon from WEBTOON. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:131420646X",
+    "new_work": "Ouroboros (Songhyel)",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/131420646X",
+    "reason": "DNB set 131420646X, papertoons 2023-2024, 6 vols (9783910530294 ... 9783989500198): 240 'U lo bo lo seu', Songhyel (Verfasser + Künstler), 'Boys love', 655 Comic, 041 $h kor. Candidate w_eb90e6f65aca Ouroboros is the JAPANESE police manga (ja line rl_e463915dea2b, AniList 50266) -- a DIFFERENT series; the JP guard was right to stop the link.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1380595053",
+    "new_work": "Bastard (Carnby Kim)",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/1380595053",
+    "reason": "DNB Manhwa Cult 2026, vols 1-5 (9783989491069 ... -491106): 240 후레자식, Carnby Kim (ISNI), 700 Hwang Youngchan Illustrator. Candidate w_8784db47236d Bastard!! is Kazushi Hagiwara's JAPANESE manga -- a DIFFERENT series. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:90946048",
+    "new_work": "A New Account of World Tales",
+    "medium": "manhua",
+    "source_url": "https://lccn.loc.gov/90946048",
+    "reason": "LoC 90946048: 'edited and illustrated by Tsai Chih Chung', Asiapac (Singapore) 1990, 300 'chiefly ill.', 651 'China -- History -- Three kingdoms / Jin dynasty -- Comic books, strips, etc.'. A Taiwanese comic adaptation of the 5th-century classic: a manhua. (The builder's comic_signal reads 650/655 only, so this 651 $v went unseen.) No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:131455364X",
+    "new_work": "The Ravages of Time",
+    "medium": "manhua",
+    "source_url": "https://d-nb.info/131455364X",
+    "reason": "DNB Chinabooks E. Wolf 2025-, vols 1-5 Deluxe-Ausgabe (9783038870210 ... -870258): 240 'Huo Feng Liao Yuan', 100 Chan, Mou, 041 $h chi -- Chan Mou's Hong Kong manhua. No catalogue work (searched 'Ravages', 'Feng huo').",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1422829146",
+    "new_work": "One Room TA",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/1422829146",
+    "reason": "DNB papertoons 2027, vols 1-2 (9783989503588, -503595): 'One Room TA - Ein Zimmer für zwei', Jibung, 240 원룸 조교님, 245 $b 'Die Vorlage zur Boys Love Animeserie'. Not FR 'Un assistant de rêve' (w_0d8bb328459f = It's Just a Dream, Right?! by White Eared). No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1422470431",
+    "new_work": "Like Mother, Like Daughter",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/1422470431",
+    "reason": "DNB 1422470431: 'Like Mother like Daughter 1', YIDAHM, 240 똑 닮은 딸, Manhwa Cult 2027, 340 pp, 9783757309916. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:142282862X",
+    "new_work": "Legroom",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/142282862X",
+    "reason": "DNB 142282862X: 'Legroom', Dacto, 240 '(성비단 견공주의) 창 없는 방', papertoons 2027, 400 pp, 9783989502529. Ize Press also licensed 'Legroom' as a manhwa (Anime Expo 2026 announcement). No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1423380983",
+    "new_work": "On the Way to Meet Mom",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/1423380983",
+    "reason": "DNB 1423380983: 'On the Way to Meet Mom 1', Gomyang, 240 'On the Way to Meet Mom', C Lines / Carlsen 2027, 320 pp 'Mit farbigen Zeichnungen', 9783551632579. Same creator and title as row 48 (Ize Press).",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:987458299",
+    "new_work": "Bibimtoon",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/987458299",
+    "reason": "DNB 987458299: 'Bibimtoon : Cartoon', Seung Woo Hong, Lit 2008, 342 S. überw. Ill., 041 $h kor, 490 'Koreanische Bibliothek ; Bd. 5'. The Korean newspaper comic strip collected. The line was named after the publisher's series 'Koreanische Bibliothek' instead of the title -- rename it 'Bibimtoon'. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:993981321",
+    "new_work": "Pure Love",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/993981321",
+    "reason": "DNB 993981321: 'Pure love : boys love', 'Hye-Jin Shim ...', Tokyopop 2009, 337 S. überw. Ill., 'Ein Tokyopop-Manhwa', 041 $h kor. The '...' and MangaUpdates (series id 3272, 'Pure Love' anthology vol 2 'Boy's Love', a story by Shim Hye-Jin) point to an anthology, not a one-creator series. No catalogue work.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb39026833n",
+    "cluster_with": "bnf:ark:/12148/cb411775547",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb411775547",
+    "why": "High School (Baljak, Jeon Sang-young / Kim Young-oh): the 2003-05 Tokebi edition and the 2007-08 nouvelle edition are one work",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb411775547",
+    "cluster_with": "bnf:ark:/12148/cb40990086f",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb40990086f",
+    "why": "High School: BnF files the nouvelle edition's volume 1 under another series record",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2026945567",
+    "cluster_with": "dnb:1423380983",
+    "source_url": "https://d-nb.info/1423380983",
+    "why": "On the Way to Meet Mom (Gomyang): the EN Ize Press and DE C Lines editions are one work",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1346816697",
+    "out_of_scope": true,
+    "source_url": "https://d-nb.info/1346816697",
+    "reason": "not a comic: DNB vols 1-3 Bramble 2025-2026 (9783426563786, -563809, -563823): 240 'Zhen hun', 245 'Seelenwächter', 490 'Guardian', author Priest, 041 $h chi, 655 Fiktionale Darstellung -- a prose danmei novel. Candidate w_e43eb58a1767 Guardians of the Video Game is unrelated. No comic adaptation of Zhen Hun found (adaptations: 2018 web series, audio drama), so out under the stated scope; the build would hold ",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2022031961",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2022031961",
+    "reason": "not a comic: LoC 2022031961: 'Whale' (Korae) by Cheon Myeong-kwan, Archipelago Books 2023, 655 Satirical literature / Novels -- a literary novel with no comic. Candidate w_8281dfd3da3b Whale Star: The Gyeongseong Mermaid is unrelated.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2023001719",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2023001719",
+    "reason": "not a comic: LoC 2023001719: 'Phantom pain wings = Nalgae hwansangt'ong' by Kim Hyesoon, New Directions 2023, 655 Poetry. Candidate w_20fb0360bb52 Phantom (Tokebi manhwa by Lee Ki-hoon) is unrelated.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2001000469",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2001000469",
+    "reason": "not a comic: LoC 2001000469: 'The wonderful story of creation', Magdalena Kim, Pauline Books 2001, 650 Bible stories / Creation -- children's religious picture book.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2003063282",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2003063282",
+    "reason": "not a comic: LoC 2003063282: Korean art catalogue (Fitzwilliam Museum), 650 Pottery, Korean -- Catalogs.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2005019684",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2005019684",
+    "reason": "not a comic: LoC 2005019684: 'A topography of Confucian discourse', 650 Philosophy, Confucian -- academic.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2006014804",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2006014804",
+    "reason": "not a comic: LoC 2006014804: 'The mirror of zen', 650 Zen Buddhism -- religion.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2007433342",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2007433342",
+    "reason": "not a comic: LoC 2007433342: 'Essential Korean art', 650 Painting, Korean -- art history.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2010032869",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2010032869",
+    "reason": "not a comic: LoC 2010032869: 'The memoirs of Hun Pong', 655 Biographies -- memoir.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2010528772",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2010528772",
+    "reason": "not a comic: LoC 2010528772: 'The toad bridegroom & other fantastic tales retold', 650 Children's stories, Korean / Tales -- illustrated folk tales, not a comic.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2010681087",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2010681087",
+    "reason": "not a comic: LoC 2010681087: 'Korean art treasures from the Ho-am museum', 655 Catalogs -- art catalogue.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2011395958",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2011395958",
+    "reason": "not a comic: LoC 2011395958: 'The sound of water, the sound of wind', Zen master Bopjong, 650 Religious life -- Buddhism; essays.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2012369952",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2012369952",
+    "reason": "not a comic: LoC 2012369952: 'Life on the edge of the DMZ', Lee Si-woo -- travel / essays.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2022035314",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2022035314",
+    "reason": "not a comic: LoC 2022035314: 'Voices of the Korean comfort women', Routledge, 655 Biographies -- history / oral history.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:73170573",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/73170573",
+    "reason": "not a comic: LoC 73170573: 'Some problems in public administration in developing countries', East-West Center 1966 -- academic.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:77355503",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/77355503",
+    "reason": "not a comic: LoC 77355503: 'The Korean Revolution Museum' (album, North Korea, 600 Kim Il-sung) -- propaganda photo album.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:78051351",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/78051351",
+    "reason": "not a comic: LoC 78051351: 'Half past four : poems for children', Yoon Suk-joong, 650 Children's poetry, Korean -- poetry.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:81085408",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/81085408",
+    "reason": "not a comic: LoC 81085408: 'Chun Doo Hwan, man of destiny', 650 Presidents -- Biography.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:89039219",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/89039219",
+    "reason": "not a comic: LoC 89039219: 'Silver Stallion : a novel of Korea' (Kalssam), Ahn Junghyo, Soho Press 1990, 650 Korean War -- Fiction: a literary novel with no comic.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:98043093",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/98043093",
+    "reason": "not a comic: LoC 98043093: 'Polishing the diamond, enlightening the mind', Master Jae Woong Kim, 650 Religious life -- Buddhism.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1306104874",
+    "out_of_scope": true,
+    "source_url": "https://d-nb.info/1306104874",
+    "reason": "a collector's variant of volume 9 of the shipped Raeliana line (row 4); DNB 1306104874: Raeliana vol 9 'Die Wahl', 250 'Deutsche Ausgabe, 1. Auflage, [Collectors Edition]', 9783753921273, Broschur in Behältnis EUR 30, 300 $e Schuber + Schlüsselanhänger + Stickerbogen + Artprint. Same text as row 4's vol 9 (9783753921242, 270 pp). A collector's variant of one volume, not a line of its own.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1423776267",
+    "out_of_scope": true,
+    "source_url": "https://d-nb.info/1423776267",
+    "reason": "Solo Leveling: Ragnarok Collector's Edition 03, a variant of the regular volume 3 (row 13's line); DNB 1423776267: 'Solo Leveling: Ragnarok Collector's Edition 03', 9783753951393, EUR 32, 300 $e 1 Taschenbuch und 1 gedrucktes Begleitmaterial; same creators as row 13. The regular vol 3 (9783753951362) is in row 13. Goes with the Collector's Edition 01/02 records found inside row 13 (9783753945422, 9783753950839), not a regular line.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "bnf:ark:/12148/cb46910428j",
+    "out_of_scope": true,
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb46910428j",
+    "reason": "collector's / special editions of volumes 4, 15 and 17 of the shipped FR Solo Leveling line rl_aaece5b64e81; BnF same series $0 46980723 as the shipped line: cb46910428j vol 4 205 'Éd. collector', 978-2-38288-093-7, 'br. dans une boîte' + phone holder; cb476801906 vol 15, 978-2-38288-360-0, 21.90 EUR + 3 plastic weapons; cb47689018c vol 17, 978-2-38288-417-1, 'étui' containing manga vol 17 + the novel vol 2. Regular vols 4/15/17 are already on rl_aaece5b6",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "dnb:1423772490",
+    "out_of_scope": true,
+    "source_url": "https://d-nb.info/1423772490",
+    "reason": "its one volume (Unholy Blood 06, 9783753934150) is added to the shipped line rl_a56b5bca7ffe by a line-volumes entry; DNB 1423772490: 'Unholy Blood 06 : Die Rache der Vampirin', Lina Im, Altraverse 2027 (263 202702), 490 'Unholy Blood. Die Rache der Vampirin ; 6', 9783753934150. The shipped line rl_a56b5bca7ffe (dnb:137096210X) holds vols 1-5 = 9783753934105, -112, -129, -136, -143: vol 6 is the next ISBN of the same block, same publisher, author and format.",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_a56b5bca7ffe",
+    "source_url": "https://d-nb.info/1423772490",
+    "reason": "Unholy Blood 06 (Lina Im, Altraverse 2027): DNB 1423772490, 490 'Unholy Blood. Die Rache der Vampirin ; 6'; the ISBN is the next of the block of volumes 1-5 on this line (9783753934105 .. -143)",
+    "checked": "2026-12-02",
+    "volumes": [
+      {
+        "number": "6",
+        "isbn13": "9783753934150"
+      }
+    ]
+  },
+  {
+    "line": "rl_d97105862833",
+    "join_into": "rl_680a0dd19ff1",
+    "source_url": "https://catalogue.bnf.fr/ark:/12148/cb40990086f",
+    "reason": "High School (Baljak), the 2007-08 nouvelle edition: BnF files its volume 1 (cb40990086f) under another series record than volumes 2-10 (cb411775547); one edition, the 9-volume line survives",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_d5f72482aae2",
+    "medium": "novel",
+    "source_url": "https://www.kbooks.fr/",
+    "reason": "Solo Leveling (Roman web), Delcourt / Kbooks: Chugong's web novel in 350-385-page volumes (978-2-38288-080-7 ..), not the manhwa (which ships as rl_aaece5b64e81); tagged manga upstream",
+    "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_9b1b69f3fbd3",
+    "join_into": "rl_28264ba6dada",
+    "source_url": "https://d-nb.info/1324071982",
+    "reason": "Heaven Official's Blessing, Chinabooks' STARember manhua: volumes 5 and 7 (245 $b 'Band 5 (Manhua)' / 'Band 7 (Manhua)', 978-3-03887-033-3 / -051-7) carry the series in 490 without $v and formed a line of their own; one edition with volumes 1-4 and 6 (978-3-03887-029-6 ..)",
+    "checked": "2026-12-02"
   }
 ]
