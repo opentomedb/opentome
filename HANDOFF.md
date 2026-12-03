@@ -1,6 +1,29 @@
 # HANDOFF — OpenTome
 
-## 2026-12-01 night (6) — channel 5 PUBLISHED; the review round's CI green, its publish waits on Nick; a line-volumes correction shape (d40af59, LOCAL)
+## 2026-12-02 evening (7) — the review round PUBLISHED as opentome-2026-12-03; d40af59 pushed, CI green, no publish needed for it
+
+- **Published:** Nick dispatched 47005469237 on e0a520b -> `opentome-2026-12-03` (sha256 a0a0fb27…, 33,357,824 B,
+  13,256 series / 122,960 volumes, DE 1,873 lines / 14,951 volumes). Checked against the 12-02 carry: 121 lines + 561
+  volumes added, no line or volume id gone, redirects 5,758 unchanged; all 135 link_work entries ship under their work
+  (dnb:117083941X has no line of its own: merged into the main German Slime line rl_c58d6ee6da7e, as since 11-30).
+  Mangarr MetadataUpdate command 489947, file sha matches; FlightLog ledger 18:54 CST + backups
+  `mangarr-manga-metadata.sqlite.before-20261203-review`, `LEDGER.md.20261203-review`. Local carry =
+  build/manga-metadata.sqlite (a0a0fb27); the 12-02 file stays as .published-20261202-ch5.
+- **d40af59 + e87de31 pushed to both remotes** once the publish had checked out e0a520b. Build-only 47005524937 green:
+  the same numbers, `line volumes added 0`, both line-volume contract rules ok, moved 0, newly stalled 0, library gate
+  ok. **No publish for it:** the shape adds nothing until its first entry, and a publish now would hand Mangarr an
+  identical catalogue under a new sha. The next publish with a data change carries it.
+- **A new edition split from this round:** the German Slime spin-off Trinity in Tempest ships as two lines of the work,
+  dnb:1344306934 (vols 1-5, 7-9, rl_504866c1c333) and dnb:142176606X (vol 10, rl_f21bf3aa77ef, "Meine Wiedergeburt als
+  Schleim. Das Leben im Land der Daemonen"). Add it to follow-up (1) of (5). Vol 6 is missing from the first line (a
+  line-volumes candidate once checked against DNB).
+- **Community:** #corrections has nothing open (both active threads end with our 12-01 14:35Z reply; no new threads or
+  GitHub issues since). The 12-02 08:00 digest failed on a DNS lookup (one-off; a manual --dry-run showed nothing
+  missed).
+- **Next:** the 3 name links of (5) (Akira, Berserk, 7th Time Loop), then the KR/CN review queue (84), the DNB
+  edition-split join, the Tower correction form for the line-volumes shape.
+
+## 2026-12-01 night (6) — channel 5 PUBLISHED; a line-volumes correction shape (d40af59) — **review round PUBLISHED, d40af59 pushed + CI green** (see (7))
 
 - **Published:** Nick dispatched 46801876262 on b0f1312 -> `opentome-2026-12-02` (sha256 ba84c6ce…, 13,135 series /
   122,399 volumes, DE 14,390; German Detektiv Conan 1-108). Mangarr MetadataUpdate command 487624, file sha matches;
@@ -21,7 +44,7 @@
   corrected ISBN. **Next for it:** the Tower browser correction form (web/) writing this shape; its first real entries
   (#corrections "missing volume" reports).
 
-## 2026-12-01 night (5) — the German review queue linked by hand, the stale cluster_with entries — **PUSHED (e0a520b); build-only CI green; publish waits on Nick** (see (6))
+## 2026-12-01 night (5) — the German review queue linked by hand, the stale cluster_with entries — **PUBLISHED 2026-12-03 00:52Z as opentome-2026-12-03** (see (7))
 
 Nick: "The main concern was the corrections and what can be fixed" -> my order (review queue, a missing-volume
 correction shape, the stale entries) -> "Push", "Go", "Confirm if you can". Pushed c582ebe..b0f1312 (github; forgejo
