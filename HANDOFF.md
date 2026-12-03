@@ -1,6 +1,13 @@
 # HANDOFF — OpenTome
 
-## 2026-12-02 night (8) — the close-out round: splits joined, the KR/CN queue settled, waiting links, two parser gaps — **PUSHED (010d2d1 + this); build-only CI, then publish waits on Nick**
+## 2026-12-02 night (8) — the close-out round: splits joined, the KR/CN queue settled, waiting links, two parser gaps — **PUBLISHED 2026-12-03 05:13Z as opentome-2026-12-03** (same label, third build). Nothing owed; the open findings below wait on a source or a new shape.
+
+**Published.** Build-only run 47026816418 green on 0ced818, then Nick's dispatch 47039815098 (same commit): sha256
+`ebff1de9…`, 33,402,880 B, 13,299 series / 123,266 volumes, carried from 59e450b8: no id gone, redirects 5,758 ->
+5,772, all 10 joins applied, identical to the local build except Berserk Max (DE) vol 21's date type (CI `published`,
+local cache `digital`; the same split was in the 01:36Z artifact, a cache difference). Mangarr on it 05:14Z
+(MetadataUpdate 490419; FlightLog entry + backup `mangarr-metadata-closeout-20261203/`). Carry now
+build/manga-metadata.sqlite = .published-20261203c.
 
 Nick: "If you do those four items that will close out all known open issues?" -> "Go". **Review round:** a fresh opus
 review of 8e31bb5 (CI green) found 3 critical faults that only the build AFTER the publish shows (C1 --check
