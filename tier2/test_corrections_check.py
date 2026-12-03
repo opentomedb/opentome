@@ -327,6 +327,58 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(TA.line_volume_value_misses(art, cat, {"v_a", "v_b", "v_c"}),
                          [("v_b", "release_date", "2021-07", None), ("v_c", "page_count", "100", None)])
 
+    # -- join (2026-12-02): one edition a library split into two lines
+    JN = {"line": "rl_bbbbbbbbbbbb", "join_into": "rl_aaaaaaaaaaaa", "source_url": "https://d-nb.info/1", "checked": "2026-12-02"}
+
+    def test_join_resolves(self):
+        code, out = self.check(self.corrections(lines=[self.JN]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 join", out)
+
+    def test_join_not_one_edition_fails(self):
+        for frag in ("rl_cccccccccccc", "rl_dddddddddddd", "rl_eeeeeeeeeeee"):    # other work, medium, language
+            with self.subTest(frag=frag):
+                code, out = self.check(self.corrections(lines=[dict(self.JN, line=frag)]))
+                self.assertEqual(code, 1, out)
+                self.assertIn("one edition", out)
+
+    def test_join_survivor_must_be_published(self):
+        code, out = self.check(self.corrections(lines=[dict(self.JN, join_into="rl_999999999999")]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("STALE CORRECTION", out)
+
+    def test_join_fragment_not_published_is_noted(self):
+        # a fragment a link_work in the same pull request links first, or one that never shipped
+        code, out = self.check(self.corrections(lines=[dict(self.JN, line="rl_123456789abc")]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("not in the published artifact", out)
+
+    def test_join_mistakes_fail(self):
+        for what, lines, word in (("itself", [dict(self.JN, line="rl_aaaaaaaaaaaa")], "itself"),
+                                  ("a chain", [self.JN, dict(self.JN, line="rl_aaaaaaaaaaaa", join_into="rl_cccccccccccc")],
+                                   "final line"),
+                                  ("no source", [{k: v for k, v in self.JN.items() if k != "source_url"}], "source_url"),
+                                  ("another shape's key", [dict(self.JN, medium="manga")], "medium")):
+            with self.subTest(what=what):
+                code, out = self.check(self.corrections(lines=lines))
+                self.assertEqual(code, 1, out)
+                self.assertIn(word, out)
+
+    def test_contract_join_misses(self):
+        # a joined fragment must not ship as a line of its own (its published ids redirect to the survivor's)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "test_artifact", os.path.join(os.path.dirname(HERE), "export", "test_artifact.py"))
+        TA = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(TA)
+        art = sqlite3.connect(":memory:")
+        art.executescript("""CREATE TABLE series (tome_id TEXT);
+                             INSERT INTO series VALUES ('rl_surv'); INSERT INTO series VALUES ('rl_still');""")
+        J = {"source_url": "x", "checked": "x"}
+        self.assertEqual(TA.join_misses(art, [dict(J, line="rl_gone", join_into="rl_surv"),
+                                              dict(J, line="rl_still", join_into="rl_surv"),
+                                              {"line": "rl_still", "medium": "manhwa"}]), ["rl_still"])
+
     def test_line_volumes_isbn_on_another_volume_fails(self):
         # an English line (the fixture's rl_eee), and an English ISBN a published volume (v_111) already carries
         code, out = self.check(self.corrections(lines=[dict(self.LV, line="rl_eeeeeeeeeeee",

@@ -66,6 +66,8 @@ def _corrected_lines():
             out.add(CORR._id("rl_", e["work"], e["medium"], e["market"].upper(), e["name"].strip()))
         if e.get("origin_line"):
             out.add(e["origin_line"])
+        if e.get("join_into"):                  # a join's survivor (2026-12-02): 5b folds the fragment into it
+            out.add(e["join_into"])
     return out
 
 

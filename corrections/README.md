@@ -492,6 +492,40 @@ The contract test (`export/test_artifact.py`) asserts that every volume of every
 ("line-volume corrections missing from the artifact"), and that every value an entry wrote ships as written
 ("line-volume correction values not shipped as written").
 
+### `lines.json` — `line` + `join_into`: one edition split across two lines (an eighth entry shape, same file)
+
+A library sometimes files one edition under two set records: a later volume under a new set after a subtitle
+change, or a volume catalogued without its set link. The catalogue then ships one edition as two lines of the same
+work (volumes 1-9 as one line, volume 10 as another). A join folds the fragment into the line it belongs to.
+
+```json
+[
+  {
+    "line": "rl_f21bf3aa77ef",
+    "join_into": "rl_504866c1c333",
+    "source_url": "https://d-nb.info/142176606X",
+    "reason": "volume 10 of the same Altraverse edition, filed under a second DNB set record",
+    "checked": "2026-12-02"
+  }
+]
+```
+
+Required: `line` (the fragment's `tome_id`), `join_into` (the survivor's), `source_url`, `checked`. Optional:
+`reason`. Any other key is refused.
+
+- **Which line survives.** The published one, when only one of the two has shipped (a published id stays put, even
+  a one-volume line's); otherwise the line with more volumes. The entry names it, so a later volume never flips it.
+- **One edition only.** The two lines must have the same work, market and medium, and a number both hold must carry
+  the same ISBN on both. Anything else is refused and nothing is joined: two editions, or a record missing its ISBN.
+- **Final.** A survivor may not itself be joined into another line, a line may not be joined twice, and a line may
+  not be joined into itself. A shipped join is a published redirect; undoing it is a new correction, not a deletion.
+- **Applied at 5b**, after the medium and market overrides and before line-volumes entries (which may add to the
+  survivor). The fragment's volumes move under the survivor's ids and its line goes; stage 7b redirects every
+  published id of the fragment to the survivor. A fragment the build does not have (DNB joined the set itself, or a
+  pull request's own `link_work` links it first) is reported as stale and not failed; a survivor the build does not
+  have stops the build.
+- `export/test_artifact.py` fails when a joined fragment still ships as a line of its own.
+
 ### `anilist.json` — a hand-checked AniList id for a line
 
 For a line `export/resolve_anilist.py` binds to the wrong AniList entry, where no

@@ -279,6 +279,18 @@ except KeyError as err:
 finally:
     corr.DIR = _saved_dir
 
+# a join entry (2026-12-02) names two lines the corrections own: 4b2 must fold neither before 5b joins them
+_j_dir = tempfile.mkdtemp(prefix="cm-join-")
+with open(os.path.join(_j_dir, "lines.json"), "w", encoding="utf8") as f:
+    f.write('[{"line": "rl_jf0000000001", "join_into": "rl_js0000000001", "source_url": "https://example.test/j",'
+            ' "checked": "2026-12-02"}]')
+_saved_dir, corr.DIR = corr.DIR, _j_dir
+try:
+    eq("a join entry's fragment and survivor are corrected lines", CM._corrected_lines(),
+       {"rl_jf0000000001", "rl_js0000000001"})
+finally:
+    corr.DIR = _saved_dir
+
 print()
 if FAILS:
     print("%d FAILED: %s" % (len(FAILS), FAILS))

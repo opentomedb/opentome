@@ -246,6 +246,8 @@ def run(path):
     rule("line corrections missing from the artifact", missing_line)
     lv_misses = line_volume_misses(db, corr._read("lines.json"))
     rule("line-volume corrections missing from the artifact", len(lv_misses), str(lv_misses[:5]))
+    j_misses = join_misses(db, corr._read("lines.json"))
+    rule("join corrections not applied (the joined line still ships)", len(j_misses), str(j_misses[:5]))
 
     missing_medium = 0
     for e in corr._read("lines.json"):
@@ -856,6 +858,14 @@ def run_dnb(path, catalogue):
                             sum(1 for l in labels if l["expected_work"])))
     for m in misses:
         print("        labelled wrong: %s -> %s (expected %s)" % m)
+
+
+def join_misses(db, entries):
+    """-> [fragment line id] of the lines.json join entries whose fragment still ships as a line of its own (its
+    volumes belong to the survivor; 7b redirects its published ids there)."""
+    return [str(e["line"]).strip() for e in entries
+            if isinstance(e, dict) and "join_into" in e and "line" in e
+            and db.execute("SELECT 1 FROM series WHERE tome_id=?", (str(e["line"]).strip(),)).fetchone()]
 
 
 def run_link_work(catalogue):

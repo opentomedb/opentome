@@ -3,7 +3,7 @@
 Every case here is a shape that was measured in the corpus and mis-handled
 before (docs/cleanup-v2.md). No network: everything is synthetic wikitext.
 """
-import os, sys
+import contextlib, io, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wikipedia_volumes import parse_date, canon_number, parse_volumes, parse_chapters, _is_blank, FR_MONTHS, _clean
 from isbn import isbn_market, normalise_isbn
@@ -931,6 +931,57 @@ try:
 except ValueError as err:
     got = ("ValueError", str(err)[:60])
 eq("line volumes: a market override later in the file is applied first", got, ("EN", "9781645050100"))
+
+# ---- join (2026-12-02): one edition a library split into two lines -> the fragment folds into the survivor ----
+def _jline(rid, work="w_t", market="DE", medium="manga"):
+    cdb.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,'x','x')", (rid, work, medium, market, {"DE": "de", "EN": "en"}[market]))
+def _jvol(rid, num, isbn):
+    cdb.execute("INSERT INTO volume(id,release_line_id,number,isbn13,created_at,updated_at) VALUES(?,?,?,?,'x','x')",
+                (corr._id("v_", rid, num), rid, num, isbn))
+_jline("rl_j_surv"); _jvol("rl_j_surv", "1", "9783753900018"); _jvol("rl_j_surv", "2", "9783753900025")
+_jline("rl_j_frag"); _jvol("rl_j_frag", "2", "9783753900025"); _jvol("rl_j_frag", "3", "9783753900032")
+JOIN = {"line": "rl_j_frag", "join_into": "rl_j_surv", "source_url": "https://example.test/set", "checked": "2026-12-02"}
+corr.apply_line_corrections(cdb, entries=[JOIN, dict(LV, line="rl_j_surv", volumes=[{"number": "4", "isbn13": "9783753900049"}])],
+                            verbose=False)
+eq("join: the fragment's volumes are the survivor's now (the same ISBN dropped, a new number moved under its id)",
+   cdb.execute("SELECT id, number, isbn13 FROM volume WHERE release_line_id='rl_j_surv' ORDER BY number").fetchall(),
+   [(corr._id("v_", "rl_j_surv", n), n, i) for n, i in
+    (("1", "9783753900018"), ("2", "9783753900025"), ("3", "9783753900032"), ("4", "9783753900049"))])
+eq("join: the fragment line is gone", cdb.execute("SELECT COUNT(*) FROM release_line WHERE id='rl_j_frag'").fetchone()[0], 0)
+eq("join: idempotent (a second run finds the fragment gone and the survivor whole)",
+   (corr.apply_line_corrections(cdb, entries=[JOIN], verbose=False) is not None,
+    cdb.execute("SELECT COUNT(*) FROM volume WHERE release_line_id='rl_j_surv'").fetchone()[0]), (True, 4))
+_jline("rl_j_s2"); _jvol("rl_j_s2", "1", "9783753900056")
+_jline("rl_j_f2"); _jvol("rl_j_f2", "1", "9783753900018")
+_jline("rl_j_f3"); _jvol("rl_j_f3", "1", None)
+_jline("rl_j_en", market="EN")
+_jline("rl_j_ln", medium="light_novel")
+for label, bad in (("a number both lines hold under different ISBNs", dict(JOIN, line="rl_j_f2", join_into="rl_j_s2")),
+                   ("a number both hold, one without an ISBN", dict(JOIN, line="rl_j_f3", join_into="rl_j_s2")),
+                   ("another market", dict(JOIN, line="rl_j_en", join_into="rl_j_s2")),
+                   ("another medium", dict(JOIN, line="rl_j_ln", join_into="rl_j_s2")),
+                   ("a line joined into itself", dict(JOIN, line="rl_j_s2", join_into="rl_j_s2")),
+                   ("a survivor not in the catalogue", dict(JOIN, line="rl_j_f2", join_into="rl_000000000000")),
+                   ("an entry without a source", {k: v for k, v in JOIN.items() if k != "source_url"})):
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            corr.apply_line_corrections(cdb, entries=[bad], verbose=False)
+        eq("join: %s refused" % label, "no error", "an error")
+    except (ValueError, SystemExit):
+        eq("join: %s refused" % label, True, True)
+eq("join: a refused entry moves nothing",
+   cdb.execute("SELECT COUNT(*) FROM volume WHERE release_line_id IN ('rl_j_f2','rl_j_f3')").fetchone()[0], 2)
+for label, entries in (("a chain (the survivor is joined elsewhere)",
+                        [dict(JOIN, line="rl_j_f2", join_into="rl_j_s2"), dict(JOIN, line="rl_j_s2", join_into="rl_j_surv")]),
+                       ("one fragment joined twice",
+                        [dict(JOIN, line="rl_j_f2", join_into="rl_j_s2"), dict(JOIN, line="rl_j_f2", join_into="rl_j_surv")])):
+    eq("join: %s refused (join_problems)" % label, bool(corr.join_problems(entries)), True)
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    corr.apply_line_corrections(cdb, entries=[dict(JOIN, line="rl_gone_frag", join_into="rl_j_s2")], verbose=False)
+eq("join: a fragment this build does not have is reported, not failed (DNB may have joined the set itself)",
+   "STALE" in out.getvalue() and "rl_gone_frag" in out.getvalue(), True)
 
 # review fixes (2026-12-01): the id every loader gives a number is case-blind and canonical ("01" is "1")
 vex = corr._id("v_", rid, "Ex")

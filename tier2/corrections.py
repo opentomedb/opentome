@@ -73,6 +73,9 @@ ALIAS_KEYS = ("line", "alias", "source_url", "checked")
 # load_line_volume_ids() so a published corrected volume is not retired before 5b brings it back.
 LINE_VOLUMES_KEYS = ("line", "volumes", "source_url", "checked")
 LINE_VOLUMES_ALLOWED = LINE_VOLUMES_KEYS + ("reason", "author")
+# join (2026-12-02): one edition a library split into two lines -- the fragment folds into the survivor
+JOIN_KEYS = ("line", "join_into", "source_url", "checked")
+JOIN_ALLOWED = JOIN_KEYS + ("reason", "author")
 LINE_VOLUME_FIELDS = ("number", "release_date", "release_date_type", "isbn13", "page_count", "title")
 DATE_TYPES = ("on_sale", "published", "digital")
 DATE_FORM = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?\Z")
@@ -514,6 +517,67 @@ def line_volume_problem(v, i, market):
     return None
 
 
+def is_join(e):
+    """A lines.json entry of the join shape: a fragment line folds into the survivor line it names."""
+    return isinstance(e, dict) and "join_into" in e
+
+
+def join_problems(entries):
+    """-> [why] for the join entries of lines.json taken together (apply and --check share it): a key another shape
+    uses, a line joined into itself, a fragment joined twice, and a chain (a survivor that is itself a fragment):
+    each join is one published redirect, so it must be final."""
+    out, frag_at = [], {}
+    joins = [(i, e) for i, e in enumerate(entries) if is_join(e)]
+    for i, e in joins:
+        extra = sorted(k for k in e if k not in JOIN_ALLOWED)
+        if extra:
+            out.append("lines.json[%d]: key(s) %s do not belong to a join entry (it takes %s)"
+                       % (i, ", ".join(extra), ", ".join(JOIN_ALLOWED)))
+        frag, surv = str(e.get("line", "")).strip(), str(e.get("join_into", "")).strip()
+        if frag and frag == surv:
+            out.append("lines.json[%d]: line %s is joined into itself" % (i, frag))
+        if frag in frag_at:
+            out.append("lines.json[%d]: line %s is joined twice (also lines.json[%d])" % (i, frag, frag_at[frag]))
+        frag_at.setdefault(frag, i)
+    for i, e in joins:
+        surv = str(e.get("join_into", "")).strip()
+        if surv in frag_at and frag_at[surv] != i:
+            out.append("lines.json[%d]: survivor %s is itself joined into another line (lines.json[%d]) -- name the "
+                       "final line" % (i, surv, frag_at[surv]))
+    return out
+
+
+def _apply_join(c, e, i):
+    """One join entry -> volumes moved into the survivor (0 when the fragment is not in this build)."""
+    _require(e, JOIN_KEYS, "lines.json", i)
+    frag, surv = str(e["line"]).strip(), str(e["join_into"]).strip()
+    if frag == surv:
+        raise ValueError("lines.json[%d]: line %s is joined into itself" % (i, frag))
+    s_row = c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (surv,)).fetchone()
+    if not s_row:
+        print("\n  STALE CORRECTION -- lines.json[%d]: join survivor %s is not in the catalogue" % (i, surv), flush=True)
+        raise SystemExit(1)
+    f_row = c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (frag,)).fetchone()
+    if not f_row:
+        # DNB may have joined the set itself (the fragment's key is gone; 7b redirects its published ids by ISBN),
+        # or an earlier run of this stage did: reported, not failed, as a stale link_work key is
+        print("  STALE CORRECTION -- lines.json[%d]: join fragment %s is not in this build (already joined, or DNB "
+              "re-keyed it); remove the entry once the survivor %s holds its volumes" % (i, frag, surv), flush=True)
+        return 0
+    if f_row != s_row:
+        raise ValueError("lines.json[%d]: line %s (%s) and survivor %s (%s) differ in work, market or medium -- not "
+                         "one edition" % (i, frag, "/".join(map(str, f_row)), surv, "/".join(map(str, s_row))))
+    have = dict(c.execute("SELECT number, isbn13 FROM volume WHERE release_line_id=?", (surv,)))
+    for num, isbn in c.execute("SELECT number, isbn13 FROM volume WHERE release_line_id=?", (frag,)).fetchall():
+        if num in have and not (isbn and isbn == have[num]):
+            raise ValueError("lines.json[%d]: volume %s is on both %s (%s) and %s (%s) -- not one edition, or one "
+                             "record lacks its ISBN; nothing joined" % (i, num, frag, isbn, surv, have[num]))
+    sys.path.insert(0, os.path.join(ROOT, "tier0"))
+    import carried_ids
+    moved, _dropped = carried_ids.merge_line(c, frag, surv)
+    return moved
+
+
 def line_volumes_problems(entries):
     """-> [why] for the line-volumes entries of lines.json taken together (apply and --check share it): a key
     another shape uses (it would be ignored), and the same (line, number) or the same ISBN twice."""
@@ -625,14 +689,14 @@ def apply_line_corrections(db, entries=None, verbose=True):
     """
     c = db.cursor()
     entries = _read("lines.json") if entries is None else entries
-    problems = line_volumes_problems(entries)
+    problems = join_problems(entries) + line_volumes_problems(entries)
     if problems:
         raise ValueError(problems[0])
-    n_lines = n_vols = n_medium = n_market = n_added = n_superseded = 0
+    n_lines = n_vols = n_medium = n_market = n_added = n_superseded = n_joined = n_moved = 0
     for i, e in enumerate(entries):
         if any(k in e for k in PRE_CREATION):
             continue                    # consumed by 3e / 3f (load_link_work, load_cluster_with, load_review_lines)
-        if is_line_volumes(e):
+        if is_line_volumes(e) or is_join(e):
             continue                    # after every other entry, below: they see the medium / market overrides
         if "volumes" not in e:
             if "medium" in e:
@@ -768,6 +832,11 @@ def apply_line_corrections(db, entries=None, verbose=True):
                                             for x in v["contains"]]), origin))
             n_vols += 1
         n_lines += 1
+    for i, e in enumerate(entries):             # joins next: overrides first, then one edition becomes one line
+        if is_join(e):
+            moved = _apply_join(c, e, i)
+            n_joined += 1
+            n_moved += moved
     for i, e in enumerate(entries):             # line volumes last: a line's medium / market overrides and a line
         if is_line_volumes(e) and not any(k in e for k in PRE_CREATION):    # an entry creates are in place
             w, sk = _apply_line_volumes(c, e, i)
@@ -779,6 +848,7 @@ def apply_line_corrections(db, entries=None, verbose=True):
               % (format(n_lines, ","), format(n_vols, ",")))
         print("  medium overrides applied          %8s" % format(n_medium, ","))
         print("  market overrides applied          %8s" % format(n_market, ","))
+        print("  lines joined                      %8s  (%s volumes moved)" % (format(n_joined, ","), format(n_moved, ",")))
         print("  line volumes added                %8s  (%s superseded or in conflict)"
               % (format(n_added, ","), format(n_superseded, ",")))
     return n_lines
@@ -959,7 +1029,7 @@ def check(directory=DIR, artifact=None):
     def exists(sql, value):
         return db.execute(sql, (value,)).fetchone() is not None
 
-    n_vol = n_line = n_medium = n_market = n_alias = n_link = n_cluster = n_review = n_line_vols = 0
+    n_vol = n_line = n_medium = n_market = n_alias = n_link = n_cluster = n_review = n_line_vols = n_join = 0
     for i, e in entries("volumes.json", VOLUME_KEYS):
         field = str(e["field"])
         if field not in VOLUME_FIELDS:
@@ -1003,6 +1073,7 @@ def check(directory=DIR, artifact=None):
         line_data = []
     # the build refuses a key corrected twice too: a PR that passes must not fail the build
     problems += ["lines.json[%d]: line_key %s corrected twice" % (i, k) for i, k in _corrected_twice(enumerate(line_data))]
+    problems += join_problems([e for e in line_data if isinstance(e, dict)])
     problems += line_volumes_problems([e for e in line_data if isinstance(e, dict)])
     for i, e in enumerate(line_data):
         if not isinstance(e, dict):
@@ -1040,6 +1111,27 @@ def check(directory=DIR, artifact=None):
                 problems.append("lines.json[%d]: link_work %r is not a work id" % (i, e["link_work"]))
             elif not exists("SELECT 1 FROM series WHERE tome_work_id=?", e["link_work"]):
                 stale.append(("lines.json", i, "work %s" % e["link_work"]))
+            continue
+        if is_join(e):
+            try:
+                _require(e, JOIN_KEYS, "lines.json", i)
+            except ValueError as err:
+                problems.append(str(err))
+                continue
+            frag, surv = str(e["line"]).strip(), str(e["join_into"]).strip()
+            s_row = db.execute("SELECT tome_work_id, language, medium FROM series WHERE tome_id=?", (surv,)).fetchone()
+            if not s_row:
+                stale.append(("lines.json", i, "join survivor %s" % surv))
+                continue
+            f_row = db.execute("SELECT tome_work_id, language, medium FROM series WHERE tome_id=?", (frag,)).fetchone()
+            if not f_row:
+                print("  note  lines.json[%d]: join fragment %s is not in the published artifact (a line this pull "
+                      "request links, or one already joined); the build checks it" % (i, frag))
+            elif f_row != s_row:
+                problems.append("lines.json[%d]: %s (%s) and %s (%s) differ in work, language or medium -- not one "
+                                "edition" % (i, frag, "/".join(map(str, f_row)), surv, "/".join(map(str, s_row))))
+                continue
+            n_join += 1
             continue
         if is_line_volumes(e):
             try:
@@ -1223,9 +1315,9 @@ def check(directory=DIR, artifact=None):
         label = db.execute("SELECT value FROM meta WHERE key='gcd_dump'").fetchone()
     except sqlite3.OperationalError:
         label = None
-    print("  corrections check ok: %d volume, %d line, %d line-volume, %d medium, %d market, %d link_work, "
+    print("  corrections check ok: %d volume, %d line, %d line-volume, %d join, %d medium, %d market, %d link_work, "
           "%d cluster_with, %d review, %d alias, %d anilist, %d excluded entries resolve against %s%s"
-          % (n_vol, n_line, n_line_vols, n_medium, n_market, n_link, n_cluster, n_review, n_alias, n_anilist, n_excluded,
+          % (n_vol, n_line, n_line_vols, n_join, n_medium, n_market, n_link, n_cluster, n_review, n_alias, n_anilist, n_excluded,
              os.path.basename(artifact),
              " (%s)" % label[0] if label else ""))
     return 0
