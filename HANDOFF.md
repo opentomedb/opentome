@@ -1,6 +1,6 @@
 # HANDOFF — OpenTome
 
-## 2026-12-02 evening (7) — the review round PUBLISHED as opentome-2026-12-03; d40af59 pushed, CI green, no publish needed for it
+## 2026-12-02 evening (7) — the review round PUBLISHED as opentome-2026-12-03; d40af59 pushed, CI green; the 3 no-title lines (4d8f3e4) — **publish waits on Nick**
 
 - **Published:** Nick dispatched 47005469237 on e0a520b -> `opentome-2026-12-03` (sha256 a0a0fb27…, 33,357,824 B,
   13,256 series / 122,960 volumes, DE 1,873 lines / 14,951 volumes). Checked against the 12-02 carry: 121 lines + 561
@@ -20,8 +20,17 @@
 - **Community:** #corrections has nothing open (both active threads end with our 12-01 14:35Z reply; no new threads or
   GitHub issues since). The 12-02 08:00 digest failed on a DNS lookup (one-off; a manual --dry-run showed nothing
   missed).
-- **Next:** the 3 name links of (5) (Akira, Berserk, 7th Time Loop), then the KR/CN review queue (84), the DNB
-  edition-split join, the Tower correction form for the line-volumes shape.
+- **4d8f3e4 -- the 3 no-title lines of (5), each checked against DNB (checked 2026-12-02):** Akira dnb:1079409297 =
+  Carlsen's 2016 slipcase edition (6 vols), linked as a third German edition, not main (NAME_DUP_OK: three Carlsen
+  editions print "Akira"); 7th Time Loop dnb:1326323997 = Dokico's light novel vol 1 (447 pp), linked as the German
+  light_novel line; Berserk dnb:967726875 NOT linked: its 5 volumes are the gaps of the main German line rl_325c98205e08
+  (same edition) -> volumes.json ISBNs for vols 3-5 + the first real line-volumes entry (vols 20, 21). Local offline
+  rebuild (build/rebuild-names.log): every gate green, line volumes added 2, 13,258 series / 122,969 volumes (+2 / +9),
+  moved 0, library gate ok. Local build kept as build/manga-metadata.sqlite.local-20261202-names; carry restored.
+  **Pushed with this commit; build-only CI, then Nick dispatches the publish** (this one changes data; it also carries
+  d40af59's code).
+- **Next:** the KR/CN review queue (84), the DNB edition-split join, the Tower correction form for the line-volumes
+  shape, the 11 announced links of (5) as DNB publishes them.
 
 ## 2026-12-01 night (6) — channel 5 PUBLISHED; a line-volumes correction shape (d40af59) — **review round PUBLISHED, d40af59 pushed + CI green** (see (7))
 
