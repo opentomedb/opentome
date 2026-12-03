@@ -1,6 +1,6 @@
 # HANDOFF — OpenTome
 
-## 2026-12-02 evening (7) — the review round PUBLISHED as opentome-2026-12-03; d40af59 pushed, CI green; the 3 no-title lines (4d8f3e4) — **publish waits on Nick**
+## 2026-12-02 evening (7) — the review round PUBLISHED as opentome-2026-12-03; d40af59 pushed; the 3 no-title lines (4d8f3e4) — **PUBLISHED 01:36Z (same label, second build)**. Nothing owed.
 
 - **Published:** Nick dispatched 47005469237 on e0a520b -> `opentome-2026-12-03` (sha256 a0a0fb27…, 33,357,824 B,
   13,256 series / 122,960 volumes, DE 1,873 lines / 14,951 volumes). Checked against the 12-02 carry: 121 lines + 561
@@ -27,8 +27,11 @@
   (same edition) -> volumes.json ISBNs for vols 3-5 + the first real line-volumes entry (vols 20, 21). Local offline
   rebuild (build/rebuild-names.log): every gate green, line volumes added 2, 13,258 series / 122,969 volumes (+2 / +9),
   moved 0, library gate ok. Local build kept as build/manga-metadata.sqlite.local-20261202-names; carry restored.
-  **Pushed with this commit; build-only CI, then Nick dispatches the publish** (this one changes data; it also carries
-  d40af59's code).
+  **PUBLISHED:** build-only 47009541759 green on 8b1d670 (= the local numbers), Nick dispatched 47011458220 ->
+  opentome-2026-12-03 again (sha256 59e450b8…, 33,374,208 B, 13,258 series / 122,969 volumes; vs a0a0fb27: lines
+  rl_c242b8587998 + rl_41720635740c and 9 volumes added, no id gone, redirects 5,758). Mangarr MetadataUpdate 490025,
+  file sha matches; FlightLog 19:37 CST + backups `…before-20261203-names`, `LEDGER.md.20261203-names`. Local carry =
+  build/manga-metadata.sqlite (59e450b8; copy .published-20261203b).
 - **Next:** the KR/CN review queue (84), the DNB edition-split join, the Tower correction form for the line-volumes
   shape, the 11 announced links of (5) as DNB publishes them.
 
