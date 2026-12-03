@@ -338,6 +338,12 @@ class CheckTests(unittest.TestCase):
         code, out = self.check(self.corrections(lines=[self.NW, self.OOS, dict(self.LW, medium="manhwa")]))
         self.assertEqual(code, 0, out)
 
+    def test_link_work_to_a_work_a_new_work_entry_creates(self):
+        # a spin-off linked to the work a new_work entry in the same file creates (krcn|<its key>)
+        w = C._id("w_", "krcn", self.NW["line_key"])
+        code, out = self.check(self.corrections(lines=[self.NW, dict(self.LW, link_work=w)]))
+        self.assertEqual(code, 0, out)
+
     def test_review_queue_shape_mistakes_fail(self):
         for what, lines, word in (
                 ("new_work without a medium", [{k: v for k, v in self.NW.items() if k != "medium"}], "medium"),
@@ -395,6 +401,9 @@ class CheckTests(unittest.TestCase):
         code, out = self.check(self.corrections(lines=[self.LW, dict(self.JN, line="rl_123456789abc", join_into=surv)]))
         self.assertEqual(code, 0, out)
         self.assertIn("linked by a link_work entry", out)
+        surv = C._id("rl_", self.NW["line_key"])          # a line a new_work entry in this file creates
+        code, out = self.check(self.corrections(lines=[self.NW, dict(self.JN, line="rl_123456789abc", join_into=surv)]))
+        self.assertEqual(code, 0, out)
 
     def test_join_fragment_not_published_is_noted(self):
         # a fragment a link_work in the same pull request links first, or one that never shipped
@@ -412,6 +421,16 @@ class CheckTests(unittest.TestCase):
                 code, out = self.check(self.corrections(lines=lines))
                 self.assertEqual(code, 1, out)
                 self.assertIn(word, out)
+
+    def test_contract_correction_work_ids(self):
+        # the works new_work entries create (krcn|<key>): the origin and flood gates count only the linker's own
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "test_artifact", os.path.join(os.path.dirname(HERE), "export", "test_artifact.py"))
+        TA = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(TA)
+        self.assertEqual(TA.correction_work_ids({"dnb:1": ("A", "manhwa"), "loc:2": ("B", "manhwa")}),
+                         {C._id("w_", "krcn", "dnb:1"), C._id("w_", "krcn", "loc:2")})
 
     def test_contract_join_misses(self):
         # a joined fragment must not ship as a line of its own (its published ids redirect to the survivor's)

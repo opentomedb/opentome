@@ -1238,7 +1238,9 @@ def check(directory=DIR, artifact=None):
                 problems.append("lines.json[%d]: line_key %r is not a library line key" % (i, e["line_key"]))
             elif not WORK_ID.match(str(e["link_work"])):
                 problems.append("lines.json[%d]: link_work %r is not a work id" % (i, e["link_work"]))
-            elif not exists("SELECT 1 FROM series WHERE tome_work_id=?", e["link_work"]):
+            elif not exists("SELECT 1 FROM series WHERE tome_work_id=?", e["link_work"]) and e["link_work"] not in {
+                    _id("w_", "krcn", str(x["line_key"]).strip()) for x in line_data
+                    if isinstance(x, dict) and "new_work" in x and "line_key" in x}:
                 stale.append(("lines.json", i, "work %s" % e["link_work"]))
             continue
         if is_join(e):
@@ -1250,10 +1252,10 @@ def check(directory=DIR, artifact=None):
             frag, surv = str(e["line"]).strip(), str(e["join_into"]).strip()
             s_row = db.execute("SELECT tome_work_id, language, medium FROM series WHERE tome_id=?", (surv,)).fetchone()
             linked_here = {_id("rl_", str(x["line_key"]).strip()) for x in line_data
-                           if isinstance(x, dict) and "link_work" in x and "line_key" in x}
+                           if isinstance(x, dict) and ("link_work" in x or "new_work" in x) and "line_key" in x}
             if not s_row and surv in linked_here:
-                print("  note  lines.json[%d]: join survivor %s is a line linked by a link_work entry in this file, not "
-                      "published yet; the build checks the join" % (i, surv))
+                print("  note  lines.json[%d]: join survivor %s is a line linked by a link_work entry in this file (or "
+                      "a new_work's), not published yet; the build checks the join" % (i, surv))
                 n_join += 1
                 continue
             if not s_row:

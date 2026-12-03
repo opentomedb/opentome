@@ -860,12 +860,33 @@ def run_dnb(path, catalogue):
         print("        labelled wrong: %s -> %s (expected %s)" % m)
 
 
+def correction_work_ids(new_works):
+    """-> the work ids lines.json new_work entries create ({line key: (title, medium)} -> {krcn|<key>}): a person
+    checked their origin and comic signal, so the origin and flood gates count only the works the linker makes."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "schema"))
+    from load import _id
+    return {_id("w_", "krcn", k) for k in new_works}
+
+
 def join_misses(db, entries):
     """-> [fragment line id] of the lines.json join entries whose fragment still ships as a line of its own (its
     volumes belong to the survivor; 7b redirects its published ids there)."""
     return [str(e["line"]).strip() for e in entries
             if isinstance(e, dict) and "join_into" in e and "line" in e
             and db.execute("SELECT 1 FROM series WHERE tome_id=?", (str(e["line"]).strip(),)).fetchone()]
+
+
+def announced_only(cat):
+    """-> {library line key} whose every member is an announcement held for the future (dnb_member / krcn_member
+    fate held_future): an absorbed line with nothing to ship yet, which links by itself once a volume is published."""
+    fates = collections.defaultdict(set)
+    for table in ("dnb_member", "krcn_member"):
+        try:
+            for k, fate in cat.execute("SELECT line_key, fate FROM %s" % table):
+                fates[k].add(fate)
+        except sqlite3.OperationalError:
+            pass
+    return {k for k, f in fates.items() if f == {"held_future"}}
 
 
 def run_krcn_hand(catalogue):
@@ -876,14 +897,21 @@ def run_krcn_hand(catalogue):
     import corrections as CORR
     cat = sqlite3.connect(catalogue)
     rows = {}
+    joins = CORR.load_joins()       # a line a join folded ships as its survivor (the fragment's own id is gone)
     for table in ("dnb_line", "krcn_line"):
         try:
-            rows.update({k: (role, title, medium) for k, role, title, medium in cat.execute(
-                """SELECT d.key, d.role, w.primary_title, rl.medium FROM %s d LEFT JOIN release_line rl ON rl.id=d.rl_id
-                   LEFT JOIN work w ON w.id=rl.work_id""" % table)})
+            for key, role, rid in cat.execute("SELECT key, role, rl_id FROM %s" % table).fetchall():
+                hit = cat.execute("""SELECT w.primary_title, rl.medium FROM release_line rl LEFT JOIN work w
+                                     ON w.id=rl.work_id WHERE rl.id=?""", (joins.get(rid, rid),)).fetchone()
+                rows[key] = (role,) + (hit or (None, None))
         except sqlite3.OperationalError:
             pass
     new, oos, med = CORR.load_new_works(), CORR.load_out_of_scope(), CORR.load_link_medium()
+    ann = announced_only(cat)
+    waiting = sorted(k for k in list(new) + list(med) if k in rows and rows[k][0] == "absorbed" and k in ann)
+    if waiting:
+        print("  info  review-queue corrections waiting for a published volume (every volume announced): %s" % waiting[:10])
+    rows = {k: v for k, v in rows.items() if k not in waiting}
     bad_new = [k for k, (title, _) in new.items() if k in rows and (rows[k][0] != "new_work" or rows[k][1] != title)]
     rule("new_work corrections not applied (line not shipped under a work with that title)", len(bad_new), str(bad_new[:5]))
     bad_oos = [k for k in oos if k in rows and rows[k][0] != "out_of_scope"]
@@ -922,13 +950,8 @@ def run_link_work(catalogue):
     ships = ("linked", "kept", "merged", "sibling", "adopting")
     # a DNB line absorbed only because every volume is an announcement held for the future has nothing
     # to ship yet: it waits (info) and links by itself once DNB publishes a volume (2026-12-02)
-    try:
-        fates = collections.defaultdict(set)
-        for k, fate in cat.execute("SELECT line_key, fate FROM dnb_member"):
-            fates[k].add(fate)
-    except sqlite3.OperationalError:
-        fates = {}
-    waiting = sorted(k for k in want if k in rows and rows[k][0] == "absorbed" and fates.get(k) == {"held_future"})
+    ann = announced_only(cat)
+    waiting = sorted(k for k in want if k in rows and rows[k][0] == "absorbed" and k in ann)
     if waiting:
         print("  info  link_work lines waiting for DNB to publish a volume (every volume announced): %s" % waiting)
     wrong = [k for k, w in want.items() if k in rows and k not in waiting and (rows[k][0] not in ships or rows[k][1] != w)]
@@ -1201,8 +1224,11 @@ def run_krcn(path, catalogue, carry=None):
     # planner applies it there (build_krcn.decide: c2). So the evidence may sit on a line of the work's cluster
     # that does not export yet: Ize's "Seven Sundays" (LoC, origin by imprint) was created on its announced German
     # edition's 041 $h kor (dnb:1422827569), every volume of which is still held back (2026-11-05, run 42139196651).
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tier2"))
+    import corrections as _corr
+    hand_made = correction_work_ids(_corr.load_new_works())     # lines.json new_work: a person checked the origin
     rule("library-created works without a line of explicit KR/CN origin", sum(
-        1 for w in created if not c("""SELECT COUNT(*) FROM krcn_line WHERE explicit=1 AND (
+        1 for w in created if w not in hand_made and not c("""SELECT COUNT(*) FROM krcn_line WHERE explicit=1 AND (
             (work=? AND exported=1) OR cluster IN (SELECT cluster FROM krcn_line WHERE work=? AND exported=1))""", w, w)))
     rule("library-created works without a comic line", sum(1 for w in created if not c(
         "SELECT COUNT(*) FROM release_line WHERE work_id=? AND medium IN (%s)" % ",".join("?" * len(COMIC)), w, *COMIC)))
@@ -1218,7 +1244,7 @@ def run_krcn(path, catalogue, carry=None):
             red = set()
         gone = sorted(t for t in carried_ids.get("lines", {}) if t not in art_ids and t not in red)
         rule("published KR/CN lines absent from the artifact (never demoted to held)", len(gone), str(gone[:5]))
-        new = sorted(set(created) - set(carried_ids.get("works", [])))
+        new = sorted(set(created) - set(carried_ids.get("works", [])) - hand_made)     # a new_work entry is no flood
         if lift is not None:            # the lift build: a work keyed on a held line is not a flood (its anchor is one)
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "schema"))
             from load import _id
@@ -1415,6 +1441,9 @@ ALIAS_LOSS_OK.update({
 # bare title off Kei Toume's English line (rl_1b66d4b8b80f); "Kurogane (manga)" and the normalized "kurogane manga"
 # stay, and the line's own name still matches a "Kurogane" folder.
 ALIAS_LOSS_OK.update({
+    ("rl_44742178048c", "Sherlock Holmes"): "the review queue (2026-12-02): a second Korean Sherlock Holmes comic (Gim "
+                                            "Eon-jeong / Choe U-bin) is its own work now; the bare title names two works"})
+ALIAS_LOSS_OK.update({
     ("rl_1b66d4b8b80f", "Kurogane"): "Kurogane split (base drift): the bare title names two works now; the line's "
                                      "own name and its '(manga)' aliases stay"})
 # the German Detektiv Conan fix (2026-12-01, tier0/dnb_link.py orig-alias+author): the German main line leaves the
@@ -1454,6 +1483,11 @@ NAME_DUP_OK = {
     ("w_928d36906d17", "de", "manga", "akira"): "three Carlsen editions (1991, 2000, 2016) under one title",
     # Egmont's GTO (25 volumes) and Manga Cult's 2024 edition (joined 2026-12-02) both print the plain title
     ("w_17293e564bb1", "de", "manga", "gto"): "Egmont's edition and Manga Cult's 2024 edition under one title",
+    # High School (Baljak, Jeon Sang-young / Kim Young-oh; a new_work of 2026-12-02): Tokebi's 2003-05 edition and the
+    # 2007-08 nouvelle edition both print the plain title
+    ("w_1fabf9386d08", "fr", "manhwa", "high school"): "Tokebi's first edition and the 2007-08 nouvelle edition",
+    # Unbalance X2 (Lim Dall-young / Lee Soo-hyon): Tokebi's 2007-08 edition (linked 2026-12-02) beside the Samji run
+    ("w_4b5546c2cf48", "fr", "manhwa", "unbalance x2"): "Tokebi's 2007-08 edition and the Samji 2009-10 edition",
 }
 
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order
@@ -1468,6 +1502,9 @@ ORIG_CHANGE_OK.update({
     (t, "rl_fa46f2d45ddb", "rl_fd9c3f048e1f"): "German Detektiv Conan fix (2026-12-01): the line moves from the Police "
                                                "Academy Arc work to Case Closed, whose Japanese main line is its origin"
     for t in ("rl_1396fa018ef9",)})
+ORIG_CHANGE_OK[("rl_d5f72482aae2", "rl_9ac62e07c593", "rl_e2f7bea8eb43")] = (
+    "Solo Leveling (Roman web), FR Kbooks: the web novel, retagged manga -> novel (corrections/lines.json, 2026-12-02); "
+    "its origin moves from the Korean comic line to the Korean novel line")
 ORIG_CHANGE_OK[("rl_448068d556ce", "rl_eb1cf7fd3286", None)] = (
     "a German spin-off novel retagged light_novel (corrections/lines.json, 2026-12-01): it leaves its work's manga "
     "group, whose Japanese main line was its origin; the work has no Japanese light-novel line")

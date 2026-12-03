@@ -508,9 +508,11 @@ for rid, wid, med in (("rl_n1", "w_new1", "manhwa"), ("rl_l1", "w_lnk", "manhwa"
                 "VALUES(?,?,?,'DE','de','x','x')", (rid, wid, med))
 for key, rid, role, work in (("dnb:30", "rl_n1", "new_work", "w_new1"), ("dnb:31", None, "out_of_scope", None),
                              ("dnb:32", "rl_l1", "linked", "w_lnk"), ("dnb:33", "rl_l2", "linked", "w_lnk"),
-                             ("dnb:34", None, "review", None)):
+                             ("dnb:34", None, "review", None), ("dnb:35", None, "absorbed", None),
+                             ("dnb:36", "rl_folded", "new_work", "w_new1")):
     cat.execute("INSERT INTO krcn_line(key,source,market,rl_id,role,work,exported,carried) VALUES(?,'dnb','DE',?,?,?,?,0)",
                 (key, rid, role, work, int(rid is not None)))
+cat.execute("INSERT INTO krcn_member(line_key, member, fate) VALUES('dnb:35', 'dnb:3501', 'held_future')")
 cat.commit()
 cat.close()
 _saved_dir = CORR.DIR
@@ -522,10 +524,15 @@ try:
             ({"line_key": "dnb:31", "out_of_scope": True}, 0, "out_of_scope does not ship"),
             ({"line_key": "dnb:32", "out_of_scope": True}, 1, "out_of_scope that ships fails"),
             ({"line_key": "dnb:32", "link_work": "w_lnk", "medium": "manhwa"}, 0, "link_work medium shipped"),
-            ({"line_key": "dnb:33", "link_work": "w_lnk", "medium": "manhwa"}, 1, "link_work medium not shipped fails")):
+            ({"line_key": "dnb:33", "link_work": "w_lnk", "medium": "manhwa"}, 1, "link_work medium not shipped fails"),
+            ({"line_key": "dnb:35", "new_work": "Legroom", "medium": "manhwa"}, 0, "new_work on an all-announced line waits"),
+            ({"line_key": "dnb:35", "link_work": "w_lnk", "medium": "manhwa"}, 0, "link_work medium on it waits"),
+            ({"line_key": "dnb:36", "new_work": "Bibimtoon", "medium": "manhwa"}, 0,
+             "a new_work line a join folded into its survivor (same work) counts as shipped")):
         CORR.DIR = tempfile.mkdtemp(prefix="krcn-corr-")
         with open(os.path.join(CORR.DIR, "lines.json"), "w") as f:
-            json.dump([dict(entry, source_url="x", checked="x")], f)
+            json.dump([dict(entry, source_url="x", checked="x"),
+                       {"line": "rl_folded", "join_into": "rl_n1", "source_url": "x", "checked": "x"}], f)
         del TA.FAILS[:]
         with contextlib.redirect_stdout(io.StringIO()):
             TA.run_krcn_hand(catf3)
