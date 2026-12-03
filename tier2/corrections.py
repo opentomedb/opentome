@@ -77,8 +77,8 @@ ALIAS_KEYS = ("line", "alias", "source_url", "checked")
 LINE_VOLUMES_KEYS = ("line", "volumes", "source_url", "checked")
 LINE_VOLUMES_ALLOWED = LINE_VOLUMES_KEYS + ("reason", "author")
 # join (2026-12-02): one edition a library split into two lines -- the fragment folds into the survivor
-JOIN_KEYS = ("line", "join_into", "source_url", "checked")
-JOIN_ALLOWED = JOIN_KEYS + ("reason", "author")
+JOIN_KEYS = ("join_into", "source_url", "checked")       # + exactly one of line (rl id) / line_key (library key)
+JOIN_ALLOWED = ("line", "line_key") + JOIN_KEYS + ("reason", "author")
 LINE_VOLUME_FIELDS = ("number", "release_date", "release_date_type", "isbn13", "page_count", "title")
 DATE_TYPES = ("on_sale", "published", "digital")
 DATE_FORM = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?\Z")
@@ -538,7 +538,11 @@ def load_line_volume_ids(directory=None, entries=None):
 def load_joins(directory=None, entries=None):
     """-> {fragment line id: survivor line id} of lines.json's join entries."""
     entries = _read("lines.json", directory or DIR) if entries is None else entries
-    return {str(e["line"]).strip(): str(e["join_into"]).strip() for e in entries if is_join(e) and "line" in e}
+    out = {str(e["line"]).strip(): str(e["join_into"]).strip() for e in entries if is_join(e) and "line" in e}
+    # a key-named join: a DNB line's id is its key's hash (the reload gate's convention)
+    out.update({_id("rl_", str(e["line_key"]).strip()): str(e["join_into"]).strip()
+                for e in entries if is_join(e) and "line_key" in e and "line" not in e})
+    return out
 
 
 def load_join_volume_ids(db, directory=None, entries=None):
@@ -547,9 +551,10 @@ def load_join_volume_ids(db, directory=None, entries=None):
     entries = _read("lines.json", directory or DIR) if entries is None else entries
     out = set()
     for e in entries:
-        if is_join(e) and "line" in e:
+        frag = join_fragment(db, e) if is_join(e) else None
+        if frag:
             surv = str(e["join_into"]).strip()
-            for (num,) in db.execute("SELECT number FROM volume WHERE release_line_id=?", (str(e["line"]).strip(),)):
+            for (num,) in db.execute("SELECT number FROM volume WHERE release_line_id=?", (frag,)):
                 out.add(_id("v_", surv, num))
     return out
 
@@ -622,7 +627,11 @@ def join_problems(entries):
         if extra:
             out.append("lines.json[%d]: key(s) %s do not belong to a join entry (it takes %s)"
                        % (i, ", ".join(extra), ", ".join(JOIN_ALLOWED)))
-        frag, surv = str(e.get("line", "")).strip(), str(e.get("join_into", "")).strip()
+        if ("line" in e) == ("line_key" in e):
+            out.append("lines.json[%d]: a join names its fragment by exactly one of line (its rl id) or line_key (its "
+                       "library key)" % i)
+        frag = str(e.get("line") or "key:" + str(e.get("line_key", ""))).strip()
+        surv = str(e.get("join_into", "")).strip()
         if frag and frag == surv:
             out.append("lines.json[%d]: line %s is joined into itself" % (i, frag))
         if frag in frag_at:
@@ -636,10 +645,45 @@ def join_problems(entries):
     return out
 
 
-def _apply_join(c, e, i):
-    """One join entry -> volumes moved into the survivor (0 when the fragment is not in this build)."""
+def join_fragment(c, e):
+    """-> the fragment's release-line id in this catalogue: `line` as written, or the id the build gave the library line
+    `line_key` (krcn_line / dnb_line) -- a KR/CN line whose published id a join retired gets another in the next build,
+    so a key-named join keeps finding it. None when the build has no such line."""
+    if "line" in e:
+        return str(e["line"]).strip()
+    for table in ("krcn_line", "dnb_line"):
+        try:
+            row = c.execute("SELECT rl_id FROM %s WHERE key=?" % table, (str(e.get("line_key", "")).strip(),)).fetchone()
+        except sqlite3.OperationalError:
+            row = None
+        if row and row[0]:
+            return row[0]
+    return None
+
+
+def _waiting_fragment(c, e, frag):
+    """True when the fragment's library line is absorbed (every volume an announcement)."""
+    for table in ("dnb_line", "krcn_line"):
+        try:
+            if "line_key" in e:
+                row = c.execute("SELECT 1 FROM %s WHERE key=? AND role='absorbed'" % table,
+                                (str(e["line_key"]).strip(),)).fetchone()
+            else:
+                row = c.execute("SELECT 1 FROM %s WHERE rl_id=? AND role='absorbed'" % table, (frag,)).fetchone()
+        except sqlite3.OperationalError:
+            row = None
+        if row:
+            return True
+    return False
+
+
+def _apply_join(c, e, i, overridden=()):
+    """One join entry -> volumes moved into the survivor (0 when the fragment is not in this build). overridden: the
+    lines a medium / market override in lines.json retagged before this stage -- a survivor among them carries its
+    fragment (one edition) with it, so only the work must agree (review I1)."""
     _require(e, JOIN_KEYS, "lines.json", i)
-    frag, surv = str(e["line"]).strip(), str(e["join_into"]).strip()
+    surv = str(e["join_into"]).strip()
+    frag = join_fragment(c, e) or "key:%s" % str(e.get("line_key", "")).strip()
     if frag == surv:
         raise ValueError("lines.json[%d]: line %s is joined into itself" % (i, frag))
     s_row = c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (surv,)).fetchone()
@@ -647,12 +691,7 @@ def _apply_join(c, e, i):
         print("\n  STALE CORRECTION -- lines.json[%d]: join survivor %s is not in the catalogue" % (i, surv), flush=True)
         raise SystemExit(1)
     f_row = c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (frag,)).fetchone()
-    waiting = False
-    if not f_row:
-        try:
-            waiting = bool(c.execute("SELECT 1 FROM dnb_line WHERE rl_id=? AND role='absorbed'", (frag,)).fetchone())
-        except sqlite3.OperationalError:
-            waiting = False
+    waiting = not f_row and _waiting_fragment(c, e, frag)
     if waiting:
         # every volume of the DNB line is an announcement (held for the future): it joins once DNB publishes one
         print("  note  lines.json[%d]: join fragment %s waits for DNB to publish a volume (every volume announced)"
@@ -664,7 +703,7 @@ def _apply_join(c, e, i):
         print("  STALE CORRECTION -- lines.json[%d]: join fragment %s is not in this build (already joined, or DNB "
               "re-keyed it); remove the entry once the survivor %s holds its volumes" % (i, frag, surv), flush=True)
         return 0
-    if f_row != s_row:
+    if f_row != s_row and not (surv in overridden and f_row[0] == s_row[0]):
         raise ValueError("lines.json[%d]: line %s (%s) and survivor %s (%s) differ in work, market or medium -- not "
                          "one edition" % (i, frag, "/".join(map(str, f_row)), surv, "/".join(map(str, s_row))))
     have = dict(c.execute("SELECT number, isbn13 FROM volume WHERE release_line_id=?", (surv,)))
@@ -934,7 +973,9 @@ def apply_line_corrections(db, entries=None, verbose=True):
         n_lines += 1
     for i, e in enumerate(entries):             # joins next: overrides first, then one edition becomes one line
         if is_join(e):
-            moved = _apply_join(c, e, i)
+            moved = _apply_join(c, e, i, overridden={str(x["line"]).strip() for x in entries if isinstance(x, dict)
+                                                     and "line" in x and "volumes" not in x and "join_into" not in x
+                                                     and ("medium" in x or "market" in x)})
             n_joined += 1
             n_moved += moved
     for i, e in enumerate(entries):             # line volumes last: a line's medium / market overrides and a line
@@ -1174,6 +1215,11 @@ def check(directory=DIR, artifact=None):
     # the build refuses a key corrected twice too: a PR that passes must not fail the build
     problems += ["lines.json[%d]: line_key %s corrected twice" % (i, k) for i, k in _corrected_twice(enumerate(line_data))]
     problems += join_problems([e for e in line_data if isinstance(e, dict)])
+    frags = {str(e["line"]).strip() for e in line_data if isinstance(e, dict) and "join_into" in e and "line" in e}
+    for i, e in enumerate(line_data):         # review I1: the fragment is gone at 5b, so an entry on it never applies
+        if isinstance(e, dict) and "join_into" not in e and str(e.get("line", "")).strip() in frags:
+            problems.append("lines.json[%d]: line %s is a join fragment (another entry folds it into its survivor) -- "
+                            "key this entry on the survivor" % (i, str(e["line"]).strip()))
     nw = {e["line_key"]: e["new_work"] for e in line_data if isinstance(e, dict) and "new_work" in e and "line_key" in e}
     for i, e in enumerate(line_data):
         if isinstance(e, dict) and "cluster_with" in e and e.get("line_key") in nw and e["cluster_with"] in nw \
@@ -1206,15 +1252,25 @@ def check(directory=DIR, artifact=None):
                 problems.append(why)
                 continue
             if "new_work" in e:
-                # a title that is already a series name or alias is a link_work decision (Grok / Gemini review)
+                # a title that is already a series name or alias is a link_work decision (Grok / Gemini review) -- but
+                # not the entry's own work once it has published (review C1): the works this file's new_work lines
+                # make or ship under are skipped
+                nw_keys = [str(x["line_key"]).strip() for x in line_data if isinstance(x, dict) and "new_work" in x
+                           and "line_key" in x]
+                own = {_id("w_", "krcn", k) for k in nw_keys}
+                rls = [_id("rl_", k) for k in nw_keys]
+                rls += [str(x["join_into"]).strip() for x in line_data if isinstance(x, dict) and "join_into" in x
+                        and str(x.get("line", "")).strip() in rls]
+                own |= {w for (w,) in db.execute("SELECT tome_work_id FROM series WHERE tome_id IN (%s)"
+                                                 % ",".join("?" * len(rls)), rls)} if rls else set()
                 t = e["new_work"].strip().casefold()
-                hit = db.execute("SELECT tome_work_id FROM series WHERE lower(name)=? LIMIT 1", (t,)).fetchone()
-                if not hit:
-                    try:
-                        hit = db.execute("""SELECT s.tome_work_id FROM series_alias a JOIN series s USING(gcd_series_id)
-                                            WHERE lower(a.alias)=? LIMIT 1""", (t,)).fetchone()
-                    except sqlite3.OperationalError:
-                        hit = None
+                hits = [w for (w,) in db.execute("SELECT tome_work_id FROM series WHERE lower(name)=?", (t,))]
+                try:
+                    hits += [w for (w,) in db.execute("""SELECT s.tome_work_id FROM series_alias a JOIN series s
+                                                          USING(gcd_series_id) WHERE lower(a.alias)=?""", (t,))]
+                except sqlite3.OperationalError:
+                    pass
+                hit = next(((w,) for w in hits if w not in own), None)
                 if hit:
                     problems.append("lines.json[%d]: new_work %r is already the name of %s -- that is a link_work "
                                     "entry, not a new work" % (i, e["new_work"], hit[0]))
@@ -1249,11 +1305,31 @@ def check(directory=DIR, artifact=None):
             except ValueError as err:
                 problems.append(str(err))
                 continue
-            frag, surv = str(e["line"]).strip(), str(e["join_into"]).strip()
+            if ("line" in e) == ("line_key" in e):
+                continue                                        # join_problems reported it
+            surv = str(e["join_into"]).strip()
+            frag = str(e["line"]).strip() if "line" in e else None
+            made_here = {_id("rl_", str(x["line_key"]).strip()) for x in line_data
+                         if isinstance(x, dict) and ("link_work" in x or "new_work" in x) and "line_key" in x}
+            if frag is None:
+                if not LIBRARY_KEY.match(str(e["line_key"])):
+                    problems.append("lines.json[%d]: line_key %r is not a library line key (dnb:/loc:/bnf:)" % (i, e["line_key"]))
+                elif not db.execute("SELECT 1 FROM series WHERE tome_id=?", (surv,)).fetchone() and surv not in made_here:
+                    stale.append(("lines.json", i, "join survivor %s" % surv))
+                else:
+                    print("  note  lines.json[%d]: join fragment %s is named by its library key; the build finds its "
+                          "line and checks the join" % (i, e["line_key"]))
+                    n_join += 1
+                continue
             s_row = db.execute("SELECT tome_work_id, language, medium FROM series WHERE tome_id=?", (surv,)).fetchone()
             linked_here = {_id("rl_", str(x["line_key"]).strip()) for x in line_data
                            if isinstance(x, dict) and ("link_work" in x or "new_work" in x) and "line_key" in x}
             if not s_row and surv in linked_here:
+                if db.execute("SELECT 1 FROM series WHERE tome_id=?", (frag,)).fetchone():
+                    # review I2: a join retires the fragment's ids -- a published line is never the one retired
+                    problems.append("lines.json[%d]: fragment %s is published and survivor %s is not -- the published "
+                                    "line must survive: swap them" % (i, frag, surv))
+                    continue
                 print("  note  lines.json[%d]: join survivor %s is a line linked by a link_work entry in this file (or "
                       "a new_work's), not published yet; the build checks the join" % (i, surv))
                 n_join += 1
@@ -1269,6 +1345,17 @@ def check(directory=DIR, artifact=None):
                 problems.append("lines.json[%d]: %s (%s) and %s (%s) differ in work, language or medium -- not one "
                                 "edition" % (i, frag, "/".join(map(str, f_row)), surv, "/".join(map(str, s_row))))
                 continue
+            else:
+                clash = db.execute("""SELECT f.volume_number FROM volumes f JOIN series fs ON fs.gcd_series_id=f.gcd_series_id
+                                      JOIN volumes v ON v.volume_number=f.volume_number
+                                      JOIN series ss ON ss.gcd_series_id=v.gcd_series_id
+                                      WHERE fs.tome_id=? AND ss.tome_id=? AND coalesce(f.isbn13,'') <> coalesce(v.isbn13,'x')
+                                      LIMIT 1""", (frag, surv)).fetchone()
+                if clash:
+                    # review I1: the build refuses a clash that remains (_apply_join). Only a note here: the published
+                    # numbers can be the very thing the build corrects (a parser fix renumbering the fragment)
+                    print("  note  lines.json[%d]: volume %s is on both %s and %s under a different ISBN in the published "
+                          "artifact -- the build stops unless its numbering differs" % (i, clash[0], frag, surv))
             n_join += 1
             continue
         if is_line_volumes(e):
@@ -1440,6 +1527,21 @@ def check(directory=DIR, artifact=None):
             stale.append(("excluded.json", i, "work %s" % work))
         n_excluded += 1
 
+    # review I1: an aliases.json line or a volumes.json volume of a join fragment is gone by the time they apply
+    frag_ids = {str(e["line"]).strip() for e in line_data if isinstance(e, dict) and "join_into" in e and "line" in e}
+    if frag_ids:
+        frag_vols = {v for (v,) in db.execute("""SELECT v.tome_id FROM volumes v JOIN series s USING(gcd_series_id)
+                                                 WHERE s.tome_id IN (%s)""" % ",".join("?" * len(frag_ids)), sorted(frag_ids))}
+        for name, key in (("aliases.json", "line"), ("volumes.json", "volume")):
+            try:
+                data = _read(name, directory)
+            except ValueError:
+                continue
+            for i, e in enumerate(data):
+                k = str(e.get(key, "")).strip() if isinstance(e, dict) else ""
+                if k and (k in frag_ids or k in frag_vols):
+                    problems.append("%s[%d]: %s belongs to a join fragment (lines.json folds it into its survivor) -- key "
+                                    "the entry on the survivor's line or volume" % (name, i, k))
     for reason in problems:
         print("  %s" % reason)
     for name, i, what in stale:

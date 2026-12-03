@@ -475,7 +475,11 @@ linked. The other two outcomes:
 - **`out_of_scope: true`** (required: `line_key`, `out_of_scope`, `source_url`, `checked`; say why in `reason`): the
   record is not a comic or novel of the catalogue's scope (an art book, a history, poetry), or it is a variant of a
   line that ships already (a collector's ISBN). It never ships and leaves the queue.
-- Neither ever moves a published or ISBN-attached line (the build prints CORRECTION SKIPPED). One key, one entry.
+- Both act at stage 3f, on Korean / Chinese library lines (`build/krcn-review.tsv`); a German-round DNB line
+  (`build/dnb-review.tsv`) takes `link_work` only, and the contract fails on these shapes there.
+- A `new_work` keeps holding after its line publishes (the published work keeps its id and the entry's title); it
+  never moves a line published under another work, or an ISBN-attached line (the build prints CORRECTION
+  SKIPPED), and `out_of_scope` never demotes a published line. One key, one entry.
   `export/test_artifact.py` fails when a `new_work` line does not ship under a work with that title, an
   `out_of_scope` line ships, or a `link_work` medium is not the shipped line's.
 

@@ -1754,7 +1754,7 @@
     "checked": "2026-12-01"
   },
   {
-    "line": "rl_906c5e44f69c",
+    "line_key": "dnb:1401820514",
     "join_into": "rl_b0d1d8b043a2",
     "source_url": "https://d-nb.info/1401820514",
     "reason": "Heaven Official's Blessing Animation Manhua (TOKYOPOP) volume 6 (978-3-7593-0899-3) continues volumes 1-5 of the same edition (978-3-7593-0894-8 to -0898-6).",
@@ -2369,7 +2369,7 @@
     ]
   },
   {
-    "line": "rl_d97105862833",
+    "line_key": "bnf:ark:/12148/cb40990086f",
     "join_into": "rl_680a0dd19ff1",
     "source_url": "https://catalogue.bnf.fr/ark:/12148/cb40990086f",
     "reason": "High School (Baljak), the 2007-08 nouvelle edition: BnF files its volume 1 (cb40990086f) under another series record than volumes 2-10 (cb411775547); one edition, the 9-volume line survives",
@@ -2383,7 +2383,7 @@
     "checked": "2026-12-02"
   },
   {
-    "line": "rl_9b1b69f3fbd3",
+    "line_key": "dnb:1324071982",
     "join_into": "rl_28264ba6dada",
     "source_url": "https://d-nb.info/1324071982",
     "reason": "Heaven Official's Blessing, Chinabooks' STARember manhua: volumes 5 and 7 (245 $b 'Band 5 (Manhua)' / 'Band 7 (Manhua)', 978-3-03887-033-3 / -051-7) carry the series in 490 without $v and formed a line of their own; one edition with volumes 1-4 and 6 (978-3-03887-029-6 ..)",

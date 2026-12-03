@@ -528,7 +528,8 @@ try:
             ({"line_key": "dnb:35", "new_work": "Legroom", "medium": "manhwa"}, 0, "new_work on an all-announced line waits"),
             ({"line_key": "dnb:35", "link_work": "w_lnk", "medium": "manhwa"}, 0, "link_work medium on it waits"),
             ({"line_key": "dnb:36", "new_work": "Bibimtoon", "medium": "manhwa"}, 0,
-             "a new_work line a join folded into its survivor (same work) counts as shipped")):
+             "a new_work line a join folded into its survivor (same work) counts as shipped"),
+            ({"line_key": "dnb:32", "join_into": "rl_n1"}, 1, "a line_key join whose fragment still ships fails")):
         CORR.DIR = tempfile.mkdtemp(prefix="krcn-corr-")
         with open(os.path.join(CORR.DIR, "lines.json"), "w") as f:
             json.dump([dict(entry, source_url="x", checked="x"),
@@ -2564,6 +2565,36 @@ eq("out_of_scope correction: never ships, leaves the queue", role2["loc:20240000
    ("out_of_scope", None, "correction: an art catalogue"))
 eq("link_work + medium: linked under the work with the entry's medium", role2["loc:2024000005"][::3][:1] + role2["loc:2024000005"][1:2] + role2["loc:2024000005"][3:],
    ("linked", "w_kr", "manhwa"))
+# review C2 / C3 (2026-12-02): the build AFTER a new_work publishes. Its lines are carried now; the entry still holds
+# (title, medium, role), and a cluster holding the published work keeps that id -- a join fragment that is never
+# carried (High School's volume 1) must not re-anchor the work on itself
+import copy
+KA, KB, KF = "bnf:ark:/12148/cb39026833n", "bnf:ark:/12148/cb411775547", "bnf:ark:/12148/cb40990086f"
+W_PUB = _id("w_", "krcn", KA)
+K2 = copy.deepcopy(BK.NO_K)
+K2["works"] = {W_PUB}
+for k in (KA, KB):
+    K2["line_work"][_id("rl_", k)] = W_PUB
+    K2["line_name"][_id("rl_", k)] = "High school"
+NW2 = {KA: ("High School", "manhwa"), KB: ("High School", "manhwa"), KF: ("High School", "manhwa")}
+ls3 = [mkline(KA, "FR", "High school", medium=None, medium_why="duplicate_numbers", carried=True),
+       mkline(KB, "FR", "High school", carried=True),
+       mkline(KF, "FR", "High school")]
+plan3 = BK.decide(ls3, idx, K2, comic_works={"w_kr", "w_rae", "w_wiki"}, new_works=NW2,
+                  cluster_with=[(KA, KB), (KB, KF)])
+eq("build 2: every High School line ships in the PUBLISHED work, titled as the entry says (no re-key, no kept)",
+   (sorted({(l["role"], l["work"]) for l in ls3}), plan3["works"].get(W_PUB, {}).get("title")),
+   ([("new_work", W_PUB)], "High School"))
+eq("build 2: a carried new_work line with no class signal takes the entry's medium", ls3[0]["medium"], "manhwa")
+eq("build 2: the published work is not counted as created in this build", plan3["works"][W_PUB]["created"], False)
+# a carried line under ANOTHER published work is still never moved by a new_work entry
+K3 = copy.deepcopy(BK.NO_K)
+K3["works"] = {"w_otherpub"}
+K3["line_work"][_id("rl_", "dnb:77")] = "w_otherpub"
+ls4 = [mkline("dnb:77", "DE", "Somewhere", carried=True)]
+with contextlib.redirect_stdout(io.StringIO()) as _o4:
+    BK.decide(ls4, idx, K3, new_works={"dnb:77": ("Elsewhere", "manhwa")})
+eq("a new_work on a line carried under another published work: skipped, said so", "CORRECTION SKIPPED" in _o4.getvalue(), True)
 eq("exported flags follow the roles", sorted(l["key"] for l in ls if l["exported"]),
    ["bnf:ark:/12148/cb10000001x", "dnb:1", "dnb:3", "dnb:4", "loc:2023000001"])
 eq("created works join the KR/CN set", w_new in idx.krcn_works, True)

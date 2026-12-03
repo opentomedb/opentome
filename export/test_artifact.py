@@ -896,16 +896,24 @@ def run_krcn_hand(catalogue):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tier2"))
     import corrections as CORR
     cat = sqlite3.connect(catalogue)
-    rows = {}
+    rows, rl_of = {}, {}
     joins = CORR.load_joins()       # a line a join folded ships as its survivor (the fragment's own id is gone)
+    entries = CORR._read("lines.json", CORR.DIR)
+    by_key = {str(e["line_key"]).strip(): str(e["join_into"]).strip() for e in entries
+              if isinstance(e, dict) and "join_into" in e and "line_key" in e}
     for table in ("dnb_line", "krcn_line"):
         try:
             for key, role, rid in cat.execute("SELECT key, role, rl_id FROM %s" % table).fetchall():
+                rl_of[key] = rid
                 hit = cat.execute("""SELECT w.primary_title, rl.medium FROM release_line rl LEFT JOIN work w
-                                     ON w.id=rl.work_id WHERE rl.id=?""", (joins.get(rid, rid),)).fetchone()
+                                     ON w.id=rl.work_id WHERE rl.id=?""", (by_key.get(key) or joins.get(rid, rid),)).fetchone()
                 rows[key] = (role,) + (hit or (None, None))
         except sqlite3.OperationalError:
             pass
+    # a key-named join (2026-12-02): the fragment's line must be gone (folded into the survivor) in this catalogue
+    unjoined = [k for k, surv in by_key.items() if rl_of.get(k) and rl_of[k] != surv and
+                cat.execute("SELECT 1 FROM release_line WHERE id=?", (rl_of[k],)).fetchone()]
+    rule("join corrections by line_key not applied (the fragment's line still ships)", len(unjoined), str(unjoined[:5]))
     new, oos, med = CORR.load_new_works(), CORR.load_out_of_scope(), CORR.load_link_medium()
     ann = announced_only(cat)
     waiting = sorted(k for k in list(new) + list(med) if k in rows and rows[k][0] == "absorbed" and k in ann)
@@ -1253,6 +1261,7 @@ def run_krcn(path, catalogue, carry=None):
         rule("more than %d new library works in a refresh build (flood gate)" % MAX_NEW_LIBRARY_WORKS,
              0 if len(new) <= MAX_NEW_LIBRARY_WORKS else len(new), str(new[:5]))
         bad, frozen_titles = carried_title_changes(cat, C, carried_ids)
+        bad = [b for b in bad if b[0] not in hand_made]     # a new_work's title is the entry's, by design (two-build review)
         rule("carried library works with an English comic line whose title changed against the carry", len(bad),
              str(bad[:4]))
         no_anchor = carried_works_without_anchor(cat, carried_ids)
@@ -1505,6 +1514,10 @@ ORIG_CHANGE_OK.update({
 ORIG_CHANGE_OK[("rl_d5f72482aae2", "rl_9ac62e07c593", "rl_e2f7bea8eb43")] = (
     "Solo Leveling (Roman web), FR Kbooks: the web novel, retagged manga -> novel (corrections/lines.json, 2026-12-02); "
     "its origin moves from the Korean comic line to the Korean novel line")
+ORIG_CHANGE_OK[("rl_0d5369548353", None, "rl_9d87de331336")] = (
+    "Solo Leveling: Ragnarok DE (linked 2026-12-02 under Solo Leveling as its sequel): new in its first build, the export "
+    "leaves a new library line without the origin its carried siblings do not share; carried from the next build on, it "
+    "takes the work's Korean manhwa line")
 ORIG_CHANGE_OK[("rl_448068d556ce", "rl_eb1cf7fd3286", None)] = (
     "a German spin-off novel retagged light_novel (corrections/lines.json, 2026-12-01): it leaves its work's manga "
     "group, whose Japanese main line was its origin; the work has no Japanese light-novel line")

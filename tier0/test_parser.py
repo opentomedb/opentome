@@ -982,6 +982,31 @@ with contextlib.redirect_stdout(out):
     corr.apply_line_corrections(cdb, entries=[dict(JOIN, line="rl_gone_frag", join_into="rl_j_s2")], verbose=False)
 eq("join: a fragment this build does not have is reported, not failed (DNB may have joined the set itself)",
    "STALE" in out.getvalue() and "rl_gone_frag" in out.getvalue(), True)
+# a join may name its fragment by library line key (two-build review, 2026-12-02): a KR/CN line's id is not always its
+# key's hash, and once a join retires it the next build mints another -- the key finds the line in every build
+cdb.execute("CREATE TABLE IF NOT EXISTS krcn_line (key TEXT PRIMARY KEY, rl_id TEXT, role TEXT)")
+_jline("rl_j_s5", work="w_other"); _jvol("rl_j_s5", "1", "9783753900018")
+_jline("rl_j_minted", work="w_other"); _jvol("rl_j_minted", "2", "9783753900025")
+cdb.execute("INSERT INTO krcn_line(key, rl_id, role) VALUES('dnb:555', 'rl_j_minted', 'new_work')")
+corr.apply_line_corrections(cdb, entries=[{"line_key": "dnb:555", "join_into": "rl_j_s5", "source_url": "https://example.test/k",
+                                           "checked": "2026-12-02"}], verbose=False)
+eq("join by line_key: the fragment is found under whatever id this build gave it",
+   (cdb.execute("SELECT number FROM volume WHERE release_line_id='rl_j_s5' ORDER BY number").fetchall(),
+    cdb.execute("SELECT COUNT(*) FROM release_line WHERE id='rl_j_minted'").fetchone()[0]), ([("1",), ("2",)], 0))
+eq("join_problems: an entry with both line and line_key, or neither, is refused",
+   (bool(corr.join_problems([{"line": "rl_a", "line_key": "dnb:1", "join_into": "rl_b", "source_url": "x", "checked": "x"}])),
+    bool(corr.join_problems([{"join_into": "rl_b", "source_url": "x", "checked": "x"}]))), (True, True))
+# review I1: a medium override on the survivor runs first; the fragment of the same edition follows it into the join
+_jline("rl_j_s4", work="w_other", medium="manga"); _jvol("rl_j_s4", "1", "9783753900018")
+_jline("rl_j_f4", work="w_other", medium="manga"); _jvol("rl_j_f4", "2", "9783753900025")
+try:
+    corr.apply_line_corrections(cdb, entries=[
+        {"line": "rl_j_s4", "medium": "manhwa", "source_url": "https://example.test/m", "checked": "2026-12-02"},
+        dict(JOIN, line="rl_j_f4", join_into="rl_j_s4")], verbose=False)
+    got = cdb.execute("SELECT number FROM volume WHERE release_line_id='rl_j_s4' ORDER BY number").fetchall()
+except ValueError as err:
+    got = str(err)[:60]
+eq("join: an override on the survivor carries the fragment with it", got, [("1",), ("2",)])
 cdb.execute("CREATE TABLE IF NOT EXISTS dnb_line (key TEXT PRIMARY KEY, rl_id TEXT, role TEXT, exported INTEGER)")
 cdb.execute("INSERT INTO dnb_line(key, rl_id, role, exported) VALUES('dnb:9', 'rl_wait_frag', 'absorbed', 0)")
 out = io.StringIO()

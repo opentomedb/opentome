@@ -253,7 +253,7 @@ def volume_number(r):
     return None, "none", None
 
 
-_BAND_B = re.compile(r"^\s*(?:band|bd\.|vol\.|volume)\s*(\d{1,3})\b", re.I)
+_BAND_B = re.compile(r"^\s*(?:band|bd\.|vol\.|volume)\s*(\d{1,3})\b(?![.,]\d)(?!\s*[-–—/]\s*\d)", re.I)  # no range / decimal
 
 
 def _fold_name(s):

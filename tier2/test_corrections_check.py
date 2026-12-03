@@ -365,6 +365,16 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("link_work", out)
 
+    def test_new_work_title_of_its_own_published_work_passes(self):
+        # review C1: once published, the entry's own line ships under its title -- not a collision
+        db = sqlite3.connect(self.art)
+        db.execute("INSERT INTO series VALUES (99, 'Bibimtoon', ?, ?, 'manhwa', 'de')",
+                   (C._id("rl_", self.NW["line_key"]), C._id("w_", "krcn", self.NW["line_key"])))
+        db.commit()
+        db.close()
+        code, out = self.check(self.corrections(lines=[self.NW]))
+        self.assertEqual(code, 0, out)
+
     def test_new_work_partners_must_share_the_title(self):
         a = self.NW
         b = dict(self.NW, line_key="dnb:1423380983", new_work="Something Else")
@@ -404,6 +414,9 @@ class CheckTests(unittest.TestCase):
         surv = C._id("rl_", self.NW["line_key"])          # a line a new_work entry in this file creates
         code, out = self.check(self.corrections(lines=[self.NW, dict(self.JN, line="rl_123456789abc", join_into=surv)]))
         self.assertEqual(code, 0, out)
+        frag_by_key = {"line_key": "dnb:1423380983", "join_into": surv, "source_url": "x", "checked": "x"}
+        code, out = self.check(self.corrections(lines=[self.NW, frag_by_key]))    # a key-named fragment, same rule
+        self.assertEqual(code, 0, out)
 
     def test_join_fragment_not_published_is_noted(self):
         # a fragment a link_work in the same pull request links first, or one that never shipped
@@ -431,6 +444,43 @@ class CheckTests(unittest.TestCase):
         spec.loader.exec_module(TA)
         self.assertEqual(TA.correction_work_ids({"dnb:1": ("A", "manhwa"), "loc:2": ("B", "manhwa")}),
                          {C._id("w_", "krcn", "dnb:1"), C._id("w_", "krcn", "loc:2")})
+
+    def test_join_review_i1_i2(self):
+        # review I2: the published line survives -- a published fragment joined into an unpublished survivor fails
+        surv = C._id("rl_", self.LW["line_key"])
+        code, out = self.check(self.corrections(lines=[self.LW, dict(self.JN, line="rl_bbbbbbbbbbbb", join_into=surv)]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("survive", out)
+        # review I1: an entry keyed on a join fragment is never applied (the fragment is gone at 5b): name the survivor
+        for what, extra in (("a line-volumes entry", {"line": "rl_bbbbbbbbbbbb", "volumes": [{"number": "9", "release_date": "2021"}],
+                                                      "source_url": "x", "checked": "x"}),
+                            ("a medium override", {"line": "rl_bbbbbbbbbbbb", "medium": "manhwa", "source_url": "x",
+                                                   "checked": "x"})):
+            with self.subTest(what=what):
+                code, out = self.check(self.corrections(lines=[self.JN, extra]))
+                self.assertEqual(code, 1, out)
+                self.assertIn("join fragment", out)
+        # review I1: a number both published lines hold under different ISBNs is two editions
+        db = sqlite3.connect(self.art)
+        db.execute("INSERT INTO volumes VALUES (90, 6, 1, 'v_909090909090', '9781234567999')")
+        db.commit()
+        db.close()
+        code, out = self.check(self.corrections(lines=[self.JN]))
+        self.assertIn("different ISBN", out)        # a note: the build (_apply_join) is the gate, see corrections.py
+
+    def test_join_fragment_alias_and_volume_entries_fail(self):
+        # review I1: aliases.json / volumes.json entries on a join fragment's line or volumes never apply after 5b
+        db = sqlite3.connect(self.art)
+        db.execute("INSERT INTO volumes VALUES (91, 6, 7, 'v_919191919191', '9781234567906')")
+        db.commit()
+        db.close()
+        al = [{"line": "rl_bbbbbbbbbbbb", "alias": "Old Name", "source_url": "x", "checked": "x"}]
+        vo = [{"volume": "v_919191919191", "field": "page_count", "value": "200", "source_url": "x", "checked": "x"}]
+        for what, kw in (("an alias", {"aliases": al}), ("a volume value", {"volumes": vo})):
+            with self.subTest(what=what):
+                code, out = self.check(self.corrections(lines=[self.JN], **kw))
+                self.assertEqual(code, 1, out)
+                self.assertIn("join fragment", out)
 
     def test_contract_join_misses(self):
         # a joined fragment must not ship as a line of its own (its published ids redirect to the survivor's)

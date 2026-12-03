@@ -325,6 +325,7 @@ def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_o
     K = K or NO_K
     link_work, line_medium, jp_override = link_work or {}, line_medium or {}, jp_override or {}
     link_medium, new_works, out_scope = link_medium or {}, new_works or {}, out_scope or {}
+    nw_works = {_id("w_", "krcn", k) for k in new_works}
     # the carry's adoptions: {(public library work, the work now holding a line that shipped under it): lines}
     re_lines = collections.defaultdict(list)
     for r, w in sorted((present or {}).items()):
@@ -357,7 +358,10 @@ def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_o
             ln.setdefault(k, v)
         lw = link_work.get(ln["key"])
         hand = ln["key"] in out_scope or ln["key"] in new_works
-        if hand and (ln.get("role") in ATTACHED or ln["carried"]):
+        # a new_work line the entries published stays theirs in every later build (review C2): only a line carried under
+        # ANOTHER published work, or ISBN-attached, is never moved; out_of_scope never demotes a published line
+        own = ln["key"] in new_works and home(K["line_work"].get(ln["tome_id"])) in nw_works
+        if hand and (ln.get("role") in ATTACHED or (ln["carried"] and not own)):
             print("  CORRECTION SKIPPED -- lines.json %s: a published or ISBN-attached line (%s) is not moved"
                   % (ln["key"], ln.get("role") or "carried"))
             hand = False
@@ -407,10 +411,10 @@ def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_o
                     ln.update(role="review", reason="jp-guard", work=None)
         if ln["medium"] is None:
             confirmed = lw is not None and home(lw) == ln["work"] and ln["role"] in ("linked",) + ATTACHED
-            if confirmed and ln["medium_guess"]:
-                ln["medium"] = ln["medium_guess"]
-            elif confirmed and link_medium.get(ln["key"]):
+            if confirmed and link_medium.get(ln["key"]):        # a person's medium beats the record's guess
                 ln["medium"] = link_medium[ln["key"]]
+            elif confirmed and ln["medium_guess"]:
+                ln["medium"] = ln["medium_guess"]
             else:
                 # §7: 'neither' goes to review -- an Ize ECIP record, or any LoC record with no class signal
                 why = ln["medium_why"] or ("ize-medium" if ln.get("ize") else "no-class-signal")
@@ -469,17 +473,28 @@ def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_o
                 continue
         flagged = [l for l in cl if l.get("new_work")]
         if flagged:
+            # a cluster holding a published library work keeps that id (review C3: a join fragment that is never carried
+            # must not re-anchor the work on itself); only a cluster with nothing published mints krcn|<lowest key>
+            frozen = sorted({K["line_work"].get(l["tome_id"]) for l in cl if l["carried"]} & set(K["works"]))
             anchor = min(flagged, key=lambda l: l["key"])
-            wid = _id("w_", "krcn", anchor["key"])
+            if frozen:
+                wid, created = home(KI.older(frozen, K)), False
+                anchor = next((l for l in cl if _id("w_", "krcn", l["key"]) == wid), anchor)
+            else:
+                wid, created = _id("w_", "krcn", anchor["key"]), True
+            title = next(l["new_work"] for l in sorted(flagged, key=lambda l: l["key"]))
             entry = _entry(cid, cl, {"linker": "correction"}, "correction: new_work")
             entry["work"] = wid
             plan["clusters"].append(entry)
-            plan["works"][wid] = {"anchor": anchor["key"], "created": True, "title": anchor["new_work"],
-                                  "lines": [l["key"] for l in cl], "cluster": cid, "frozen": []}
+            if wid in plan["works"]:
+                plan["works"][wid]["lines"] += [l["key"] for l in cl]
+            else:
+                plan["works"][wid] = {"anchor": anchor["key"], "created": created, "title": title,
+                                      "lines": [l["key"] for l in cl], "cluster": cid, "frozen": frozen}
             for ln in cl:
                 ln.update(role="new_work", work=wid, via="correction")
-            idx.add_krcn_work(wid, [anchor["new_work"]] + [t for l in cl for t in list(l["titles"]) + list(l["native"])
-                                                            + [l["name"] or ""]], [t for l in cl for t in l["orig"]])
+            idx.add_krcn_work(wid, [title] + [t for l in cl for t in list(l["titles"]) + list(l["native"])
+                                              + [l["name"] or ""]], [t for l in cl for t in l["orig"]])
             continue
         if len(cl) > 1:
             tier, w, cands, via = _link(idx, cl)

@@ -84,6 +84,9 @@ r = rec("1", ("245", [("a", "Heaven Official's Blessing"), ("b", "Band 5 (Manhua
 eq("'Band N' opening 245$b when nothing else numbers the record", M.volume_number(r)[:2], ("5", "int"))
 r = rec("1", ("245", [("a", "Naruto"), ("n", "4"), ("b", "Band 9")]))
 eq("... 245$n still wins over it", M.volume_number(r)[:2], ("4", "int"))
+for b in ("Band 1-3", "Band 1 – 3", "Vol. 2.5"):     # review minor: a range or a decimal is not volume N
+    r = rec("1", ("245", [("a", "Some Series"), ("b", b)]))
+    eq("245$b %r is not read as a volume number" % b, M.volume_number(r)[:2], (None, "none"))
 r = rec("1", ("245", [("a", "Ein Roman"), ("b", "Die Saga in 3 Bänden")]))
 eq("... a subtitle that only mentions a number is not a volume number", M.volume_number(r)[:2], (None, "none"))
 r = rec("1", ("245", [("a", "Traum und Realität")]), ("490", [("a", "Action")]))
