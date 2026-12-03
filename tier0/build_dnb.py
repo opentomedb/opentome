@@ -1006,7 +1006,8 @@ def redirects(db, carry, keep=()):
          catalogue, the id still resolves to where it belonged). When the LINE was retired to
          its work's main line, numbers are never used: the main line's vol N is another book.
     keep: volume ids corrections/lines.json line-volumes entries add at stage 5b, after this stage (corrections.
-    load_line_volume_ids): present, never retired -- retiring one would leave an id both present and redirected.
+    load_line_volume_ids), and the survivor ids its join entries give a fragment's volumes there (load_join_volume_ids):
+    present, never retired -- retiring one would leave an id both present and redirected.
     -> (lines redirected, lines with no successor)."""
     if not carry or not os.path.exists(carry):
         return 0, []
@@ -1187,7 +1188,7 @@ def run(dbpath, carry=None):
     if stats["edition_named"]:
         print("  new edition lines named with their edition: %s" % stats["edition_named"][:6], flush=True)
     fates = load(db, lines, lost, W, w_isbn)
-    moved, orphans = redirects(db, carry, keep=CORR.load_line_volume_ids())
+    moved, orphans = redirects(db, carry, keep=CORR.load_line_volume_ids() | CORR.load_join_volume_ids(db))
     os.makedirs(BUILD, exist_ok=True)
     n_review = review_file(lines, idx, os.path.join(BUILD, "dnb-review.tsv"))
 

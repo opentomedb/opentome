@@ -465,6 +465,19 @@ def load_line_volume_ids(directory=None, entries=None):
     return out
 
 
+def load_join_volume_ids(db, directory=None, entries=None):
+    """-> {volume id} the join entries will give the fragments' volumes at 5b (the survivor's id for each number the
+    fragment holds in `db` now): stage 3e treats them as present, as it does load_line_volume_ids."""
+    entries = _read("lines.json", directory or DIR) if entries is None else entries
+    out = set()
+    for e in entries:
+        if is_join(e) and "line" in e:
+            surv = str(e["join_into"]).strip()
+            for (num,) in db.execute("SELECT number FROM volume WHERE release_line_id=?", (str(e["line"]).strip(),)):
+                out.add(_id("v_", surv, num))
+    return out
+
+
 def line_volume_problem(v, i, market):
     """-> why one volume of a line-volumes entry is invalid, or None (apply and --check share it)."""
     if not isinstance(v, dict):

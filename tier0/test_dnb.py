@@ -875,6 +875,19 @@ def _lv_case(keep):
 eq("line volumes: without the entry, the carried volume 2 the build lacks is retired", _lv_case(set()), [("v_lv2",)])
 eq("line volumes: a volume a line-volumes entry adds at 5b is not retired at 3e", _lv_case({"v_lv2"}), [])
 
+# a join (2026-12-02): the survivor ids 5b gives the fragment's volumes are present at 3e too, never retired
+_jc = sqlite3.connect(":memory:")
+_jc.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+_jc.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_j','J',?,?)", (T, T))
+for _rid in ("rl_jfrag", "rl_jsurv"):
+    _jc.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
+                   VALUES(?,'w_j','manga','DE','de',?,?)""", (_rid, T, T))
+_jc.execute("INSERT INTO volume(id,release_line_id,number,created_at,updated_at) VALUES('v_jf10','rl_jfrag','10',?,?)", (T, T))
+eq("join: the ids 3e must treat as present (load_join_volume_ids)",
+   B.CORR.load_join_volume_ids(_jc, entries=[{"line": "rl_jfrag", "join_into": "rl_jsurv", "source_url": "x", "checked": "x"},
+                                           {"line": "rl_absent", "join_into": "rl_jsurv", "source_url": "x", "checked": "x"}]),
+   {B.CORR._id("v_", "rl_jsurv", "10")})
+
 # a published line the linker no longer links is kept, never silently dropped
 cat3 = sqlite3.connect(":memory:")
 cat3.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
