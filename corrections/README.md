@@ -440,6 +440,45 @@ A pair in `build/krcn-duplicates.tsv` that is NOT a duplicate gets a verdict row
 fixture is the only file the build's duplicate gate reads; it needs a verdict for every title row at
 ratio 0.9 or more and every AniList-id row that no correction settled.
 
+### `lines.json` — `new_work` and `out_of_scope`: settling the library review queue (ninth and tenth entry shapes, same file)
+
+A library line the linker could not place stays in `build/krcn-review.tsv` (or `build/dnb-review.tsv`) until a
+person decides. `link_work` (above) ships it under an existing work, and may carry a `medium` (`manhwa`, `manhua`,
+`novel`, `light_novel`, ...) when the record has no class signal: without one the line stays in review even when
+linked. The other two outcomes:
+
+```json
+[
+  {
+    "line_key": "dnb:987458299",
+    "new_work": "Bibimtoon",
+    "medium": "manhwa",
+    "source_url": "https://d-nb.info/987458299",
+    "reason": "Hong Seung-woo's Bibimtoon; the record is named after the publisher's series",
+    "checked": "2026-12-02"
+  },
+  {
+    "line_key": "loc:2006014804",
+    "out_of_scope": true,
+    "source_url": "https://lccn.loc.gov/2006014804",
+    "reason": "The Mirror of Zen, a Buddhist text, not a comic",
+    "checked": "2026-12-02"
+  }
+]
+```
+
+- **`new_work`** (required: `line_key`, `new_work` = the work's title, `medium`, `source_url`, `checked`): the catalogue
+  has no work for this series. The line skips the linker and becomes a work of its own, titled as written (a library
+  row's name is often a publisher's series or a volume title). The work id hashes the line key, never the title, so
+  fixing the title later changes no id. Two lines of one new work: give each the entry with the same title and join
+  them with `cluster_with`. `--check` refuses a title that is already a series name or alias (that is a `link_work`).
+- **`out_of_scope: true`** (required: `line_key`, `out_of_scope`, `source_url`, `checked`; say why in `reason`): the
+  record is not a comic or novel of the catalogue's scope (an art book, a history, poetry), or it is a variant of a
+  line that ships already (a collector's ISBN). It never ships and leaves the queue.
+- Neither ever moves a published or ISBN-attached line (the build prints CORRECTION SKIPPED). One key, one entry.
+  `export/test_artifact.py` fails when a `new_work` line does not ship under a work with that title, an
+  `out_of_scope` line ships, or a `link_work` medium is not the shipped line's.
+
 ### `lines.json` — `line` + `volumes`: volumes a line lacks (a seventh entry shape, same file)
 
 For a line the catalogue **already has** that is missing volumes a source shows: a publisher page, a library record,

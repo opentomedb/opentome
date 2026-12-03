@@ -244,7 +244,16 @@ def volume_number(r):
         return num, kind, "series_v"
     if tnum:
         return tnum, "int", "title"
+    # last: a subtitle that opens with the volume word (2026-12-02: Chinabooks' "Heaven Official's Blessing" $b
+    # "Band 5 (Manhua)", its 490 without $v); a number elsewhere in $b is a subtitle's, not the volume's
+    for b in subs(r, "245", "b"):
+        m = _BAND_B.match(clean(b))
+        if m:
+            return str(int(m.group(1))), "int", "245b"
     return None, "none", None
+
+
+_BAND_B = re.compile(r"^\s*(?:band|bd\.|vol\.|volume)\s*(\d{1,3})\b", re.I)
 
 
 def _fold_name(s):

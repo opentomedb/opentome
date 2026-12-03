@@ -495,6 +495,45 @@ finally:
     CORR.DIR = _saved_dir
     del TA.FAILS[:]
 
+import build_krcn as BK
+# test_artifact.run_krcn_hand (2026-12-02): new_work ships under a work titled as given, out_of_scope never ships,
+# a link_work medium is the shipped line's medium
+catf3 = os.path.join(tempfile.mkdtemp(prefix="krcn-cat-"), "catalogue.db")
+cat = sqlite3.connect(catf3)
+cat.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read() + BK.STAGING_DDL)
+cat.execute("INSERT INTO work VALUES('w_new1','Bibimtoon',NULL,NULL,NULL,NULL,'x','x')")
+cat.execute("INSERT INTO work VALUES('w_lnk','Some Work',NULL,NULL,NULL,NULL,'x','x')")
+for rid, wid, med in (("rl_n1", "w_new1", "manhwa"), ("rl_l1", "w_lnk", "manhwa"), ("rl_l2", "w_lnk", "novel")):
+    cat.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) "
+                "VALUES(?,?,?,'DE','de','x','x')", (rid, wid, med))
+for key, rid, role, work in (("dnb:30", "rl_n1", "new_work", "w_new1"), ("dnb:31", None, "out_of_scope", None),
+                             ("dnb:32", "rl_l1", "linked", "w_lnk"), ("dnb:33", "rl_l2", "linked", "w_lnk"),
+                             ("dnb:34", None, "review", None)):
+    cat.execute("INSERT INTO krcn_line(key,source,market,rl_id,role,work,exported,carried) VALUES(?,'dnb','DE',?,?,?,?,0)",
+                (key, rid, role, work, int(rid is not None)))
+cat.commit()
+cat.close()
+_saved_dir = CORR.DIR
+try:
+    for entry, want, note in (
+            ({"line_key": "dnb:30", "new_work": "Bibimtoon", "medium": "manhwa"}, 0, "new_work titled as given"),
+            ({"line_key": "dnb:30", "new_work": "Koreanische Bibliothek", "medium": "manhwa"}, 1, "another title fails"),
+            ({"line_key": "dnb:34", "new_work": "X", "medium": "manhwa"}, 1, "still in review fails"),
+            ({"line_key": "dnb:31", "out_of_scope": True}, 0, "out_of_scope does not ship"),
+            ({"line_key": "dnb:32", "out_of_scope": True}, 1, "out_of_scope that ships fails"),
+            ({"line_key": "dnb:32", "link_work": "w_lnk", "medium": "manhwa"}, 0, "link_work medium shipped"),
+            ({"line_key": "dnb:33", "link_work": "w_lnk", "medium": "manhwa"}, 1, "link_work medium not shipped fails")):
+        CORR.DIR = tempfile.mkdtemp(prefix="krcn-corr-")
+        with open(os.path.join(CORR.DIR, "lines.json"), "w") as f:
+            json.dump([dict(entry, source_url="x", checked="x")], f)
+        del TA.FAILS[:]
+        with contextlib.redirect_stdout(io.StringIO()):
+            TA.run_krcn_hand(catf3)
+        eq("run_krcn_hand %s: %d failure(s)" % (note, want), len(TA.FAILS), want)
+finally:
+    CORR.DIR = _saved_dir
+    del TA.FAILS[:]
+
 # ---- Task 6: LoC MARC parsing --------------------------------------------------------------------------
 import loc_marc as LM
 
@@ -557,7 +596,9 @@ SE = lrec("02127cam a22004215i 4500", "240622m20249999nyua     6    000 1 eng  "
 eq("level 5 is preliminary", (LM.encoding_level(SE), LM.is_prelim(SE)), ("5", True))
 eq("'(v. 1 ;' parses; $z (ebook) never read", sorted(LM.volume_isbns(SE)), ["1", "2"])
 eq("Ize with no 041: origin by imprint, NOT explicit", LM.origin(SE), ("kor", False))
-eq("level-5 Ize: class unresolved (no 082/050/655)", LM.classify(SE), "unresolved")
+# 2026-12-02: the record's 008/24 is '6' (comics / graphic novels) -- Semantic Error is the webtoon; it was
+# "unresolved" only while 008 went unread
+eq("level-5 Ize: no 082/050/655, comic by 008/24", LM.classify(SE), "comic")
 
 # spike cache 22ce8d0fffaff324c6c7389a91b3522b.xml -- I shall master this family: binding FIRST, 263 2610
 IS = lrec("03868cam a22006258i 4500", "260330m20269999nyu    d 6    000 1 eng  ",
@@ -625,6 +666,12 @@ PM = lrec("01196cam a2200325 a 4500", "100901s2011    nyu           000 1 eng  "
           ("041", [("a", "eng"), ("h", "kor")]), ("050", [("a", "PL992.73.K94")]), ("082", [("a", "895.7/3")]),
           ("245", [("a", "Please look after mom :"), ("b", "a novel /")]))
 eq("prose: 082 895.7 + 050 PL", LM.classify(PM), "prose")
+# 2026-12-02 (the KR/CN review queue): 008/24-27 '6' (nature of contents: comics / graphic novels) settles 8 of the 13
+# Ize review records; 651 $v 'Comic books, strips, etc.' marks Tsai Chih Chung's manhua
+eq("comic by 008/24-27 '6' alone", LM.classify(lrec("", '230101s2023    nyu      6    000 0 eng d', ("245", [("a", "Kill the villainess")]))), "comic")
+eq("... no '6' there: still unresolved", LM.classify(lrec("", '230101s2023    nyu           000 0 eng d', ("245", [("a", "Kill the villainess")]))), "unresolved")
+eq("comic by 651 $v 'Comic books, strips, etc.'",
+   LM.classify(lrec("", "", ("651", [("a", "China"), ("v", "Comic books, strips, etc.")]))), "comic")
 eq("both a comic and a prose signal -> both (review)",
    LM.classify(lrec("", "", ("082", [("a", "895.73")]), ("655", [("a", "Graphic novels")]))), "both")
 
@@ -1516,8 +1563,8 @@ eq("... v.2 (set record only) is undated", next(v for v in sl["vols"] if v["numb
 eq("single-volume records cluster by series + publisher family, keyed by the lowest LCCN",
    [(k, sorted(v["number"] for v in l["vols"])) for k, l in by.items() if "Mystery" in (l["name"] or "")],
    [("loc:2025007302", ["3", "4"])])
-eq("the Ize ECIP set: medium unresolved, origin by imprint (not explicit)",
-   (by["loc:2024941070"]["medium"], by["loc:2024941070"]["explicit"]), (None, False))
+eq("the Ize ECIP set: medium by 008/24 (2026-12-02), origin by imprint (not explicit)",
+   (by["loc:2024941070"]["medium"], by["loc:2024941070"]["explicit"]), ("manhwa", False))
 eq("dropped: the ebook twin (not print) and the non-DLC record, counted",
    (st["dropped"].get("not_print"), st["dropped"].get("non_dlc")), (1, 1))
 eq("loc_member rows carry 040 $a, level, date type, set flag",
@@ -2489,6 +2536,27 @@ eq("no explicit origin (imprint only): unlinked, not held (P16)", role["loc:2024
 eq("Ize medium unresolved -> review", role["loc:2024000003"][::2], ("review", "ize-medium"))
 eq("a novel line under a work without a comic line -> held", role["dnb:6"][::2], ("held", "novel-without-comic"))
 eq("link_work correction wins (R2)", role["bnf:ark:/12148/cb10000001x"][:2], ("linked", "w_kr"))
+# the review queue's corrections (2026-12-02): out_of_scope, new_work (title + medium, the checks skipped: a person
+# made them), and a medium on link_work for a line whose record has no class signal
+ls2 = [mkline("dnb:5", "DE", "Raeliana"),                                     # containment, but another series
+       mkline("loc:2024000002", "EN", "The Star Seekers", explicit=False),    # imprint-only origin
+       mkline("loc:2024000003", "EN", "Finding Camellia", medium=None, ize=True),  # no medium
+       mkline("loc:2024000004", "EN", "Korean art treasures", medium=None, comic=False),  # not a comic
+       mkline("loc:2024000005", "EN", "Kill the villainess", medium=None, ize=True)]      # links, no medium
+plan2 = BK.decide(ls2, idx, NO_K, link_work={"loc:2024000005": "w_kr"}, comic_works={"w_kr", "w_rae", "w_wiki"},
+                  link_medium={"loc:2024000005": "manhwa"},
+                  new_works={"dnb:5": ("Raeliana Different", "manhwa"), "loc:2024000002": ("The Star Seekers", "manhwa"),
+                             "loc:2024000003": ("Finding Camellia", "manhwa")},
+                  out_scope={"loc:2024000004": "an art catalogue"})
+role2 = {l["key"]: (l["role"], l["work"], l["reason"], l["medium"]) for l in ls2}
+for k, title in (("dnb:5", "Raeliana Different"), ("loc:2024000002", "The Star Seekers"), ("loc:2024000003", "Finding Camellia")):
+    w = _id("w_", "krcn", k)
+    eq("new_work correction %s: a work keyed krcn|<key>, titled as the entry says, medium manhwa" % k,
+       (role2[k][:2], role2[k][3], plan2["works"].get(w, {}).get("title")), (("new_work", w), "manhwa", title))
+eq("out_of_scope correction: never ships, leaves the queue", role2["loc:2024000004"][:3],
+   ("out_of_scope", None, "correction: an art catalogue"))
+eq("link_work + medium: linked under the work with the entry's medium", role2["loc:2024000005"][::3][:1] + role2["loc:2024000005"][1:2] + role2["loc:2024000005"][3:],
+   ("linked", "w_kr", "manhwa"))
 eq("exported flags follow the roles", sorted(l["key"] for l in ls if l["exported"]),
    ["bnf:ark:/12148/cb10000001x", "dnb:1", "dnb:3", "dnb:4", "loc:2023000001"])
 eq("created works join the KR/CN set", w_new in idx.krcn_works, True)

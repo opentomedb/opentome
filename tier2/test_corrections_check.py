@@ -103,8 +103,9 @@ class CheckTests(unittest.TestCase):
         self.assertIn("corrected twice", out)
 
     def test_link_work_with_another_shapes_keys_fails(self):
-        # test_artifact's medium / market / new-line loops would read such an entry too
-        for extra in ({"volumes": []}, {"medium": "manhwa"}, {"market": "DE"},
+        # test_artifact's market / new-line loops would read such an entry too (a medium is allowed since
+        # 2026-12-02: a line whose record has no class signal; test_review_queue_* covers it)
+        for extra in ({"volumes": []}, {"market": "DE"},
                       {"line": "rl_aaaaaaaaaaaa"}, {"origin_line": "rl_bbbbbbbbbbbb"}):
             with self.subTest(extra=extra):
                 code, out = self.check(self.corrections(lines=[dict(self.LW, **extra)]))
@@ -327,6 +328,47 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(TA.line_volume_value_misses(art, cat, {"v_a", "v_b", "v_c"}),
                          [("v_b", "release_date", "2021-07", None), ("v_c", "page_count", "100", None)])
 
+    # -- the review queue's shapes (2026-12-02): new_work, out_of_scope, a medium on link_work
+    NW = {"line_key": "dnb:987458299", "new_work": "Bibimtoon", "medium": "manhwa", "source_url": "https://d-nb.info/987458299",
+          "checked": "2026-12-02"}
+    OOS = {"line_key": "loc:2006014804", "out_of_scope": True, "source_url": "https://lccn.loc.gov/2006014804",
+           "checked": "2026-12-02", "reason": "a Zen text, not a comic"}
+
+    def test_review_queue_shapes_resolve(self):
+        code, out = self.check(self.corrections(lines=[self.NW, self.OOS, dict(self.LW, medium="manhwa")]))
+        self.assertEqual(code, 0, out)
+
+    def test_review_queue_shape_mistakes_fail(self):
+        for what, lines, word in (
+                ("new_work without a medium", [{k: v for k, v in self.NW.items() if k != "medium"}], "medium"),
+                ("new_work with an unknown medium", [dict(self.NW, medium="webtoon")], "medium"),
+                ("new_work with an empty title", [dict(self.NW, new_work=" ")], "title"),
+                ("new_work on a non-library key", [dict(self.NW, line_key="rl_aaaaaaaaaaaa")], "library"),
+                ("out_of_scope that is not true", [dict(self.OOS, out_of_scope="yes")], "true"),
+                ("out_of_scope with another shape's key", [dict(self.OOS, link_work="w_aaaaaaaaaaaa")], "one correction"),
+                ("link_work with an unknown medium", [dict(self.LW, medium="comic")], "medium"),
+                ("a key corrected twice", [self.OOS, dict(self.NW, line_key=self.OOS["line_key"])], "twice")):
+            with self.subTest(what=what):
+                code, out = self.check(self.corrections(lines=lines))
+                self.assertEqual(code, 1, out)
+                self.assertIn(word, out)
+
+    def test_new_work_title_of_an_existing_series_fails(self):
+        # Grok / Gemini review: a title that is already a series name is a link_work decision, not a new work
+        code, out = self.check(self.corrections(lines=[dict(self.NW, new_work="Other Work")]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("link_work", out)
+
+    def test_new_work_partners_must_share_the_title(self):
+        a = self.NW
+        b = dict(self.NW, line_key="dnb:1423380983", new_work="Something Else")
+        cw = {"line_key": a["line_key"], "cluster_with": b["line_key"], "source_url": "x", "checked": "x", "why": "one work"}
+        code, out = self.check(self.corrections(lines=[a, b, cw]))
+        self.assertEqual(code, 1, out)
+        self.assertIn("same title", out)
+        code, out = self.check(self.corrections(lines=[a, dict(b, new_work=a["new_work"]), cw]))
+        self.assertEqual(code, 0, out)
+
     # -- join (2026-12-02): one edition a library split into two lines
     JN = {"line": "rl_bbbbbbbbbbbb", "join_into": "rl_aaaaaaaaaaaa", "source_url": "https://d-nb.info/1", "checked": "2026-12-02"}
 
@@ -346,6 +388,13 @@ class CheckTests(unittest.TestCase):
         code, out = self.check(self.corrections(lines=[dict(self.JN, join_into="rl_999999999999")]))
         self.assertEqual(code, 1, out)
         self.assertIn("STALE CORRECTION", out)
+
+    def test_join_survivor_linked_in_the_same_file_is_noted(self):
+        # both pieces are library lines this pull request links (link_work): the survivor's id is the hash of its key
+        surv = C._id("rl_", self.LW["line_key"])
+        code, out = self.check(self.corrections(lines=[self.LW, dict(self.JN, line="rl_123456789abc", join_into=surv)]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("linked by a link_work entry", out)
 
     def test_join_fragment_not_published_is_noted(self):
         # a fragment a link_work in the same pull request links first, or one that never shipped

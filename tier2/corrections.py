@@ -63,7 +63,10 @@ JP_GUARD_OVERRIDE = "override_jp_guard"
 # without it the two halves it joined are decided as separate clusters again (each frozen to the one work id).
 CLUSTER_WITH_KEYS = ("line_key", "cluster_with", "source_url", "checked", "why")
 REVIEW_KEYS = ("line_key", "review", "source_url", "checked")
-PRE_CREATION = ("link_work", "cluster_with", "review")
+PRE_CREATION = ("link_work", "cluster_with", "review", "new_work", "out_of_scope")
+# the review queue (2026-12-02): a library line that becomes a work of its own, or that never ships
+NEW_WORK_KEYS = ("line_key", "new_work", "medium", "source_url", "checked")
+OUT_OF_SCOPE_KEYS = ("line_key", "out_of_scope", "source_url", "checked")
 ALIAS_KEYS = ("line", "alias", "source_url", "checked")
 # lines.json `line` + `volumes` (2026-12-01, docs/superpowers/specs/2026-12-01-line-volumes-correction-design.md):
 # hand-checked volumes a line that EXISTS lacks, keyed by the line's own id -- the only key every line kind shares
@@ -198,6 +201,66 @@ def load_link_work(directory=None):
     return out
 
 
+def load_link_medium(directory=None):
+    """-> {library line key: medium} of the link_work entries that carry one (a line whose record has no class
+    signal ships with it; 3f)."""
+    out = {}
+    for i, e in enumerate(_read("lines.json", directory or DIR)):
+        if "link_work" in e and "medium" in e:
+            if e["medium"] not in KNOWN_MEDIA:
+                raise ValueError("lines.json[%d]: medium %r is not one of %s" % (i, e["medium"], ", ".join(sorted(KNOWN_MEDIA))))
+            out[e["line_key"]] = e["medium"]
+    return out
+
+
+def _hand_problem(e, i):
+    """-> why a new_work / out_of_scope entry is invalid, or None (the loaders and check() share it)."""
+    shape = "new_work" if "new_work" in e else "out_of_scope"
+    try:
+        _require(e, NEW_WORK_KEYS if shape == "new_work" else OUT_OF_SCOPE_KEYS, "lines.json", i)
+    except ValueError as err:
+        return str(err)
+    extra = [k for k in ("volumes", "market", "line", "origin_line", "work", "name") + PRE_CREATION
+             if k in e and k != shape] + (["medium"] if shape == "out_of_scope" and "medium" in e else [])
+    if extra:
+        return ("lines.json[%d]: a %s entry also carries %s -- one entry, one correction shape (see "
+                "corrections/README.md)" % (i, shape, ", ".join(extra)))
+    if not LIBRARY_KEY.match(str(e["line_key"])):
+        return "lines.json[%d]: line_key %r is not a library line key (dnb:/loc:/bnf:)" % (i, e["line_key"])
+    if shape == "new_work":
+        if not isinstance(e["new_work"], str) or not e["new_work"].strip():
+            return "lines.json[%d]: new_work must be the work's title, a non-empty string (got %r)" % (i, e["new_work"])
+        if e["medium"] not in KNOWN_MEDIA:
+            return "lines.json[%d]: medium %r is not one of %s" % (i, e["medium"], ", ".join(sorted(KNOWN_MEDIA)))
+    elif e["out_of_scope"] is not True:
+        return "lines.json[%d]: out_of_scope must be true (got %r); say why in reason" % (i, e["out_of_scope"])
+    return None
+
+
+def load_new_works(directory=None):
+    """-> {library line key: (title, medium)} from lines.json's new_work entries (validated)."""
+    out = {}
+    for i, e in enumerate(_read("lines.json", directory or DIR)):
+        if "new_work" in e:
+            why = _hand_problem(e, i)
+            if why:
+                raise ValueError(why)
+            out[e["line_key"]] = (e["new_work"].strip(), e["medium"])
+    return out
+
+
+def load_out_of_scope(directory=None):
+    """-> {library line key: why} from lines.json's out_of_scope entries (validated)."""
+    out = {}
+    for i, e in enumerate(_read("lines.json", directory or DIR)):
+        if "out_of_scope" in e:
+            why = _hand_problem(e, i)
+            if why:
+                raise ValueError(why)
+            out[e["line_key"]] = (e.get("reason") or "out of scope").strip()
+    return out
+
+
 def _pre_creation_problem(e, i):
     """-> why a lines.json cluster_with / review entry is invalid, or None (the loaders and check() share it)."""
     shape = "cluster_with" if "cluster_with" in e else "review"
@@ -223,7 +286,7 @@ def _corrected_twice(entries):
     """-> [(index, key)] for the lines.json keys corrected twice (F2, 2026-10-01). A link_work or review line_key
     is exclusive: no second link_work / review entry and no cluster_with entry (either side) may name it. A key
     may appear in several cluster_with entries (a three-way union is two entries sharing a line)."""
-    exclusive, joined, out = set(), set(), []
+    exclusive, joined, seeds, out = set(), set(), set(), []
     for i, e in entries:
         if not isinstance(e, dict):
             continue
@@ -231,12 +294,19 @@ def _corrected_twice(entries):
             ks = [str(e.get("line_key")), str(e["cluster_with"])]
             out += [(i, k) for k in ks if k in exclusive]
             joined |= set(ks)
-        elif "link_work" in e or "review" in e:
+        elif "link_work" in e or "review" in e or "out_of_scope" in e:
             k = e.get("line_key")
             if k:
-                if str(k) in exclusive or str(k) in joined:
+                if str(k) in exclusive or str(k) in joined or str(k) in seeds:
                     out.append((i, str(k)))
                 exclusive.add(str(k))
+        elif "new_work" in e:
+            # a new_work line may be joined by cluster_with (two lines of one new work), never corrected twice
+            k = e.get("line_key")
+            if k:
+                if str(k) in exclusive or str(k) in seeds:
+                    out.append((i, str(k)))
+                seeds.add(str(k))
     return out
 
 
@@ -465,6 +535,12 @@ def load_line_volume_ids(directory=None, entries=None):
     return out
 
 
+def load_joins(directory=None, entries=None):
+    """-> {fragment line id: survivor line id} of lines.json's join entries."""
+    entries = _read("lines.json", directory or DIR) if entries is None else entries
+    return {str(e["line"]).strip(): str(e["join_into"]).strip() for e in entries if is_join(e) and "line" in e}
+
+
 def load_join_volume_ids(db, directory=None, entries=None):
     """-> {volume id} the join entries will give the fragments' volumes at 5b (the survivor's id for each number the
     fragment holds in `db` now): stage 3e treats them as present, as it does load_line_volume_ids."""
@@ -571,6 +647,17 @@ def _apply_join(c, e, i):
         print("\n  STALE CORRECTION -- lines.json[%d]: join survivor %s is not in the catalogue" % (i, surv), flush=True)
         raise SystemExit(1)
     f_row = c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (frag,)).fetchone()
+    waiting = False
+    if not f_row:
+        try:
+            waiting = bool(c.execute("SELECT 1 FROM dnb_line WHERE rl_id=? AND role='absorbed'", (frag,)).fetchone())
+        except sqlite3.OperationalError:
+            waiting = False
+    if waiting:
+        # every volume of the DNB line is an announcement (held for the future): it joins once DNB publishes one
+        print("  note  lines.json[%d]: join fragment %s waits for DNB to publish a volume (every volume announced)"
+              % (i, frag), flush=True)
+        return 0
     if not f_row:
         # DNB may have joined the set itself (the fragment's key is gone; 7b redirects its published ids by ISBN),
         # or an earlier run of this stage did: reported, not failed, as a stale link_work key is
@@ -1087,6 +1174,12 @@ def check(directory=DIR, artifact=None):
     # the build refuses a key corrected twice too: a PR that passes must not fail the build
     problems += ["lines.json[%d]: line_key %s corrected twice" % (i, k) for i, k in _corrected_twice(enumerate(line_data))]
     problems += join_problems([e for e in line_data if isinstance(e, dict)])
+    nw = {e["line_key"]: e["new_work"] for e in line_data if isinstance(e, dict) and "new_work" in e and "line_key" in e}
+    for i, e in enumerate(line_data):
+        if isinstance(e, dict) and "cluster_with" in e and e.get("line_key") in nw and e["cluster_with"] in nw \
+                and str(nw[e["line_key"]]).strip() != str(nw[e["cluster_with"]]).strip():
+            problems.append("lines.json[%d]: cluster_with joins two new_work lines with different titles (%r, %r) -- one "
+                            "work, the same title" % (i, nw[e["line_key"]], nw[e["cluster_with"]]))
     problems += line_volumes_problems([e for e in line_data if isinstance(e, dict)])
     for i, e in enumerate(line_data):
         if not isinstance(e, dict):
@@ -1107,6 +1200,27 @@ def check(directory=DIR, artifact=None):
             else:
                 n_review += 1
             continue
+        if "new_work" in e or "out_of_scope" in e:
+            why = _hand_problem(e, i)
+            if why:
+                problems.append(why)
+                continue
+            if "new_work" in e:
+                # a title that is already a series name or alias is a link_work decision (Grok / Gemini review)
+                t = e["new_work"].strip().casefold()
+                hit = db.execute("SELECT tome_work_id FROM series WHERE lower(name)=? LIMIT 1", (t,)).fetchone()
+                if not hit:
+                    try:
+                        hit = db.execute("""SELECT s.tome_work_id FROM series_alias a JOIN series s USING(gcd_series_id)
+                                            WHERE lower(a.alias)=? LIMIT 1""", (t,)).fetchone()
+                    except sqlite3.OperationalError:
+                        hit = None
+                if hit:
+                    problems.append("lines.json[%d]: new_work %r is already the name of %s -- that is a link_work "
+                                    "entry, not a new work" % (i, e["new_work"], hit[0]))
+                    continue
+            n_link += 1
+            continue
         if "link_work" in e:
             try:
                 _require(e, LINK_WORK_KEYS, "lines.json", i)
@@ -1114,7 +1228,9 @@ def check(directory=DIR, artifact=None):
                 problems.append(str(err))
                 continue
             n_link += 1
-            extra = [k for k in LINK_WORK_FORBIDDEN if k in e]
+            extra = [k for k in LINK_WORK_FORBIDDEN + ("new_work", "out_of_scope") if k in e and k != "medium"]
+            if "medium" in e and e["medium"] not in KNOWN_MEDIA:
+                problems.append("lines.json[%d]: medium %r is not one of %s" % (i, e["medium"], ", ".join(sorted(KNOWN_MEDIA))))
             if extra:
                 problems.append("lines.json[%d]: a link_work entry also carries %s -- one entry, one "
                                 "correction shape (see corrections/README.md)" % (i, ", ".join(extra)))
@@ -1133,6 +1249,13 @@ def check(directory=DIR, artifact=None):
                 continue
             frag, surv = str(e["line"]).strip(), str(e["join_into"]).strip()
             s_row = db.execute("SELECT tome_work_id, language, medium FROM series WHERE tome_id=?", (surv,)).fetchone()
+            linked_here = {_id("rl_", str(x["line_key"]).strip()) for x in line_data
+                           if isinstance(x, dict) and "link_work" in x and "line_key" in x}
+            if not s_row and surv in linked_here:
+                print("  note  lines.json[%d]: join survivor %s is a line linked by a link_work entry in this file, not "
+                      "published yet; the build checks the join" % (i, surv))
+                n_join += 1
+                continue
             if not s_row:
                 stale.append(("lines.json", i, "join survivor %s" % surv))
                 continue

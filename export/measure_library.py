@@ -279,7 +279,8 @@ def same_ids(catalogue):
     # published id it took (build_dnb.adopt_published_ids)
     ids = dict(C.execute("SELECT key, rl_id FROM dnb_line WHERE role<>'merged'"))
     moved = sum(1 for i, k in now.items() if was.get(i) != k)
-    rekeyed = sum(1 for k, rid in ids.items() if B._id("rl_", k) != rid and adopted.get(k) != rid)
+    # a line a lines.json join folded points at its survivor by design (2026-12-02)
+    rekeyed = len(B.rekeyed(ids, adopted, B.CORR.load_joins()))
     return (moved == 0 and rekeyed == 0 and len(now) == len(was),
             "%s member records, %d in another line, %d line ids re-keyed" % (format(len(now), ","), moved, rekeyed))
 

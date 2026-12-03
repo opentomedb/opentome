@@ -249,13 +249,16 @@ PROSE_TERMS = re.compile(r"\bfiction\b|light novels|\bnovels\b", re.I)
 
 def comic_signal(r):
     """082 741.5, 050 PN6790 / PN8323 (LoC files manhwa and webcomics under PN8323: Solo Leveling,
-    Tower of God), 655 comic genre terms, 650 'Comic books, strips, etc.'."""
+    Tower of God), 655 comic genre terms, 650 / 651 'Comic books, strips, etc.', and 008/24-27 '6'
+    (nature of contents: comics / graphic novels -- most Ize ECIP records carry only this, 2026-12-02)."""
     ddc = " ".join(M.subs(r, "082", "a"))
     lcc = " ".join(M.subs(r, "050", "a"))
-    s650 = " | ".join(M.subs(r, "650", "a") + M.subs(r, "650", "v") + M.subs(r, "650", "x"))
+    s650 = " | ".join(v for t in ("650", "651") for c in ("a", "v", "x") for v in M.subs(r, t, c))
+    f008 = r.get("cf", {}).get("008") or ""
     return ("741.5" in ddc or re.search(r"\bPN(?:6790|8323)", lcc) is not None
             or COMIC_TERMS.search(" | ".join(M.subs(r, "655", "a"))) is not None
-            or re.search(r"comic books, strips|graphic novels", s650, re.I) is not None)
+            or re.search(r"comic books, strips|graphic novels", s650, re.I) is not None
+            or (len(f008) >= 28 and "6" in f008[24:28]))
 
 
 def prose_signal(r):

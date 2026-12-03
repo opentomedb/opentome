@@ -982,6 +982,13 @@ with contextlib.redirect_stdout(out):
     corr.apply_line_corrections(cdb, entries=[dict(JOIN, line="rl_gone_frag", join_into="rl_j_s2")], verbose=False)
 eq("join: a fragment this build does not have is reported, not failed (DNB may have joined the set itself)",
    "STALE" in out.getvalue() and "rl_gone_frag" in out.getvalue(), True)
+cdb.execute("CREATE TABLE IF NOT EXISTS dnb_line (key TEXT PRIMARY KEY, rl_id TEXT, role TEXT, exported INTEGER)")
+cdb.execute("INSERT INTO dnb_line(key, rl_id, role, exported) VALUES('dnb:9', 'rl_wait_frag', 'absorbed', 0)")
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    corr.apply_line_corrections(cdb, entries=[dict(JOIN, line="rl_wait_frag", join_into="rl_j_s2")], verbose=False)
+eq("join: a fragment whose volumes are all announced (absorbed) waits -- no STALE, no 'remove'",
+   ("waits" in out.getvalue(), "STALE" in out.getvalue(), "remove" in out.getvalue()), (True, False, False))
 
 # review fixes (2026-12-01): the id every loader gives a number is case-blind and canonical ("01" is "1")
 vex = corr._id("v_", rid, "Ex")

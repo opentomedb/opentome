@@ -53,7 +53,7 @@ NOW = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 BUILD = os.path.join(ROOT, "build")
 
 EXPORTED = ("merged", "sibling", "adopting", "linked", "kept", "new_work")
-ROLES = EXPORTED + ("held", "review", "unlinked", "absorbed")
+ROLES = EXPORTED + ("held", "review", "unlinked", "absorbed", "out_of_scope")   # out_of_scope: a correction (2026-12-02)
 ATTACHED = ("merged", "sibling", "adopting")
 COMIC_ANCHOR = ("manhwa", "manhua")
 LATIN_MIN = 5
@@ -294,7 +294,7 @@ def _is_vol1(number):
 
 
 def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_override=None, present=None,
-           cluster_with=(), review_lines=None, deferred=()):
+           cluster_with=(), review_lines=None, deferred=(), link_medium=None, new_works=None, out_scope=None):
     """The decision order of the module plan (Task 12), steps 1-7. Pure: no database.
     Review reasons from the line builder (controller ruling): a line with medium_why goes to review
     with reason = medium_why ('duplicate_numbers', 'both', 'writer_only', '+'-joined in that order) --
@@ -316,9 +316,15 @@ def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_o
     An entry 3f cannot act on -- a key the build has but did not pool (linked, attached, review, carried),
     a deferred key (deferred: the P25 keys), a review cluster that holds a published line -- is skipped with
     a printed CLUSTER_WITH / REVIEW SKIPPED line and listed in plan['corrections_skipped'] (never a stop);
-    a key the build does not have is a printed STALE CORRECTION, as for link_work."""
+    a key the build does not have is a printed STALE CORRECTION, as for link_work.
+    The review queue's corrections (2026-12-02), keyed by line key, never acting on a published (carried) or
+    ISBN-attached line: out_scope {key: why} -- the line is out_of_scope (not a comic, or a variant of a line that
+    ships); new_works {key: (title, medium)} -- the line takes the medium, skips the linker and pools, and its cluster
+    becomes a work keyed krcn|<the lowest corrected key>, titled as given, without the origin / comic / containment
+    checks (a person made them); link_medium {key: medium} -- a linked line with no medium of its own takes it."""
     K = K or NO_K
     link_work, line_medium, jp_override = link_work or {}, line_medium or {}, jp_override or {}
+    link_medium, new_works, out_scope = link_medium or {}, new_works or {}, out_scope or {}
     # the carry's adoptions: {(public library work, the work now holding a line that shipped under it): lines}
     re_lines = collections.defaultdict(list)
     for r, w in sorted((present or {}).items()):
@@ -350,6 +356,19 @@ def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_o
                      ("link_work", None), ("work", ln.get("work")), ("medium_why", None), ("medium_guess", None)):
             ln.setdefault(k, v)
         lw = link_work.get(ln["key"])
+        hand = ln["key"] in out_scope or ln["key"] in new_works
+        if hand and (ln.get("role") in ATTACHED or ln["carried"]):
+            print("  CORRECTION SKIPPED -- lines.json %s: a published or ISBN-attached line (%s) is not moved"
+                  % (ln["key"], ln.get("role") or "carried"))
+            hand = False
+        if hand and ln["key"] in out_scope:
+            ln.update(role="out_of_scope", reason="correction: " + out_scope[ln["key"]], work=None)
+            continue
+        if hand:
+            title, medium = new_works[ln["key"]]
+            ln.update(role=None, medium=medium, new_work=title)
+            pool.append(ln)
+            continue
         if ln.get("role") in ATTACHED:
             ln["via"] = "isbn"
             if lw:                      # the ISBNs decide (P17); a matching correction confirms the line
@@ -390,6 +409,8 @@ def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_o
             confirmed = lw is not None and home(lw) == ln["work"] and ln["role"] in ("linked",) + ATTACHED
             if confirmed and ln["medium_guess"]:
                 ln["medium"] = ln["medium_guess"]
+            elif confirmed and link_medium.get(ln["key"]):
+                ln["medium"] = link_medium[ln["key"]]
             else:
                 # §7: 'neither' goes to review -- an Ize ECIP record, or any LoC record with no class signal
                 why = ln["medium_why"] or ("ize-medium" if ln.get("ize") else "no-class-signal")
@@ -446,6 +467,20 @@ def decide(lines, idx, K, link_work=None, comic_works=(), line_medium=None, jp_o
                 for ln in cl:
                     ln.update(role="review", reason="correction: " + why)
                 continue
+        flagged = [l for l in cl if l.get("new_work")]
+        if flagged:
+            anchor = min(flagged, key=lambda l: l["key"])
+            wid = _id("w_", "krcn", anchor["key"])
+            entry = _entry(cid, cl, {"linker": "correction"}, "correction: new_work")
+            entry["work"] = wid
+            plan["clusters"].append(entry)
+            plan["works"][wid] = {"anchor": anchor["key"], "created": True, "title": anchor["new_work"],
+                                  "lines": [l["key"] for l in cl], "cluster": cid, "frozen": []}
+            for ln in cl:
+                ln.update(role="new_work", work=wid, via="correction")
+            idx.add_krcn_work(wid, [anchor["new_work"]] + [t for l in cl for t in list(l["titles"]) + list(l["native"])
+                                                            + [l["name"] or ""]], [t for l in cl for t in l["orig"]])
+            continue
         if len(cl) > 1:
             tier, w, cands, via = _link(idx, cl)
             if tier in ("high", "medium") and not idx.jp_guard(w):
@@ -1264,7 +1299,8 @@ def run(dbpath, carry=None):
     plan = decide(lines, idx, K, CORR.load_link_work(), comic_works, line_medium,
                   jp_override=CORR.load_jp_guard_overrides(), present=present,
                   cluster_with=CORR.load_cluster_with(), review_lines=CORR.load_review_lines(),
-                  deferred={l["key"] for l in deferred})
+                  deferred={l["key"] for l in deferred}, link_medium=CORR.load_link_medium(),
+                  new_works=CORR.load_new_works(), out_scope=CORR.load_out_of_scope())
     fates = load(db, lines, lost, plan, K)
     # CI's reachability probe (catalogue.yml): a source read from the cache because its gateway was unreachable
     offline = {src: {"reason": "unreachable", "stale_sets": len(o.stale_queries)} for src, o in (("loc", LS.LOC), ("bnf", BS.BNF))

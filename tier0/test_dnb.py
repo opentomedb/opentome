@@ -77,6 +77,15 @@ r = rec("1", ("245", [("a", "No. 6")]), ("490", [("a", "No. 6"), ("v", "3")]))
 eq("a title that ends in a number ('No. 6', $v 3): the series count", M.volume_number(r)[:2], ("3", "int"))
 r = rec("1", ("245", [("a", "Auf in die Zone 7")]), ("490", [("a", "Toriko"), ("v", "33")]))
 eq("a chapter title with a number (Toriko $v 33): the series count", M.volume_number(r)[:2], ("33", "int"))
+# 245$b "Band N" (2026-12-02): Chinabooks' Heaven Official's Blessing manhua puts the number in the subtitle and its
+# 490 has no $v -- volumes 5 and 7 shipped as one-volume lines numbered 1
+r = rec("1", ("245", [("a", "Heaven Official's Blessing"), ("b", "Band 5 (Manhua)"), ("c", "Mo Xiang Tong Xiu")]),
+        ("490", [("a", "Heaven Official's Blessing. Manhua von STARember")]))
+eq("'Band N' opening 245$b when nothing else numbers the record", M.volume_number(r)[:2], ("5", "int"))
+r = rec("1", ("245", [("a", "Naruto"), ("n", "4"), ("b", "Band 9")]))
+eq("... 245$n still wins over it", M.volume_number(r)[:2], ("4", "int"))
+r = rec("1", ("245", [("a", "Ein Roman"), ("b", "Die Saga in 3 Bänden")]))
+eq("... a subtitle that only mentions a number is not a volume number", M.volume_number(r)[:2], (None, "none"))
 r = rec("1", ("245", [("a", "Traum und Realität")]), ("490", [("a", "Action")]))
 eq("490 without $v is an imprint, not a series", (M.series_statements(r), M.volume_number(r)[1]), ([], "none"))
 
@@ -887,6 +896,14 @@ eq("join: the ids 3e must treat as present (load_join_volume_ids)",
    B.CORR.load_join_volume_ids(_jc, entries=[{"line": "rl_jfrag", "join_into": "rl_jsurv", "source_url": "x", "checked": "x"},
                                            {"line": "rl_absent", "join_into": "rl_jsurv", "source_url": "x", "checked": "x"}]),
    {B.CORR._id("v_", "rl_jsurv", "10")})
+
+# the reload identity gate (measure_library.same_ids): a line a join folded points at its survivor by design
+_k1, _k2, _k3 = "dnb:900", "dnb:901", "dnb:902"
+_ids = {_k1: B._id("rl_", _k1), _k2: "rl_survivor", _k3: "rl_elsewhere"}
+eq("rekeyed: a joined fragment (dnb_line row pointing at its join survivor) is not a re-key; another target is",
+   B.rekeyed(_ids, adopted={}, joined={B._id("rl_", _k2): "rl_survivor"}), [_k3])
+eq("rekeyed: an adopted published id is not a re-key",
+   B.rekeyed(_ids, adopted={_k2: "rl_survivor", _k3: "rl_elsewhere"}, joined={}), [])
 
 # a published line the linker no longer links is kept, never silently dropped
 cat3 = sqlite3.connect(":memory:")

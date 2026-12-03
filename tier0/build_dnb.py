@@ -995,6 +995,14 @@ def carried_names(carry):
         return {}
 
 
+def rekeyed(ids, adopted, joined):
+    """-> sorted DNB line keys whose dnb_line.rl_id is not the hash of the key (the reload identity gate,
+    measure_library.same_ids). Allowed: a line that adopted a published id ({key: rl id}), and a line a
+    corrections/lines.json join folded into its survivor ({fragment rl id: survivor rl id}, load_joins)."""
+    return sorted(k for k, rid in ids.items()
+                  if _id("rl_", k) != rid and adopted.get(k) != rid and joined.get(_id("rl_", k)) != rid)
+
+
 def redirects(db, carry, keep=()):
     """Retired ids resolve forever (docs/id-scheme.md). From the carried artifact:
       1. its own id_redirect rows are re-read, so a redirect survives every later build;

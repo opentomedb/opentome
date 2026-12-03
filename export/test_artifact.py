@@ -251,7 +251,7 @@ def run(path):
 
     missing_medium = 0
     for e in corr._read("lines.json"):
-        if "volumes" in e or "medium" not in e:
+        if "volumes" in e or "medium" not in e or "line" not in e:     # not a link_work / new_work medium
             continue
         row = db.execute("SELECT medium FROM series WHERE tome_id=?", (e["line"],)).fetchone()
         missing_medium += (row is None or row[0] != e["medium"])
@@ -259,7 +259,7 @@ def run(path):
 
     missing_market = 0
     for e in corr._read("lines.json"):
-        if "volumes" in e or "market" not in e:
+        if "volumes" in e or "market" not in e or "line" not in e:
             continue
         row = db.execute("SELECT language FROM series WHERE tome_id=?", (e["line"],)).fetchone()
         want_lang = corr.MARKET_LANG.get(str(e["market"]).upper())
@@ -868,6 +868,33 @@ def join_misses(db, entries):
             and db.execute("SELECT 1 FROM series WHERE tome_id=?", (str(e["line"]).strip(),)).fetchone()]
 
 
+def run_krcn_hand(catalogue):
+    """corrections/lines.json review-queue entries (2026-12-02), against the catalogue's library line tables: a new_work
+    line ships under a work titled as the entry says, an out_of_scope line does not ship, and a link_work entry's medium
+    is the shipped line's medium. A key the build does not have is reported (stale), not failed."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tier2"))
+    import corrections as CORR
+    cat = sqlite3.connect(catalogue)
+    rows = {}
+    for table in ("dnb_line", "krcn_line"):
+        try:
+            rows.update({k: (role, title, medium) for k, role, title, medium in cat.execute(
+                """SELECT d.key, d.role, w.primary_title, rl.medium FROM %s d LEFT JOIN release_line rl ON rl.id=d.rl_id
+                   LEFT JOIN work w ON w.id=rl.work_id""" % table)})
+        except sqlite3.OperationalError:
+            pass
+    new, oos, med = CORR.load_new_works(), CORR.load_out_of_scope(), CORR.load_link_medium()
+    bad_new = [k for k, (title, _) in new.items() if k in rows and (rows[k][0] != "new_work" or rows[k][1] != title)]
+    rule("new_work corrections not applied (line not shipped under a work with that title)", len(bad_new), str(bad_new[:5]))
+    bad_oos = [k for k in oos if k in rows and rows[k][0] != "out_of_scope"]
+    rule("out_of_scope corrections not applied (the line ships or is still in review)", len(bad_oos), str(bad_oos[:5]))
+    bad_med = [k for k, m in med.items() if k in rows and rows[k][2] != m]
+    rule("link_work medium not shipped as written", len(bad_med), str(bad_med[:5]))
+    stale = sorted(k for k in list(new) + list(oos) + list(med) if k not in rows)
+    if stale:
+        print("  info  review-queue correction keys this build does not have (stale): %s" % stale[:10])
+
+
 def run_link_work(catalogue):
     """corrections/lines.json link_work entries (R2): each names a library line this build has, and
     that line ships under the corrected work -- linked or kept, adopting, or merged / sibling by ISBN
@@ -1425,6 +1452,8 @@ NAME_DUP_OK = {
     # three Carlsen editions of Akira all print the plain title: the 1991 colour edition (19 volumes), the 2000 six-volume
     # edition and the 2016 six-volume slipcase edition (linked 2026-12-02); publisher year and ISBNs tell them apart
     ("w_928d36906d17", "de", "manga", "akira"): "three Carlsen editions (1991, 2000, 2016) under one title",
+    # Egmont's GTO (25 volumes) and Manga Cult's 2024 edition (joined 2026-12-02) both print the plain title
+    ("w_17293e564bb1", "de", "manga", "gto"): "Egmont's edition and Manga Cult's 2024 edition under one title",
 }
 
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order
@@ -1704,6 +1733,7 @@ if __name__ == "__main__":
         print("\n  -- German (DNB) rules, catalogue %s --" % sys.argv[2])
         run_dnb(sys.argv[1], sys.argv[2])
         run_link_work(sys.argv[2])
+        run_krcn_hand(sys.argv[2])
         run_line_volume_values(sys.argv[1], sys.argv[2])
         print("\n  -- KR/CN rules (licence, R6, provenance, dates, works, ids, fixtures) --")
         run_krcn(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None)
