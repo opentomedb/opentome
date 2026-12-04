@@ -1,6 +1,8 @@
 # HANDOFF — OpenTome
 
-## 2026-12-04 (9) — Trinity in Tempest vol 6 + Ajin vol 15 added (corrections/lines.json line-volumes) — **PUSHED e97c2a8; build-only CI 47343857960 GREEN; publish waits on Nick**
+## 2026-12-04 (9) — Trinity in Tempest vol 6 + Ajin vol 15 added (corrections/lines.json line-volumes) — **PUBLISHED 2026-12-04 14:13Z as opentome-2026-12-04** (run 47350306749 on 773c1d7, my dispatch on Nick's typed command;
+sha 9341302b…, 13,300 series / 123,283 volumes, identical to the build-only output; Mangarr on it 14:16Z, FlightLog
+backup mangarr-metadata-vols-20261204/; carry = build/manga-metadata.sqlite.published-20261204)
 
 CI build (live sources): 13,300 series / 123,283 volumes; vs the published ebff1de9: no id lost, redirects unchanged,
 +17 volumes = the 2 above + 15 new English manhwa volumes and 1 new line (Codename: Anastasia, Ize Press) from new LoC
