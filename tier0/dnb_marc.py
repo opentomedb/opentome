@@ -206,13 +206,16 @@ def series_statements(r):
 
 
 # an explicit volume word inside 245$a: "Kaiju No. 8 – Band 16 (Finale)", "... – Band 8 – Limited Edition"
-_BAND = re.compile(r"^(.*?\S)\s*[,.:;–—-]?\s*\b(?:band|bd\.|vol\.|volume)\s*(\d{1,3})\b", re.I)
+# (not "Band 21-25": a range is a box of volumes -- ONE-PUNCH MAN – Band 21-25 im Sammelschuber, 2026-12-04)
+_BAND = re.compile(r"^(.*?\S)\s*[,.:;–—-]?\s*\b(?:band|bd\.|vol\.|volume)\s*(\d{1,3})\b(?!\s*[-–—/]\s*\d)", re.I)
+# a format word after the title number: "Overlord Light Novel 09 HARDCOVER" (2026-12-04, 8 records)
+_FORMAT_TAIL = re.compile(r"(?<=\d)\s+hardcover$", re.I)
 
 
 def title_number(r):
     """-> (number, the title before it) from 245$a alone: an explicit 'Band N' anywhere, else a
     trailing number ('Car Crush 02'); (None, None) when there is neither."""
-    a = clean(first(r, "245", "a"))
+    a = _FORMAT_TAIL.sub("", clean(first(r, "245", "a")))
     m = _BAND.match(a)
     if m:
         return str(int(m.group(2))), m.group(1).rstrip(" ,.:;–—-")
@@ -250,7 +253,29 @@ def volume_number(r):
         m = _BAND_B.match(clean(b))
         if m:
             return str(int(m.group(1))), "int", "245b"
+    # 2026-12-04 (gap round): two shapes no rule above reads, tried only when nothing else numbers the record
+    # (so no record numbered before changes). 245$n "N.YYYY" -- the number, then the record's own year: Noragami
+    # 'Bd. 22.2021', SHY 'Volume 1.2021' .. 'Volume 14.2023', Kaikan phrase '1.2004' .. '10.2007' (79 cached
+    # records, counts that run on across years; the year is 008's or one off)
+    y = year(r)
+    for n in reversed(subs(r, "245", "n")):
+        m = _N_YEAR.match(clean(n).split(" / ")[0].strip())
+        if m and y and abs(int(m.group(2)) - int(y)) <= 1:
+            return str(int(m.group(1))), "int", "245nyear"
+    # 245$n a placeholder ('[...]') and the number in $p, sometimes starred: '*3.*', '*Bd. 2.', '1*', '*Vol. 2', '4'
+    # (Venus capriccio, Mysterious honey, Poison city, Detektiv Conan, Marriage toxin). $p is the part's title
+    # otherwise ('Die Geisel', 'Fanbook'): only a bare number counts
+    ns = subs(r, "245", "n")
+    if ns and not any(re.search(r"\d", n) for n in ns):
+        for p in reversed(subs(r, "245", "p")):
+            m = _P_NUM.match(clean(p).split(" / ")[0].replace("*", "").strip())
+            if m:
+                return str(int(m.group(1))), "int", "245p"
     return None, "none", None
+
+
+_N_YEAR = re.compile(r"^\[?\s*(?:" + _NUM_WORD + r"\s*)?(\d{1,3})\s*\.\s*((?:19|20)\d\d)\s*\.?\s*\]?$", re.I)
+_P_NUM = re.compile(r"^\[?\s*(?:" + _NUM_WORD + r"\s*)?(\d{1,3})\s*\.?\s*\]?$", re.I)
 
 
 _BAND_B = re.compile(r"^\s*(?:band|bd\.|vol\.|volume)\s*(\d{1,3})\b(?![.,]\d)(?!\s*[-–—/]\s*\d)", re.I)  # no range / decimal

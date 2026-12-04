@@ -91,6 +91,33 @@ r = rec("1", ("245", [("a", "Ein Roman"), ("b", "Die Saga in 3 Bänden")]))
 eq("... a subtitle that only mentions a number is not a volume number", M.volume_number(r)[:2], (None, "none"))
 r = rec("1", ("245", [("a", "Traum und Realität")]), ("490", [("a", "Action")]))
 eq("490 without $v is an imprint, not a series", (M.series_statements(r), M.volume_number(r)[1]), ([], "none"))
+# 2026-12-04 gap round: three shapes that numbered nothing (30 records the gap scan found) and one guard.
+# 245$n "N.YYYY": the number, then the record's year (Noragami 'Bd. 22.2021', SHY 'Volume 1.2021' ... 'Volume 14.2023',
+# Kaikan phrase '1.2004' ... '10.2007': counts that run on across years, so a volume number, not a month)
+for n, y, want in (("Bd. 22.2021", "2021", ("22", "int", "245nyear")), ("Volume 1.2021", "2021", ("1", "int", "245nyear")),
+                   ("Nr.2.2021", "2021", ("2", "int", "245nyear")), ("3.2005", "2005", ("3", "int", "245nyear")),
+                   ("3.2005", "2004", ("3", "int", "245nyear")),          # one year off: catalogued at the turn
+                   ("3.2005", "2019", (None, "none", None)),               # not this record's year
+                   ("4.2007 - 20.2010", "2010", (None, "none", None))):    # a range of two such tokens: no number
+    r = rec("1", ("245", [("a", "Kaikan phrase"), ("n", n)]), year=y)
+    eq("245$n %r (008 year %s)" % (n, y), M.volume_number(r), want)
+eq("245$n '1.2' stays a decimal", M.volume_number(rec("1", ("245", [("a", "X"), ("n", "1.2")]))), ("1.2", "decimal", "245n"))
+# 245$n a placeholder, the number in 245$p, sometimes starred (Venus capriccio, Mysterious honey, Poison city, Marriage toxin)
+for p, want in ((" *3.*", "3"), ("*Bd. 2.", "2"), ("1*", "1"), ("*Vol. 2", "2"), ("4", "4")):
+    r = rec("1", ("245", [("a", "Marriage toxin"), ("n", "[...]"), ("p", p)]))
+    eq("245$n '[...]' + $p %r" % p, M.volume_number(r), (want, "int", "245p"))
+for p in ("Die Geisel : die graphic novel zum Millionen-Seller von Capcom!", "Sonderbd.", "Fanbook"):
+    r = rec("1", ("245", [("a", "Resident evil"), ("n", "[...]"), ("p", p)]))
+    eq("245$p %r is a part title, not a number" % p, M.volume_number(r), (None, "none", None))
+eq("245$p without a 245$n is not read", M.volume_number(rec("1", ("245", [("a", "Short story collection"), ("p", "4")]))),
+   (None, "none", None))
+# a format word after the title number (Overlord, Heaven Official's Blessing ... 'Light Novel 09 HARDCOVER')
+r = rec("1", ("245", [("a", "Overlord Light Novel 09 HARDCOVER")]))
+eq("'... 09 HARDCOVER': the number, and the bare title without either",
+   (M.volume_number(r), M.bare_title(r)), (("9", "int", "title"), "Overlord Light Novel"))
+# 'Band 21-25' in 245$a is a box of five volumes, not volume 21 (ONE-PUNCH MAN – Band 21-25 im Sammelschuber)
+r = rec("1", ("245", [("a", "ONE-PUNCH MAN – Band 21-25"), ("b", "im Sammelschuber")]))
+eq("'Band 21-25' in 245$a is a range, not volume 21", M.volume_number(r), (None, "none", None))
 
 eq("NFD from DNB is NFC after parsing", M.first(M.records(XML.replace("Snowball earth", "Ma\u0308dchen"))[0], "245", "a"),
    "\x98Die\x9c M\u00e4dchen")
