@@ -530,8 +530,8 @@ eq("bundle: a member has no ISBN, no set link, is bridged and names its bundle; 
     bun.get("ebook_nums"), t_["bundle_members"]),
    ([([], [], True, "1286122333", "25"), ([], [], True, "1286122333", "27")], None, 2))
 mem = got["1318259215"]
-eq("bundle: a member has no date of its own (the bundle's ISBN and date are not its)", B.group_date([dict(m(mem), r=mem)]),
-   None)
+eq("bundle: a member is dated like every bridged volume -- its e-book's year, typed 'digital' (never the bundle's)",
+   B.group_date([dict(m(mem), r=mem)]), ("2024", "year", "digital"))
 eq("bundle: select keeps a member (no ISBN, so no print record can be 'its')",
    [v["idn"] for v in B.select({"1318259215": mem})[0]], ["1318259215"])
 late = ebook("1142272300", "94", None, ["9783770487455"])
@@ -599,13 +599,14 @@ def proven(nums, extra=(), bridged_rec=None):
 ln_, lost_ = proven([("84", "84"), ("85", "85")])
 eq("a bridged volume stays in a line where two print volumes' e-books carry their numbers",
    sorted(v["number"] for v in ln_["vols"]), ["84", "85", "86"])
-# a bundle member (2026-12-04) goes through the same rule and keeps no ISBN and no date
+# a bundle member (2026-12-04) goes through the same rule, keeps no ISBN, and is dated as a bridged volume
 mem86 = E.bridge_ebooks({"1142271650": ebook("1142271650", "86", EB1, [BUN], rel=DRUCK)},
                         {"1286100000": rec("1286100000", JPN, MANGA, ("245", [("a", "Snowball earth - Bundle 86-88")]),
                                            ("020", [("a", BUN)]))}, today=D)[0]["1142271650"]
 ln_, lost_ = proven([("84", "84"), ("85", "85")], bridged_rec=mem86)
-eq("a bundle member stays in a line whose e-books are shown to mirror print, with no ISBN and no date",
-   [(v["number"], v.get("isbn"), v.get("date")) for v in ln_["vols"] if v["number"] == "86"], [("86", None, None)])
+eq("a bundle member stays in a line whose e-books are shown to mirror print, with no ISBN, dated 'digital'",
+   [(v["number"], v.get("isbn"), v.get("date")) for v in ln_["vols"] if v["number"] == "86"],
+   [("86", None, ("2016", "year", "digital"))])
 ln_, lost_ = proven([("84", "84"), ("85", None)])
 eq("one confirming pair is not enough: the bridged volume is dropped, unconfirmed",
    (sorted(v["number"] for v in ln_["vols"]), [f for _, f in lost_]), (["84", "85"], ["dropped_bridge_unconfirmed"]))

@@ -296,13 +296,23 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(code, 1, out)
 
     def test_name_override_applies(self):
+        # a line's name is its line_name claim (schema/schema.sql: release_line has no name column); the override is a
+        # 'correction' claim beside the source's, which stays (provenance), and the export prefers it
         db = sqlite3.connect(":memory:")
-        db.executescript("""CREATE TABLE release_line (id TEXT PRIMARY KEY, name TEXT, medium TEXT, updated_at TEXT);
-                            INSERT INTO release_line VALUES ('rl_aaaaaaaaaaaa', 'Example (Short story collections)',
-                                                             'light_novel', NULL);""")
+        db.executescript(open(os.path.join(os.path.dirname(HERE), "schema", "schema.sql"), encoding="utf8").read())
+        db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_aaaaaaaaaaaa','Example','x','x')")
+        db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
+                      VALUES('rl_aaaaaaaaaaaa','w_aaaaaaaaaaaa','light_novel','EN','en','x','x')""")
+        db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
+                      VALUES('release_line','rl_aaaaaaaaaaaa','line_name','Example (Short story collections)',
+                             'wikipedia','facts_only','x')""")
         C.apply_line_corrections(db, [self.NM], verbose=False)
-        self.assertEqual(db.execute("SELECT id, name, medium FROM release_line").fetchall(),
-                         [("rl_aaaaaaaaaaaa", "Example (Short Story Collection)", "light_novel")])
+        self.assertEqual(sorted(db.execute("""SELECT source, value, source_url FROM claim WHERE entity='release_line'
+                                              AND field='line_name'""").fetchall()),
+                         [("correction", "Example (Short Story Collection)", "https://example.org/ss"),
+                          ("wikipedia", "Example (Short story collections)", None)])
+        self.assertEqual(db.execute("SELECT id, medium FROM release_line").fetchall(),
+                         [("rl_aaaaaaaaaaaa", "light_novel")])
         with self.assertRaises(SystemExit):
             C.apply_line_corrections(db, [dict(self.NM, line="rl_999999999999")], verbose=False)
         with self.assertRaises(ValueError):

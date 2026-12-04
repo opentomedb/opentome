@@ -239,6 +239,8 @@ def run():
     eq("... the line's own name is its first alias (kind 'line')", k["line_alias"], "Omniscient Reader")
     eq("a library line Wikipedia names keeps the Wikipedia name (controller ruling), the builder's publisher",
        (k["K"]["line_name"].get("rl_lib"), k["K"]["line_pub"].get("rl_lib")), ("Wiki Name", "Ize Press"))
+    eq("a correction's line_name claim (a lines.json name override) is the line's name, whatever its rowid",
+       k["K"]["line_name"].get("rl_corr"), "Corr Work (Short Story Collection)")
     eq("a merged krcn_line row never renames the existing line it ships inside", (k["K"]["line_name"].get("rl_wiki"),
        k["K"]["line_pub"].get("rl_wiki")), ("Wiki Line", "Yen Press"))
     eq("meta.krcn_ids keeps only ids the artifact ships (a held line's id, a gone work: dropped)",
@@ -836,14 +838,21 @@ def fixture_krcn():
     db.executescript(BK.STAGING_DDL)
     db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_k','Solo Leveling','x','x')")
     db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_o','Other Work','x','x')")
-    for rid, wid, pub in (("rl_lib", "w_k", "Yen Press"), ("rl_wiki", "w_o", "Yen Press"), ("rl_lib2", "w_k", None)):
+    db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_c','Corr Work','x','x')")
+    for rid, wid, pub in (("rl_lib", "w_k", "Yen Press"), ("rl_wiki", "w_o", "Yen Press"), ("rl_lib2", "w_k", None),
+                          ("rl_corr", "w_c", "Yen Press")):
         db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,publisher,created_at,updated_at)
                       VALUES(?,?,'manhwa','EN','en',?,'x','x')""", (rid, wid, pub))
     for rid, name, src, url, lic in (("rl_lib", "Wiki Name", "wikipedia", "https://en.wikipedia.org/wiki/X", "facts_only"),
                                      ("rl_lib", "Solo Leveling", "loc", "https://lccn.loc.gov/2020950228", "us_gov_pd"),
                                      ("rl_lib2", "Stale Name", "opentome", None, "open"),
                                      ("rl_lib2", "Omniscient Reader", "loc", "https://lccn.loc.gov/2021011111", "us_gov_pd"),
-                                     ("rl_wiki", "Wiki Line", "wikipedia", "https://en.wikipedia.org/wiki/Y", "facts_only")):
+                                     ("rl_wiki", "Wiki Line", "wikipedia", "https://en.wikipedia.org/wiki/Y", "facts_only"),
+                                     # a name override (corrections/lines.json, 2026-12-04) after the source's claim
+                                     ("rl_corr", "Corr Work (Short story collections)", "wikipedia",
+                                      "https://en.wikipedia.org/wiki/Z", "facts_only"),
+                                     ("rl_corr", "Corr Work (Short Story Collection)", "correction",
+                                      "https://example.org/ss", "facts_only")):
         db.execute("INSERT INTO claim VALUES('release_line',?,'line_name',?,?,?,?,'x','')", (rid, name, src, url, lic))
     db.execute("""INSERT INTO volume(id,release_line_id,number,isbn13,created_at,updated_at)
                   VALUES('v_lib1','rl_lib','1','9781975319434','x','x')""")

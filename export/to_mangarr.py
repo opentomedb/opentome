@@ -706,7 +706,8 @@ def export(src_path, out_path, carry_ids_from=None):
         SELECT rl.id, rl.work_id, rl.market, rl.medium, rl.publisher, rl.status, rl.parent_id,
                w.primary_title,
                (SELECT value FROM claim WHERE entity='release_line'
-                  AND entity_id=rl.id AND field='line_name') AS line_name
+                  AND entity_id=rl.id AND field='line_name'
+                  ORDER BY source<>'correction', rowid LIMIT 1) AS line_name
         FROM release_line rl JOIN work w ON w.id=rl.work_id
         ORDER BY rl.id""").fetchall()
     # KR/CN library lines (stage 3f, docs/krcn-design.md §8): the name and publisher the line builder
@@ -734,8 +735,12 @@ def export(src_path, out_path, carry_ids_from=None):
     # first, and rule (b) folds). The publisher is always the builder's.
     wiki_name = dict(src.execute("""SELECT entity_id, value FROM claim WHERE entity='release_line'
                                     AND field='line_name' AND source='wikipedia' ORDER BY rowid DESC"""))
+    # a name override (corrections/lines.json, 2026-12-04: a 'correction' line_name claim) is the line's name, on a
+    # library line too: a person read the edition's own title
+    corr_name = dict(src.execute("""SELECT entity_id, value FROM claim WHERE entity='release_line'
+                                    AND field='line_name' AND source='correction' ORDER BY rowid"""))
     lines = [row[:4] + ((lib_line[row[0]][1] or row[4]),) + row[5:8] +
-             ((wiki_name.get(row[0]) or lib_line[row[0]][0] or row[8]),)
+             ((corr_name.get(row[0]) or wiki_name.get(row[0]) or lib_line[row[0]][0] or row[8]),)
              if row[0] in lib_line else row for row in lines]
 
     # Every work's normalized title, so a subtitle head that IS another work's

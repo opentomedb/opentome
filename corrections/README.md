@@ -343,11 +343,12 @@ Required: `line`, `name`, `source_url`, `checked`. One override per entry:
 an entry with `name` carries no `medium`, `market` or `volumes`. Keep the
 catalogue's form ("Work (part)") and the edition's own words.
 
-Applied in stage 5b as a plain `UPDATE release_line SET name=?` -- after
-every stage that keys on the pipeline's name, so the line's id never
-changes. The export's display rules and rename guards still run on the new
-name; `export/test_artifact.py` fails the build if the artifact's series
-name is not exactly the one written here.
+Applied in stage 5b as a `line_name` claim with source `correction` (a
+line's name is a claim, not a column): the source's own claim stays for
+provenance, and the export takes the correction's claim over it. The line's
+id never changes. The export's display rules and rename guards still run on
+the new name; `export/test_artifact.py` fails the build if the artifact's
+series name is not exactly the one written here.
 
 ### `lines.json` — `link_work`: a reviewed library line (a fourth entry shape, same file)
 

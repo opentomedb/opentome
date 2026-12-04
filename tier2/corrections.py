@@ -164,9 +164,9 @@ KNOWN_MEDIA = {name for name, _ in MEDIUM_HINTS}
 MARKET_KEYS = ("line", "market", "source_url", "checked")
 # A NAME override entry (2026-12-04): a line's name, when its source's name is no name a reader or an indexer uses
 # (Re:Zero's English short-story line carried a Wikipedia heading, 'Short story collections', and Mangarr's series
-# search sends the name alone). Same family as the medium / market overrides; applied as a plain UPDATE in stage 5b,
-# after every stage that keys on the pipeline's name, so the line's id never changes. The export's display rules
-# still apply to the new name.
+# search sends the name alone). Same family as the medium / market overrides; applied in stage 5b as a 'correction'
+# line_name claim (a line's name is a claim, not a column), which the export prefers over the sources' claims. The
+# line's id never changes. The export's display rules still apply to the new name.
 NAME_KEYS = ("line", "name", "source_url", "checked")
 OVERRIDES = ("medium", "market", "name")      # an override entry carries exactly one of these
 
@@ -890,7 +890,12 @@ def apply_line_corrections(db, entries=None, verbose=True):
                     print("\n  STALE CORRECTION -- lines.json[%d]: line %s is not in the catalogue"
                           % (i, line), flush=True)
                     raise SystemExit(1)
-                c.execute("UPDATE release_line SET name=?, updated_at=? WHERE id=?", (e["name"].strip(), NOW, line))
+                # a line's name is its line_name claim (release_line has no name column): the override is a claim of
+                # its own beside the source's, which stays for provenance; the export prefers a 'correction' claim
+                c.execute("""INSERT OR REPLACE INTO claim
+                             (entity,entity_id,field,value,source,source_url,licence,retrieved_at)
+                             VALUES('release_line',?,'line_name',?,'correction',?,?,?)""",
+                          (line, e["name"].strip(), e["source_url"], LICENCE["correction"], NOW))
                 n_name += 1
                 continue
             raise ValueError(
