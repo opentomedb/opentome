@@ -241,6 +241,11 @@ def run():
        (k["K"]["line_name"].get("rl_lib"), k["K"]["line_pub"].get("rl_lib")), ("Wiki Name", "Ize Press"))
     eq("a correction's line_name claim (a lines.json name override) is the line's name, whatever its rowid",
        k["K"]["line_name"].get("rl_corr"), "Corr Work (Short Story Collection)")
+    eq("... the origin counterpart is still found by the source's name (the override is a search name, not a "
+       "re-pairing: Re:Zero's short stories stay paired with the Japanese short-story line)",
+       k["corr_orig"], ("rl_corr_ko_ss",))
+    eq("... and the source's name stays a 'line' alias (a folder named after it still resolves)",
+       {"Corr Work (Short story collections)", "Short story collections"} <= k["corr_alias"], True)
     eq("a merged krcn_line row never renames the existing line it ships inside", (k["K"]["line_name"].get("rl_wiki"),
        k["K"]["line_pub"].get("rl_wiki")), ("Wiki Line", "Yen Press"))
     eq("meta.krcn_ids keeps only ids the artifact ships (a held line's id, a gone work: dropped)",
@@ -843,6 +848,15 @@ def fixture_krcn():
                           ("rl_corr", "w_c", "Yen Press")):
         db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,publisher,created_at,updated_at)
                       VALUES(?,?,'manhwa','EN','en',?,'x','x')""", (rid, wid, pub))
+    # the renamed line's work in its origin market: a main run (2 volumes) and the short-story line the renamed
+    # line was paired with by its source name
+    for rid in ("rl_corr_ko_main", "rl_corr_ko_ss"):
+        db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,publisher,created_at,updated_at)
+                      VALUES(?,'w_c','manhwa','KR','ko','Pub','x','x')""", (rid,))
+    for vid, rid, n in (("v_ckm1", "rl_corr_ko_main", "1"), ("v_ckm2", "rl_corr_ko_main", "2"),
+                        ("v_cks1", "rl_corr_ko_ss", "1")):
+        db.execute("""INSERT INTO volume(id,release_line_id,number,created_at,updated_at)
+                      VALUES(?,?,?,'x','x')""", (vid, rid, n))
     for rid, name, src, url, lic in (("rl_lib", "Wiki Name", "wikipedia", "https://en.wikipedia.org/wiki/X", "facts_only"),
                                      ("rl_lib", "Solo Leveling", "loc", "https://lccn.loc.gov/2020950228", "us_gov_pd"),
                                      ("rl_lib2", "Stale Name", "opentome", None, "open"),
@@ -852,7 +866,11 @@ def fixture_krcn():
                                      ("rl_corr", "Corr Work (Short story collections)", "wikipedia",
                                       "https://en.wikipedia.org/wiki/Z", "facts_only"),
                                      ("rl_corr", "Corr Work (Short Story Collection)", "correction",
-                                      "https://example.org/ss", "facts_only")):
+                                      "https://example.org/ss", "facts_only"),
+                                     ("rl_corr_ko_main", "Corr Work", "wikipedia",
+                                      "https://en.wikipedia.org/wiki/Z", "facts_only"),
+                                     ("rl_corr_ko_ss", "Corr Work (Short story collections)", "wikipedia",
+                                      "https://en.wikipedia.org/wiki/Z", "facts_only")):
         db.execute("INSERT INTO claim VALUES('release_line',?,'line_name',?,?,?,?,'x','')", (rid, name, src, url, lic))
     db.execute("""INSERT INTO volume(id,release_line_id,number,isbn13,created_at,updated_at)
                   VALUES('v_lib1','rl_lib','1','9781975319434','x','x')""")
@@ -883,7 +901,11 @@ def fixture_krcn():
                                       WHERE s.tome_id='rl_lib2' AND a.kind='line'""").fetchone()[0],
          "alt_found": out.execute("""SELECT (SELECT COUNT(*) FROM volumes WHERE isbn13='9781975399990' OR isbn10='9781975399990')
                                      + (SELECT COUNT(*) FROM volumes_special WHERE isbn13='9781975399990')""").fetchone()[0],
-         "krcn_lines": json.loads(out.execute("SELECT value FROM meta WHERE key='krcn_lines'").fetchone()[0])}
+         "krcn_lines": json.loads(out.execute("SELECT value FROM meta WHERE key='krcn_lines'").fetchone()[0]),
+         "corr_orig": out.execute("""SELECT o.tome_id FROM series s JOIN series o ON o.gcd_series_id=s.orig_series_id
+                                     WHERE s.tome_id='rl_corr'""").fetchone(),
+         "corr_alias": {a for (a,) in out.execute("""SELECT a.alias FROM series_alias a JOIN series s USING(gcd_series_id)
+                                                     WHERE s.tome_id='rl_corr'""")}}
     out.close()
     n = len(TA.FAILS)
     with contextlib.redirect_stdout(io.StringIO()):

@@ -2421,5 +2421,12 @@
     "source_url": "https://yenpress.com/series/re-starting-life-in-another-world-short-story-collection",
     "reason": "Yen Press titles every volume 'Re:ZERO -Starting Life in Another World- Short Story Collection, Vol. N'; the line's name came from a Wikipedia list heading ('Short story collections'), and Mangarr's series-level search sends the line name alone, so the plural found none of the six volumes (checked 2026-12-04: the singular query returns all six).",
     "checked": "2026-12-04"
+  },
+  {
+    "line": "rl_ad01e01038fd",
+    "name": "Kaikan phrase: special",
+    "source_url": "https://d-nb.info/993960189",
+    "reason": "This one-volume line is Egmont's 2010 'Kaikan phrase : special' (DNB 993960189, ISBN 978-3-7704-7174-4, 169 pages), not the series. The 2026-12-04 parser round reads DNB's '1.2004'..'10.2007' volume statements, so the regular 2004-07 Egmont edition (set 987260545, volumes 1-10) is now its own line with the plain title; the special keeps its id under its own printed title so the two are not two lines called 'Kaikan phrase'.",
+    "checked": "2026-12-04"
   }
 ]

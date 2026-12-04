@@ -111,10 +111,11 @@ for p in ("Die Geisel : die graphic novel zum Millionen-Seller von Capcom!", "So
     eq("245$p %r is a part title, not a number" % p, M.volume_number(r), (None, "none", None))
 eq("245$p without a 245$n is not read", M.volume_number(rec("1", ("245", [("a", "Short story collection"), ("p", "4")]))),
    (None, "none", None))
-# a format word after the title number (Overlord, Heaven Official's Blessing ... 'Light Novel 09 HARDCOVER')
+# a format word after the title number stays unread (ruled 2026-12-04, review): every cached '... Light Novel 09
+# HARDCOVER' has a numbered paperback twin, and a numbered hardcover with the lower IDN took the twin's number
+# (Overlord 12, Kaleidoscope of Death 1) -- the hardcover's ISBN on the regular volume
 r = rec("1", ("245", [("a", "Overlord Light Novel 09 HARDCOVER")]))
-eq("'... 09 HARDCOVER': the number, and the bare title without either",
-   (M.volume_number(r), M.bare_title(r)), (("9", "int", "title"), "Overlord Light Novel"))
+eq("'... 09 HARDCOVER' is not read as volume 9 of the regular line", M.volume_number(r), (None, "none", None))
 # 'Band 21-25' in 245$a is a box of five volumes, not volume 21 (ONE-PUNCH MAN – Band 21-25 im Sammelschuber)
 r = rec("1", ("245", [("a", "ONE-PUNCH MAN – Band 21-25"), ("b", "im Sammelschuber")]))
 eq("'Band 21-25' in 245$a is a range, not volume 21", M.volume_number(r), (None, "none", None))
@@ -151,6 +152,10 @@ eq("no 041, nothing said: unknown origin stays in scope (the linker decides)",
    M.origin_in_scope(rec("1", ("245", [("a", "X")]))), True)
 eq("old DNB subject group 08 -> manga", M.classify(rec("1", ("082", [("a", "08")]))), "manga")
 eq("'Starter Pack' is a bundle", M.classify(rec("1", MANGA, ("245", [("a", "Hatsu Haru Starter Pack")]))), "bundle")
+# a 'Komplettpaket' is the whole series in one box (Resident Evil – Heavenly Island (Komplettpaket), Black Torch –
+# Komplettpaket; the KAZÉ / Crunchyroll channel, 2026-12-04): before, only 'Komplettpack' was a bundle word
+eq("'Komplettpaket' is a bundle",
+   M.classify(rec("1", MANGA, ("245", [("a", "Resident Evil – Heavenly Island (Komplettpaket)")]))), "bundle")
 eq("741.5 -> manga", M.classify(rec("1", MANGA)), "manga")
 # an artbook named in the subtitle (2026-12-01): "Mondscheinbote : artbook" shipped as a series' German main line
 eq("an extra named only in 245$b is an extra", M.classify(rec("1", MANGA, ("245", [("a", "Mondscheinbote"), ("b", "artbook")]))), "extra")

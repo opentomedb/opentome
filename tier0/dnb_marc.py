@@ -228,14 +228,12 @@ def series_statements(r):
 # an explicit volume word inside 245$a: "Kaiju No. 8 – Band 16 (Finale)", "... – Band 8 – Limited Edition"
 # (not "Band 21-25": a range is a box of volumes -- ONE-PUNCH MAN – Band 21-25 im Sammelschuber, 2026-12-04)
 _BAND = re.compile(r"^(.*?\S)\s*[,.:;–—-]?\s*\b(?:band|bd\.|vol\.|volume)\s*(\d{1,3})\b(?!\s*[-–—/]\s*\d)", re.I)
-# a format word after the title number: "Overlord Light Novel 09 HARDCOVER" (2026-12-04, 8 records)
-_FORMAT_TAIL = re.compile(r"(?<=\d)\s+hardcover$", re.I)
 
 
 def title_number(r):
     """-> (number, the title before it) from 245$a alone: an explicit 'Band N' anywhere, else a
     trailing number ('Car Crush 02'); (None, None) when there is neither."""
-    a = _FORMAT_TAIL.sub("", clean(first(r, "245", "a")))
+    a = clean(first(r, "245", "a"))
     m = _BAND.match(a)
     if m:
         return str(int(m.group(2))), m.group(1).rstrip(" ,.:;–—-")
@@ -420,7 +418,7 @@ EXTRA_TEXT = re.compile(r"artbook|art book|artworks?\b|malbuch|kochbuch|kalender
                         r"zeichenkurs|how to draw|rätselbuch|notizbuch|tagebuch zum|poster|"
                         r"illustrations?\b|visual ?book|databook|data book|anthology book|tarot[\s-]?buch|guidebook|"
                         r"fotostrecke|fotobuch|photo ?book|bildband", re.I)
-BUNDLE_TEXT = re.compile(r"bundle|doppelband|sammelschuber|komplettpack|komplettbox|schuber|"
+BUNDLE_TEXT = re.compile(r"bundle|doppelband|sammelschuber|komplettpack|komplettpaket|komplettbox|schuber|"
                          r"\bbox\b|\bboxset\b|box-set|schmuckbox|starter[\s-]?pack|double[\s-]?pack|doppel[\s-]?pack|"
                          r"\d+er[\s-]?pack|einsteiger[\s-]?set|\bset\b.*\d+\s*b[äa]nde|mit dekorama|"
                          r"mit acryl[\s-]?aufsteller", re.I)

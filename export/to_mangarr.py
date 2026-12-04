@@ -739,6 +739,13 @@ def export(src_path, out_path, carry_ids_from=None):
     # library line too: a person read the edition's own title
     corr_name = dict(src.execute("""SELECT entity_id, value FROM claim WHERE entity='release_line'
                                     AND field='line_name' AND source='correction' ORDER BY rowid"""))
+    # ... and the name the line has without it (the sources' own): an override is a search name, so the origin
+    # pairing keys on this one, and it stays a 'line' alias (a folder named after it still resolves)
+    pre_corr = {}
+    for rid in corr_name:
+        first = src.execute("""SELECT value FROM claim WHERE entity='release_line' AND entity_id=? AND field='line_name'
+                               AND source<>'correction' ORDER BY rowid LIMIT 1""", (rid,)).fetchone()
+        pre_corr[rid] = ((wiki_name.get(rid) or lib_line[rid][0]) if rid in lib_line else None) or (first or [None])[0]
     lines = [row[:4] + ((lib_line[row[0]][1] or row[4]),) + row[5:8] +
              ((corr_name.get(row[0]) or wiki_name.get(row[0]) or lib_line[row[0]][0] or row[8]),)
              if row[0] in lib_line else row for row in lines]
@@ -831,7 +838,7 @@ def export(src_path, out_path, carry_ids_from=None):
         markets_of.setdefault((wid, medium), set()).add(market)
         # exact name, not normalize(): "Kageki Shojo!!" must not resolve to its
         # prequel "Kageki Shojo!", nor "Mechanical Marie" to "Mechanical Marie+"
-        line_key[(wid, medium, market, (lname or wtitle).strip().lower())] = rid
+        line_key[(wid, medium, market, (pre_corr.get(rid) or lname or wtitle).strip().lower())] = rid
         line_market[rid] = market
     # A corrections/lines.json `origin_line` pin (tier2/corrections.py), keyed on the
     # licensed line it was written for. Exists for the case the name-key match above
@@ -875,7 +882,7 @@ def export(src_path, out_path, carry_ids_from=None):
             # not a hand-checked fact: warn and fall back to the name / main-line rule
             print("  WARN derived origin_line on %s points at %s (market %s), not the origin market %s "
                   "-- ignored" % (rid, pinned, pinned_market, om))
-        key = (lname or wtitle).strip().lower()
+        key = (pre_corr.get(rid) or lname or wtitle).strip().lower()
         if (wid, medium) in family_origin:     # E3: the origin market has no line of this medium
             fam = (medium,) + tuple(f for f in COMIC_FAMILY if f != medium)
             return (next((line_key[(wid, f, om, key)] for f in fam if (wid, f, om, key) in line_key), None)
@@ -1173,11 +1180,16 @@ def export(src_path, out_path, carry_ids_from=None):
         # only name a folder ever uses -- Re:Zero's "The Sanctuary and the Witch
         # of Greed" resolved to nothing at all.
         cands = [(lname or wtitle, False, None, "line")]
-        raw = _line_raw(lname, wtitle)
-        # GENERIC as before the heading cleanup (HELD = what the round added): a heading group the
-        # collision guard holds keeps its heading-word alias, as it shipped before the round (fix F1)
-        if raw and raw != lname and len(normalize(raw).split()) >= 3 and not (GENERIC.match(raw) and not HELD.match(raw)):
-            cands.append((raw, False, None, "line"))
+        names = (lname,)
+        if pre_corr.get(rid) and pre_corr[rid] != lname:
+            cands.append((pre_corr[rid], False, None, "line"))
+            names += (pre_corr[rid],)
+        for nm in names:
+            raw = _line_raw(nm, wtitle)
+            # GENERIC as before the heading cleanup (HELD = what the round added): a heading group the
+            # collision guard holds keeps its heading-word alias, as it shipped before the round (fix F1)
+            if raw and raw != nm and len(normalize(raw).split()) >= 3 and not (GENERIC.match(raw) and not HELD.match(raw)):
+                cands.append((raw, False, None, "line"))
         if is_main:
             # Same query, same order as before (the PK index orders it); only the columns grew.
             # Alternative titles that are titles (2026-12-01): a raw Wikipedia page name ("List of X chapters",

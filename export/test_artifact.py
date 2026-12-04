@@ -1491,6 +1491,10 @@ MAIN_LOSS_OK = {
     # reaches the catalogue and takes the slot a sequel or a one-volume fragment held
     "rl_2a8fc21d2077": "the sequel Boruto: Two Blue Vortex (6 volumes) yields main to Boruto: Naruto Next Generations (20)",
     "rl_2d0c3320450b": "a one-volume fragment (vol. 9) of the 2020s Eden edition yields main to the complete first edition (18)",
+    # the DNB parser round (2026-12-04, 245$n 'N.YYYY'): Egmont's regular 2004-07 Kaikan phrase edition (10 volumes)
+    # reaches the catalogue and takes main from the one-volume 2010 special (renamed 'Kaikan phrase: special' in
+    # corrections/lines.json); the work aliases follow main
+    "rl_ad01e01038fd": "a one-volume special (2010) yields main to the regular German edition (10 volumes)",
 }
 NAME_DUP_OK = {
     # the complete first German edition of Eden (Egmont 2001-, 18 volumes, linked 2026-12-01) and the carried one-volume
