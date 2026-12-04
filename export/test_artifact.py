@@ -266,6 +266,15 @@ def run(path):
         missing_market += (row is None or row[0] != want_lang)
     rule("market corrections not present in the artifact", missing_market)
 
+    missing_name = []           # a name override (2026-12-04) must reach the artifact as written: the export's
+    for e in corr._read("lines.json"):     # display rules and rename guards run after it and could undo it unseen
+        if "volumes" in e or "name" not in e or "line" not in e:
+            continue
+        row = db.execute("SELECT name FROM series WHERE tome_id=?", (e["line"],)).fetchone()
+        if row is None or row[0] != e["name"].strip():
+            missing_name.append((e["line"], row[0] if row else None))
+    rule("name corrections not present in the artifact", len(missing_name), str(missing_name[:5]))
+
     missing_removal = 0
     for line_id, alias in corr.load_alias_removals():
         hit = db.execute("""SELECT 1 FROM series_alias a JOIN series s USING(gcd_series_id)

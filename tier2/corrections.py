@@ -162,6 +162,22 @@ KNOWN_MEDIA = {name for name, _ in MEDIUM_HINTS}
 # shapes never collide. Applied as a plain UPDATE (market + the language
 # MARKET_LANG derives from it), so the line's id never changes.
 MARKET_KEYS = ("line", "market", "source_url", "checked")
+# A NAME override entry (2026-12-04): a line's name, when its source's name is no name a reader or an indexer uses
+# (Re:Zero's English short-story line carried a Wikipedia heading, 'Short story collections', and Mangarr's series
+# search sends the name alone). Same family as the medium / market overrides; applied as a plain UPDATE in stage 5b,
+# after every stage that keys on the pipeline's name, so the line's id never changes. The export's display rules
+# still apply to the new name.
+NAME_KEYS = ("line", "name", "source_url", "checked")
+OVERRIDES = ("medium", "market", "name")      # an override entry carries exactly one of these
+
+
+def _override_problem_kinds(e, i):
+    kinds = [k for k in OVERRIDES if k in e]
+    if len(kinds) > 1:
+        return "lines.json[%d]: one override per entry -- this one carries %s" % (i, " and ".join(kinds))
+    if kinds == ["name"] and not str(e.get("name") or "").strip():
+        return "lines.json[%d]: an empty name" % i
+    return None
 
 
 def _read(name, directory=DIR):
@@ -831,13 +847,16 @@ def apply_line_corrections(db, entries=None, verbose=True):
     problems = join_problems(entries) + line_volumes_problems(entries)
     if problems:
         raise ValueError(problems[0])
-    n_lines = n_vols = n_medium = n_market = n_added = n_superseded = n_joined = n_moved = 0
+    n_lines = n_vols = n_medium = n_market = n_name = n_added = n_superseded = n_joined = n_moved = 0
     for i, e in enumerate(entries):
         if any(k in e for k in PRE_CREATION):
             continue                    # consumed by 3e / 3f (load_link_work, load_cluster_with, load_review_lines)
         if is_line_volumes(e) or is_join(e):
             continue                    # after every other entry, below: they see the medium / market overrides
         if "volumes" not in e:
+            problem = _override_problem_kinds(e, i)
+            if problem:
+                raise ValueError(problem)
             if "medium" in e:
                 _require(e, MEDIUM_KEYS, "lines.json", i)
                 line, medium = e["line"], e["medium"]
@@ -864,10 +883,20 @@ def apply_line_corrections(db, entries=None, verbose=True):
                           (market, MARKET_LANG[market], NOW, line))
                 n_market += 1
                 continue
+            if "name" in e:
+                _require(e, NAME_KEYS, "lines.json", i)
+                line = e["line"]
+                if not c.execute("SELECT 1 FROM release_line WHERE id=?", (line,)).fetchone():
+                    print("\n  STALE CORRECTION -- lines.json[%d]: line %s is not in the catalogue"
+                          % (i, line), flush=True)
+                    raise SystemExit(1)
+                c.execute("UPDATE release_line SET name=?, updated_at=? WHERE id=?", (e["name"].strip(), NOW, line))
+                n_name += 1
+                continue
             raise ValueError(
                 "lines.json[%d]: has none of 'volumes' (a new line), 'medium' (a medium "
-                "override) or 'market' (a market override) -- not a recognised correction "
-                "shape (see corrections/README.md)" % i)
+                "override), 'market' (a market override) or 'name' (a name override) -- not a "
+                "recognised correction shape (see corrections/README.md)" % i)
         _require(e, LINE_KEYS, "lines.json", i)
         wid, market, medium = e["work"], e["market"].upper(), e["medium"]
         name = e["name"].strip()
@@ -989,6 +1018,7 @@ def apply_line_corrections(db, entries=None, verbose=True):
               % (format(n_lines, ","), format(n_vols, ",")))
         print("  medium overrides applied          %8s" % format(n_medium, ","))
         print("  market overrides applied          %8s" % format(n_market, ","))
+        print("  name overrides applied            %8s" % format(n_name, ","))
         print("  lines joined                      %8s  (%s volumes moved)" % (format(n_joined, ","), format(n_moved, ",")))
         print("  line volumes added                %8s  (%s superseded or in conflict)"
               % (format(n_added, ","), format(n_superseded, ",")))
@@ -1170,7 +1200,7 @@ def check(directory=DIR, artifact=None):
     def exists(sql, value):
         return db.execute(sql, (value,)).fetchone() is not None
 
-    n_vol = n_line = n_medium = n_market = n_alias = n_link = n_cluster = n_review = n_line_vols = n_join = 0
+    n_vol = n_line = n_medium = n_market = n_name = n_alias = n_link = n_cluster = n_review = n_line_vols = n_join = 0
     for i, e in entries("volumes.json", VOLUME_KEYS):
         field = str(e["field"])
         if field not in VOLUME_FIELDS:
@@ -1403,7 +1433,11 @@ def check(directory=DIR, artifact=None):
             # normal entry -- see MEDIUM_KEYS / MARKET_KEYS -- so each gets its
             # own validation instead of LINE_KEYS's required work/market/name/
             # volumes. Distinguished from each other by which of "medium" /
-            # "market" is present.
+            # "market" is present (and since 2026-12-04 a name override, "name").
+            problem = _override_problem_kinds(e, i)
+            if problem:
+                problems.append(problem)
+                continue
             if "medium" in e:
                 try:
                     _require(e, MEDIUM_KEYS, "lines.json", i)
@@ -1431,10 +1465,21 @@ def check(directory=DIR, artifact=None):
                     stale.append(("lines.json", i, "line %s" % line))
                 n_market += 1
                 continue
+            if "name" in e:
+                try:
+                    _require(e, NAME_KEYS, "lines.json", i)
+                except ValueError as err:
+                    problems.append(str(err))
+                    continue
+                line = str(e["line"]).strip()
+                if not exists("SELECT 1 FROM series WHERE tome_id=?", line):
+                    stale.append(("lines.json", i, "line %s" % line))
+                n_name += 1
+                continue
             problems.append(
                 "lines.json[%d]: has none of 'volumes' (a new line), 'medium' (a medium "
-                "override) or 'market' (a market override) -- not a recognised correction "
-                "shape (see corrections/README.md)" % i)
+                "override), 'market' (a market override) or 'name' (a name override) -- not a "
+                "recognised correction shape (see corrections/README.md)" % i)
             continue
         try:
             _require(e, LINE_KEYS, "lines.json", i)
@@ -1555,9 +1600,10 @@ def check(directory=DIR, artifact=None):
         label = db.execute("SELECT value FROM meta WHERE key='gcd_dump'").fetchone()
     except sqlite3.OperationalError:
         label = None
-    print("  corrections check ok: %d volume, %d line, %d line-volume, %d join, %d medium, %d market, %d link_work, "
-          "%d cluster_with, %d review, %d alias, %d anilist, %d excluded entries resolve against %s%s"
-          % (n_vol, n_line, n_line_vols, n_join, n_medium, n_market, n_link, n_cluster, n_review, n_alias, n_anilist, n_excluded,
+    print("  corrections check ok: %d volume, %d line, %d line-volume, %d join, %d medium, %d market, %d name, "
+          "%d link_work, %d cluster_with, %d review, %d alias, %d anilist, %d excluded entries resolve against %s%s"
+          % (n_vol, n_line, n_line_vols, n_join, n_medium, n_market, n_name, n_link, n_cluster, n_review, n_alias,
+             n_anilist, n_excluded,
              os.path.basename(artifact),
              " (%s)" % label[0] if label else ""))
     return 0

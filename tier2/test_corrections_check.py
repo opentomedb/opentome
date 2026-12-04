@@ -273,6 +273,41 @@ class CheckTests(unittest.TestCase):
         code, out = self.check(self.corrections(lines=[LINE], aliases=[ALIAS]))
         self.assertEqual(code, 0, out)
 
+    # -- name override (2026-12-04): a line's name, kept id (Re:Zero's English short-story line was named after a
+    # Wikipedia heading, 'Short story collections'; Mangarr's series search sends the name alone)
+    NM = {"line": "rl_aaaaaaaaaaaa", "name": "Example (Short Story Collection)", "source_url": "https://example.org/ss",
+          "reason": "the publisher's title", "checked": "2026-12-04"}
+
+    def test_name_override_resolves(self):
+        code, out = self.check(self.corrections(lines=[self.NM]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 name", out)
+
+    def test_name_override_stale_line_fails(self):
+        code, out = self.check(self.corrections(lines=[dict(self.NM, line="rl_999999999999")]))
+        self.assertEqual(code, 1)
+        self.assertIn("STALE CORRECTION", out)
+
+    def test_name_override_bad_shapes_fail(self):
+        for e, why in ((dict(self.NM, name="  "), "empty name"), (dict(self.NM, medium="manga"), "one override"),
+                       ({k: v for k, v in self.NM.items() if k != "source_url"}, "source_url")):
+            with self.subTest(why=why):
+                code, out = self.check(self.corrections(lines=[e]))
+                self.assertEqual(code, 1, out)
+
+    def test_name_override_applies(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript("""CREATE TABLE release_line (id TEXT PRIMARY KEY, name TEXT, medium TEXT, updated_at TEXT);
+                            INSERT INTO release_line VALUES ('rl_aaaaaaaaaaaa', 'Example (Short story collections)',
+                                                             'light_novel', NULL);""")
+        C.apply_line_corrections(db, [self.NM], verbose=False)
+        self.assertEqual(db.execute("SELECT id, name, medium FROM release_line").fetchall(),
+                         [("rl_aaaaaaaaaaaa", "Example (Short Story Collection)", "light_novel")])
+        with self.assertRaises(SystemExit):
+            C.apply_line_corrections(db, [dict(self.NM, line="rl_999999999999")], verbose=False)
+        with self.assertRaises(ValueError):
+            C.apply_line_corrections(db, [dict(self.NM, medium="manga")], verbose=False)
+
     # -- medium override (2026-09-23 follow-up: the Denma orig_series_id defect)
     # -- line volumes (2026-12-01): volumes a line that exists lacks, keyed by the line's own id
     LV = {"line": "rl_aaaaaaaaaaaa", "volumes": [{"number": "4", "release_date": "2021-06", "release_date_type": "digital",

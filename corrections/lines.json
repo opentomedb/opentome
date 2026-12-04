@@ -2407,5 +2407,19 @@
     "source_url": "https://d-nb.info/1324071982",
     "reason": "Heaven Official's Blessing, Chinabooks' STARember manhua: volumes 5 and 7 (245 $b 'Band 5 (Manhua)' / 'Band 7 (Manhua)', 978-3-03887-033-3 / -051-7) carry the series in 490 without $v and formed a line of their own; one edition with volumes 1-4 and 6 (978-3-03887-029-6 ..)",
     "checked": "2026-12-02"
+  },
+  {
+    "line": "rl_f9e183202aee",
+    "medium": "manga",
+    "source_url": "https://en.wikipedia.org/wiki/Demons%27_Crest",
+    "reason": "Demons' Crest's comic adaptation (Reki Kawahara / Koroku Takano, art TOmoe) is a Japanese webtoon serialised on the HykeComic app and printed by Media Factory (MF Comics); this line is that Japanese print edition (ISBN 978-4-04-683672-4), so it is manga. The infobox's English publisher, the Webtoon platform, made tier0 canonicalise it to manhwa. The work's only comic line, so no other line moves with it.",
+    "checked": "2026-12-04"
+  },
+  {
+    "line": "rl_15765e675ece",
+    "name": "Re:Zero (Short Story Collection)",
+    "source_url": "https://yenpress.com/series/re-starting-life-in-another-world-short-story-collection",
+    "reason": "Yen Press titles every volume 'Re:ZERO -Starting Life in Another World- Short Story Collection, Vol. N'; the line's name came from a Wikipedia list heading ('Short story collections'), and Mangarr's series-level search sends the line name alone, so the plural found none of the six volumes (checked 2026-12-04: the singular query returns all six).",
+    "checked": "2026-12-04"
   }
 ]

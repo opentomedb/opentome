@@ -319,6 +319,36 @@ line's market can change which line the origin picker treats as another
 line's counterpart (`export/to_mangarr.py`'s `origin_line`, matched by exact
 name within a market) -- read the result, do not assume it.
 
+### `lines.json` — name override (same file, 2026-12-04)
+
+For a line whose name comes from a source heading no reader or indexer uses.
+The case: Re:Zero's English short-story line was named after a Wikipedia
+list heading, "Re:Zero (Short story collections)", while every volume is
+titled "... Short Story Collection, Vol. N" -- and Mangarr's series-level
+search sends the line's name alone, so the plural found nothing.
+
+```json
+[
+  {
+    "line": "rl_15765e675ece",
+    "name": "Re:Zero (Short Story Collection)",
+    "source_url": "https://yenpress.com/series/re-starting-life-in-another-world-short-story-collection",
+    "reason": "...",
+    "checked": "2026-12-04"
+  }
+]
+```
+
+Required: `line`, `name`, `source_url`, `checked`. One override per entry:
+an entry with `name` carries no `medium`, `market` or `volumes`. Keep the
+catalogue's form ("Work (part)") and the edition's own words.
+
+Applied in stage 5b as a plain `UPDATE release_line SET name=?` -- after
+every stage that keys on the pipeline's name, so the line's id never
+changes. The export's display rules and rename guards still run on the new
+name; `export/test_artifact.py` fails the build if the artifact's series
+name is not exactly the one written here.
+
 ### `lines.json` — `link_work`: a reviewed library line (a fourth entry shape, same file)
 
 For a line built from a library record (DNB, and in the KR/CN round LoC and
