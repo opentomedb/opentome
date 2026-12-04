@@ -1637,8 +1637,8 @@
   {
     "line": "rl_d42dc24f06ae",
     "source_url": "https://d-nb.info/1142414140",
-    "reason": "AJIN volumes 3-14 (Egmont): DNB holds them only as e-books, and each e-book record names its print edition in 776 $z ('Elektronische Reproduktion von' / 'Erscheint auch als Druck-Ausgabe'): vol 3 9783770486298 (e-book 1142414140); vol 4 9783770486496 (e-book 1142414159); vol 5 9783770491346 (e-book 1142414205); vol 6 9783770491353 (e-book 114241423X); vol 7 9783770492169 (e-book 1142414256); vol 8 9783770492176 (e-book 1142414272); vol 9 9783770492183 (e-book 1142414299); vol 10 9783770495849 (e-book 1148910360); vol 11 9783770498017 (e-book 1162224088); vol 12 9783770499557 (e-book 1173549846); vol 13 9783770456840 (e-book 1182842038); vol 14 9783770459223 (e-book 1204345694). The channel-5 bridge rule dropped them because the line had too few print records to confirm the numbering; the ISBNs run in Egmont's 978-3-7704 sequence between volumes 2 and 16. Volume 15 has no DNB record at all and is left out.",
-    "checked": "2026-12-02",
+    "reason": "AJIN volumes 3-14 (Egmont): DNB holds them only as e-books, and each e-book record names its print edition in 776 $z ('Elektronische Reproduktion von' / 'Erscheint auch als Druck-Ausgabe'): vol 3 9783770486298 (e-book 1142414140); vol 4 9783770486496 (e-book 1142414159); vol 5 9783770491346 (e-book 1142414205); vol 6 9783770491353 (e-book 114241423X); vol 7 9783770492169 (e-book 1142414256); vol 8 9783770492176 (e-book 1142414272); vol 9 9783770492183 (e-book 1142414299); vol 10 9783770495849 (e-book 1148910360); vol 11 9783770498017 (e-book 1162224088); vol 12 9783770499557 (e-book 1173549846); vol 13 9783770456840 (e-book 1182842038); vol 14 9783770459223 (e-book 1204345694). The channel-5 bridge rule dropped them because the line had too few print records to confirm the numbering; the ISBNs run in Egmont's 978-3-7704 sequence between volumes 2 and 16. Volume 15 has no print record either, but its e-book record (1217973214, 'AJIN - Demi-Human 15', Egmont Manga.digital 2020) names its print edition in 776 $z: 9783770426133, between volume 14 and volume 16 (9783770427192) in the same sequence; that record's second 776 wrongly $w-links volume 16's print record 120871967X, which is why it was missed on 2026-12-02 (added 2026-12-04).",
+    "checked": "2026-12-04",
     "volumes": [
       {
         "number": "3",
@@ -1687,6 +1687,25 @@
       {
         "number": "14",
         "isbn13": "9783770459223"
+      },
+      {
+        "number": "15",
+        "isbn13": "9783770426133"
+      }
+    ]
+  },
+  {
+    "line": "rl_504866c1c333",
+    "source_url": "https://d-nb.info/1379906253",
+    "reason": "Trinity in Tempest (Altraverse, Fuse / Tae Tono) volume 6: DNB's print record 1379906253 (978-3-7539-4364-0, 160 Seiten, 2025) numbers itself 5 in 245, so the build dropped it as a second volume 5 (volume 5 is 1368766080, 978-3-7539-3722-9). The volume-6 e-book record 1386230499 ('... Das Leben im Land der Dämonen 06', 978-3-7539-4365-7) names 1379906253 as its print edition in 776 $w, and each volume's print and e-book ISBNs are neighbours (5: -3722-9 / -3723-6; 6: -4364-0 / -4365-7; 7: -4367-1 / -4368-8).",
+    "checked": "2026-12-04",
+    "volumes": [
+      {
+        "number": "6",
+        "isbn13": "9783753943640",
+        "release_date": "2025",
+        "release_date_type": "published",
+        "page_count": 160
       }
     ]
   },

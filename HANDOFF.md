@@ -1,5 +1,17 @@
 # HANDOFF — OpenTome
 
+## 2026-12-04 (9) — Trinity in Tempest vol 6 + Ajin vol 15 added (corrections/lines.json line-volumes) — **PUSHED; build-only CI, then publish waits on Nick**
+
+Nick asked whether any missing content is missing because it ships only in a group (box/bundle): for these two, no
+(no Ajin or Trinity box record in the DNB cache); both are misfiled DNB data, now fixed by hand, evidence in each
+entry's reason: Trinity 6 = print 1379906253 (978-3-7539-4364-0), numbered 5 by DNB and dropped as a duplicate,
+named as volume 6's print edition by e-book 1386230499 (776 $w); Ajin 15 = 978-3-7704-2613-3 from e-book 1217973214
+776 $z (the 12-02 entry wrongly said vol 15 had no record). Local offline rebuild green on carry ebff1de9
+(build/rebuild-vols-20261204.log, kept as build/manga-metadata.sqlite.local-20261204-vols): 13,299 series / 123,268
+volumes (+2), moved 0, no id lost, reload gates ok. A catalogue-wide scan of the German lines for the same three
+mistake classes (misnumbered drops, e-book 776 print ISBNs, box-only volumes) ran alongside; see its findings
+before the next round.
+
 ## 2026-12-02 night (8) — the close-out round: splits joined, the KR/CN queue settled, waiting links, two parser gaps — **PUBLISHED 2026-12-03 05:13Z as opentome-2026-12-03** (same label, third build). Nothing owed; the open findings below wait on a source or a new shape.
 
 **Published.** Build-only run 47026816418 green on 0ced818, then Nick's dispatch 47039815098 (same commit): sha256
