@@ -328,7 +328,8 @@ def bridge_ebooks(ebooks, prints, today=None):
     in a line whose e-books are shown to mirror it. An e-book whose ONE print ISBN no print record holds, and that
     DNB catalogued BRIDGE_MIN_AGE_DAYS or more before the newest record of `ebooks` (a younger one's print may still
     be on its way), and that names
-    no print record by its DNB IDN (776 $w: then DNB holds the print record and it is no deposit hole), becomes a
+    no print record by its DNB IDN (776 $w: then DNB holds the print record and it is no deposit hole -- unless every
+    $w names a print record of this run with another number, a stray link, 2026-12-04), becomes a
     record of that print volume: the print ISBN as its only 020, its own title, number and extent (pages), its
     publisher without the e-book imprint's '.digital', no set link (773: an e-book set is not the print set; the
     volume clusters by title / series like a loose print record), r['ebook'] = True. build_dnb dates it by the
@@ -348,23 +349,49 @@ def bridge_ebooks(ebooks, prints, today=None):
         for i in M.isbns(r):
             held[i].append(r)
     tally = {"bridge_ebooks": len(ebooks), "bridge_print_held": 0, "bridge_ambiguous": 0, "bridge_print_in_dnb": 0,
-             "bridge_recent": 0, "bridged": 0}
+             "bridge_recent": 0, "bridged": 0, "bridge_print_w": 0, "bridge_stray_w": 0}
     by_print = collections.defaultdict(list)
+
+    def teach(p, num):
+        if num and num not in p.setdefault("ebook_nums", []):
+            p["ebook_nums"].append(num)
+
     for r in ebooks.values():
         if M.is_parent(r):
             continue
         ps = M.print_isbns(r)
         if len(ps) > 1:
             tally["bridge_ambiguous"] += 1
-        elif ps and ps[0] in held:
+            continue
+        num, kind, _ = M.volume_number(r)
+        if ps and ps[0] in held:
             tally["bridge_print_held"] += 1
-            num = M.volume_number(r)[0]
             for p in held[ps[0]]:
-                if num and num not in p.setdefault("ebook_nums", []):
-                    p["ebook_nums"].append(num)
-        elif ps and any(dict(f).get("w") for f in M.fields(r, "776")):
-            tally["bridge_print_in_dnb"] += 1     # 776 $w: DNB holds the print record, the channels miss it -- no hole
-        elif ps:
+                teach(p, num)
+            continue
+        links = M.link_idns(r)
+        if links:
+            # 776 $w '(DE-101)<IDN>' (2026-12-04, read field by field): a print record of this run with the e-book's
+            # number is the same evidence a $z to it is (Egmont's later e-books name their print volume by $w alone);
+            # a print record of this run with ANOTHER number is a stray link (Ajin 15's e-book names volume 16's
+            # record) and no longer blocks the $z bridge. Any other $w -- a record the run lacks, an online form, a
+            # number either side cannot read -- still means DNB holds the print record: no hole.
+            targets = [prints[w] for w in M.print_idns(r) if w in prints]
+            nums = {M.idn(t): M.volume_number(t)[:2] for t in targets}
+            same = [t for t in targets if kind == "int" and nums[M.idn(t)] == (num, "int")]
+            if same:
+                tally["bridge_print_w"] += 1
+                for t in same:
+                    teach(t, num)
+                continue
+            if not ps:
+                continue
+            stray = {i for i, (n, k) in nums.items() if kind == "int" and k == "int" and n != num}
+            if not set(links) <= stray:
+                tally["bridge_print_in_dnb"] += 1
+                continue
+            tally["bridge_stray_w"] += 1
+        if ps:
             by_print[ps[0]].append(r)
     out = {}
     for isbn, rs in sorted(by_print.items()):

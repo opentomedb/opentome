@@ -460,6 +460,47 @@ named["df"].append(("776", " ", " ", [("i", "Erscheint auch als"), ("n", "Druck-
 eq("bridge: an e-book naming its print record's DNB IDN (776 $w) bridges nothing -- DNB holds that record",
    (E.bridge_ebooks({"1142272200": named}, {}, today=datetime.date(2026, 12, 1))[0],
     E.bridge_ebooks({"1142272200": named}, {}, today=datetime.date(2026, 12, 1))[1]["bridge_print_in_dnb"]), ({}, 1))
+# 2026-12-04 gap round: 776 read field by field (causes 1 and 3). Egmont's later e-books name their print record by
+# $w alone (Delicious in Dungeon 11-14); Ajin 15's e-book names its print ISBN in one 776 and, in another, volume 16's
+# print record by $w (a stray link) -- that $w used to block the bridge.
+DRUCK = [("i", "Erscheint auch als"), ("n", "Druck-Ausgabe")]
+ONLINE = [("i", "Erscheint auch als"), ("n", "Online-Ausgabe")]
+
+
+def w776(r, idn, rel=DRUCK):
+    r["df"].append(("776", " ", " ", list(rel) + [("w", "(DE-101)" + idn)]))
+    return r
+
+
+eq("print_idns: the DNB IDNs a print-form 776 names; link_idns: every 776's",
+   (M.print_idns(w776(w776(ebook("1", "2", EB1, []), "1100000001"), "1100000002", ONLINE)),
+    M.link_idns(w776(w776(ebook("1", "2", EB1, []), "1100000001"), "1100000002", ONLINE))),
+   (["1100000001"], ["1100000001", "1100000002"]))
+D = datetime.date(2026, 12, 1)
+p11 = vol("1245946161", "11", "9783770400011", series="Delicious in Dungeon")
+e11 = w776(ebook("1265926360", "11", "9783864587276", [], title="Delicious in Dungeon"), "1245946161")
+got, t_ = E.bridge_ebooks({"1265926360": e11}, {"1245946161": p11}, today=D)
+eq("bridge: a print-form $w to a print record of the run with the e-book's number is evidence (teaches ebook_nums)",
+   (got, p11.get("ebook_nums"), t_["bridge_print_w"]), ({}, ["11"], 1))
+p16 = vol("120871967X", "16", "9783770426140", series="AJIN - Demi-Human")
+e15 = w776(ebook("1217973214", "15", "9783864584053", ["9783770426133"], rel=DRUCK, title="AJIN - Demi-Human"),
+           "120871967X")
+got, t_ = E.bridge_ebooks({"1217973214": e15}, {"120871967X": p16}, today=D)
+eq("bridge: a $w to a print record of ANOTHER number (stray) no longer blocks the $z bridge",
+   (sorted(got), [M.isbns(x) for x in got.values()], t_["bridge_stray_w"], p16.get("ebook_nums")),
+   (["1217973214"], [["9783770426133"]], 1, None))
+p16z = vol("120871967X", "16", "9783770426133", series="AJIN - Demi-Human")
+eq("... but not when that record holds the $z ISBN itself (the link is consistent; the numbers disagree)",
+   E.bridge_ebooks({"1217973214": e15}, {"120871967X": p16z}, today=D)[0], {})
+e15o = w776(ebook("1217973214", "15", "9783864584053", ["9783770426133"], rel=DRUCK, title="AJIN - Demi-Human"),
+            "120871967X", ONLINE)
+got, t_ = E.bridge_ebooks({"1217973214": e15o}, {"120871967X": p16}, today=D)
+eq("... nor when the $w is in a 776 to another online form (only a print link can be stray)",
+   (got, t_["bridge_print_in_dnb"]), ({}, 1))
+e15n = w776(ebook("1217973214", None, "9783864584053", ["9783770426133"], rel=DRUCK, title="AJIN - Demi-Human"),
+            "120871967X")
+eq("... nor when the e-book has no number to compare",
+   E.bridge_ebooks({"1217973214": e15n}, {"120871967X": p16}, today=D)[0], {})
 late = ebook("1142272300", "94", None, ["9783770487455"])
 late["cf"]["008"] = "251201" + late["cf"]["008"][6:]
 eq("bridge: the age is reckoned from the newest record DNB returned (a rebuild of one cache is the same any day)",

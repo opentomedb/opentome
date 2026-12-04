@@ -146,15 +146,35 @@ def print_isbns(r):
     online form names no print book. The e-book bridge (dnb_enumerate.bridge_ebooks) reads it."""
     out = []
     for s in fields(r, "776"):
-        d = dict(s)
-        if not (re.search(r"reproduktion von", d.get("i", "") + " " + d.get("n", ""), re.I)
-                or re.search(r"druck", d.get("n", ""), re.I)):
+        if not _print_form(dict(s)):
             continue
         for c, v in s:
             i13 = _isbn13(v) if c == "z" else None
             if i13 and i13 not in out:
                 out.append(i13)
     return out
+
+def _print_form(d):
+    """A 776 that names the PRINT edition: 'Elektronische Reproduktion von' ($i, or $n after $i 'In Beziehung
+    stehende Ressource') or $n 'Druck-Ausgabe' ('Erscheint auch als')."""
+    return bool(re.search(r"reproduktion von", d.get("i", "") + " " + d.get("n", ""), re.I)
+                or re.search(r"druck", d.get("n", ""), re.I))
+
+
+def _w_idns(fs):
+    return [m.group(1) for s in fs for c, v in s if c == "w" for m in [re.match(r"\(DE-101\)\s*(\S+)", v)] if m]
+
+
+def print_idns(r):
+    """An e-book record's DNB IDNs of the PRINT record it names: 776 $w '(DE-101)<IDN>' on a print-form 776
+    (2026-12-04: Egmont's later e-books name their print volume this way, with no $z)."""
+    return _w_idns([s for s in fields(r, "776") if _print_form(dict(s))])
+
+
+def link_idns(r):
+    """Every DNB IDN any 776 $w names (print or another online form)."""
+    return _w_idns(fields(r, "776"))
+
 
 # ---- volume number ----------------------------------------------------------------
 

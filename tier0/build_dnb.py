@@ -1142,8 +1142,10 @@ def run(dbpath, carry=None):
         print("  WARNING DNB channel 4: %d children batch(es) not in the cache and not fetched (offline): the volumes "
               "only they hold are absent from this build" % tally["children_uncached"], flush=True)
     print("  channel 5: %d of %d e-books bridged to a print volume no DNB record holds (%d print records held, %d "
-          "ambiguous)" % (tally.get("bridged", 0), tally.get("bridge_ebooks", 0), tally.get("bridge_print_held", 0),
-                          tally.get("bridge_ambiguous", 0)), flush=True)
+          "named by 776 $w, %d past a stray $w, %d ambiguous)"
+          % (tally.get("bridged", 0), tally.get("bridge_ebooks", 0), tally.get("bridge_print_held", 0),
+             tally.get("bridge_print_w", 0), tally.get("bridge_stray_w", 0), tally.get("bridge_ambiguous", 0)),
+          flush=True)
     # carried-ISBN recovery (dnb_enumerate.recover_carried): a published German volume the channels no
     # longer return is fetched by ISBN once; its set record too, when it is new
     c_isbns = carried_isbns(carry)
