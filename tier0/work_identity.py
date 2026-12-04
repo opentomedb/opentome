@@ -72,10 +72,11 @@ def langlinks(lang, titles, batch=50, verbose=True):
 
 
 def ensure_corpus(path):
-    """Regenerate the article list if absent. Discovery is `embeddedin`, which is
-    cached, so this costs no network on a rebuild."""
-    if os.path.exists(path):
-        return json.load(open(path))
+    """The article list, regenerated every build and written to `path` for the later stages.
+    Discovery is `embeddedin`, which is cached, so this costs no network on a rebuild.
+    (2026-12-04: it used to return an existing `path` as is; after wiki_refresh re-fetched
+    discovery, stage 1 read the 08-27 snapshot while stage 2 read the new list, and every new
+    article became a work of its own.)"""
     from build_corpus import corpus as discover
     out = {lang: discover(lang) for lang in ("en", "fr")}
     json.dump(out, open(path, "w"), ensure_ascii=False)

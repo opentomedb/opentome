@@ -83,6 +83,23 @@ links = {"en": {}, "fr": {"Radiant (bande dessinée)": {"ja": "ラディアン",
 r = W.classify(corpus, links)
 eq("no Japanese article on one side: joined", canon(r, "en:List of Radiant volumes"), canon(r, "de:Radiant (Comic)"))
 
+# ensure_corpus reads the current discovery list, not a stale build/corpus.json (2026-12-04: the
+# refreshed discovery found 150 new list articles; stage 1 read the 08-27 snapshot, stage 2 the
+# fresh list, and every new article became a work of its own -- 8 duplicate titles in the audit).
+import json, tempfile
+import build_corpus as BC
+with tempfile.TemporaryDirectory() as d:
+    path = os.path.join(d, "corpus.json")
+    json.dump({"en": ["Old"], "fr": ["Vieux"]}, open(path, "w"))
+    real = BC.corpus
+    BC.corpus = lambda lang, force=False: {"en": ["Old", "New"], "fr": ["Vieux", "Nouveau"]}[lang]
+    try:
+        got = W.ensure_corpus(path)
+    finally:
+        BC.corpus = real
+    eq("ensure_corpus returns the current discovery, not the stale file", got, {"en": ["Old", "New"], "fr": ["Vieux", "Nouveau"]})
+    eq("and rewrites corpus.json for the later stages", json.load(open(path)), got)
+
 if FAILS:
     print("FAILED:", FAILS)
     sys.exit(1)
