@@ -1,5 +1,57 @@
 # HANDOFF — OpenTome
 
+## 2026-12-04 (10) — German gap round, release 1: DNB volume numbers, the KAZÉ / Crunchyroll channel, 776 $w evidence, bundle-only volumes; Re:Zero SS name; Demons' Crest manga — **built + verified locally; build-only CI and publish next (Nick's yes covers publish)**
+
+Nick's go (12-04): "2. yes" (fix the systematic DNB causes in code, second opinions, fresh review, two-build
+check, publish), "4. Yes" (Re:Zero Short Story Collection search), "5. Yes unmonitor and fix" (Demons' Crest).
+Spec `docs/superpowers/specs/2026-12-04-dnb-gaps-round-design.md`, plan `docs/superpowers/plans/2026-12-04-dnb-gaps-round.md`
+(both local); Grok + Gemini debate in `claude-tools/debate/runs/dnb-gaps/` (verdict.md).
+
+**Done (0449d43..HEAD):**
+- Parser (`tier0/dnb_marc.py`): 245 $n `N.YYYY` (year within one of 008's) and a bare 245 $p when no 245 $n has
+  a digit; `Band 21-25` in 245 $a is a range (a box), not volume 21. Invariant over every cached record: no
+  record that had a number gets another, no numbered record's bare title changes. (A HARDCOVER title-tail rule
+  was built and reverted in review: every hardcover has a numbered paperback twin, and the lower IDN put the
+  hardcover's ISBN on Overlord 12 / Kaleidoscope of Death 1.) `Komplettpaket` is a bundle word.
+- Channel `imprints_kaze` (`tier0/dnb_enumerate.py`): "Pegasus Manga" / "KAZÉ Manga" / "Crunchyroll Manga" print
+  records without 041 $h jpn (833 records, cached 12-04; the offline rebuild needs the cache).
+- `bridge_ebooks`: a print-form 776 $w to a same-number print record of the run teaches `ebook_nums` like a $z
+  (2,703 e-books); a $w to a different-number record whose ISBNs exclude the $z no longer blocks the $z bridge
+  (17, the Ajin 15 pattern). Any other $w keeps today's skip.
+- Bundle-only volumes: e-books naming a bundle record whose title states a range (span ≤ 5) become member
+  volumes — no ISBN, dated like every bridged volume (the e-book's year, `digital`), through the same line
+  evidence rule. Ships Infection 25-30, Vampire Dormitory 12-14; High Rise Invasion 19-21 stay out (its German
+  line holds one print volume, below BRIDGE_MIN_AGREE).
+- Line name override (`corrections/lines.json` `{line, name, source_url, reason, checked}`): a `correction`
+  line_name claim the export prefers; the origin pairing still keys on the sources' name, and that name (and its
+  bare sub-title) stays a `line` alias. Two entries: Re:Zero (Short Story Collection) (EN, Yen Press's title;
+  Mangarr's series search now finds all six) and Kaikan phrase: special (the published one-volume DE line is
+  the 2010 special; the regular 2004-07 edition, 10 volumes, is now its own line and takes main — MAIN_LOSS_OK).
+- Demons' Crest's comic line is manga (medium entry).
+
+**Result (offline local build vs published opentome-2026-12-04):** 13,303 series / 123,479 volumes, every gate green; lost ids 0; +211 volumes on 34 German lines (most bridged print volumes dated `digital`, Infection 25-30 and Vampire Dormitory 12-14 as bundle members, Jujutsu Kaisen 8-12, Blue Lock 1-2, Ragna Crimson 6, Ron Kamonohashi 1, Noragami 22-27, Kaikan phrase 1-10); 4 new German lines (Kaikan phrase, Voll erwischt!, Love & Lies, Kiss me, princess); names changed: Re:Zero SS and the Kaikan special only; Demons' Crest manga; no published volume changed number or line. The second build on that output moved 0 ids, names, origins, numbers or ISBNs. `corrections.py --check` ok (2 name entries).
+
+**Rulings (ledger `.superpowers/sdd/2026-12-04-dnb-gaps-round/progress.md`):** no volumes_special bundle row (the
+app does not read it); bundle members dated `digital` (against the debate's "dateless": the build drops a volume
+with neither ISBN nor date); name override as a claim, not a column; HARDCOVER rule dropped; the Kaikan special
+renamed rather than allowed as a same-name twin; E3's followed_main rule explained away the Re:Zero re-pairing
+(cause fixed and tested, gate left as is).
+
+**Deferred (minor, from the review):** a box-qualified 020 ISBN is not "held", so a bundle sold "in Schuber"
+named by one e-book's $z could bridge as a single volume; a $w never counts disagreement toward
+BRIDGE_AGREE_RATIO, and a $z + $w to two same-number records counts twice; the bundle_members tally double-counts
+an announcement + deposit pair.
+
+**Next (each its own go):** release 2 — the relay-translation origin filter (041 $h fre/eng), then a cluster merge
+applied only from a reviewed report; an Egmont Verlagsgesellschaften channel needs a Disney / Asterix filter
+first (Vampire Dormitory 2/6 stay missing); Overlord LN's German line is unlinked (line_review), not a parser gap;
+a volumes_special bundle row once the app reads specials; Classroom of the Elite "Band 4.5" reads as 4
+(pre-existing, unpublished).
+
+**Gotchas:** the offline local build drops the 15 LoC-only English volumes the CI build sees (carried as redirects;
+lost ids 0 either way). Restore `build/manga-metadata.sqlite.published-20261204` as the carry before a rebuild that
+must compare with the published artifact.
+
 ## 2026-12-04 (9) — Trinity in Tempest vol 6 + Ajin vol 15 added (corrections/lines.json line-volumes) — **PUBLISHED 2026-12-04 14:13Z as opentome-2026-12-04** (run 47350306749 on 773c1d7, my dispatch on Nick's typed command;
 sha 9341302b…, 13,300 series / 123,283 volumes, identical to the build-only output; Mangarr on it 14:16Z, FlightLog
 backup mangarr-metadata-vols-20261204/; carry = build/manga-metadata.sqlite.published-20261204)
