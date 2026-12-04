@@ -24,6 +24,9 @@ import wikipedia_volumes as WV
 
 LANGS = ("en", "fr", "de")
 BATCH = 50
+# Articles never re-fetched, each with its reason (lang<TAB>title<TAB>why): a refresh that would break a
+# published line -- mostly a section Wikipedia split off into a new article that discovery does not read yet.
+HOLD_FILE = os.path.join(HERE, "wiki_refresh_hold.tsv")
 _REF = re.compile(r"<ref[^>/]*>.*?</ref>|<ref[^>]*/>", re.S | re.I)
 _YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 _STUB = re.compile(r"\s*#\s*(?:REDIRECT|WEITERLEITUNG|REDIRECTION)\b", re.I)
@@ -91,9 +94,21 @@ def _epoch(ts):
     return calendar.timegm(time.strptime(ts, "%Y-%m-%dT%H:%M:%SZ"))
 
 
-def plan(pages, revs, budget):
+def read_hold(path=None):
+    """{(lang, title)} from the hold file; comments and blank lines skipped; no file holds nothing."""
+    try:
+        with open(path or HOLD_FILE, encoding="utf8") as f:
+            rows = [l.rstrip("\n").split("\t") for l in f if l.strip() and not l.startswith("#")]
+    except FileNotFoundError:
+        return set()
+    return {(r[0].strip(), r[1].strip()) for r in rows if len(r) >= 2}
+
+
+def plan(pages, revs, budget, hold=frozenset()):
     """(the pages to re-fetch now, how many need it). revs: {(lang, title): (ISO time, moved_to)}.
-    Redirect stubs first (always), then the pages edited since cached: ongoing first, oldest first."""
+    Redirect stubs first (always), then the pages edited since cached: ongoing first, oldest first.
+    A held (lang, title) is never re-fetched."""
+    pages = [p for p in pages if (p["lang"], p["title"]) not in hold]
     stubs = [p for p in pages if p.get("stub")]
     changed = [p for p in pages
                if not p.get("stub") and (p["lang"], p["title"]) in revs
@@ -124,7 +139,7 @@ def main(get=None):
         print("   wikipedia refresh: skipped (WIKI_REFRESH_BUDGET unset)")
         return "skipped"
     get = get or WV._get
-    summary = {"pages": 0, "changed": 0, "refetched": 0, "moved": 0, "deferred": 0, "skipped": 0}
+    summary = {"pages": 0, "changed": 0, "refetched": 0, "moved": 0, "deferred": 0, "skipped": 0, "held": 0}
     try:
         pages, summary["skipped"] = cached_pages()
         summary["pages"] = len(pages)
@@ -132,7 +147,9 @@ def main(get=None):
         for l in LANGS:
             for t, ts in latest_revisions(l, [p["title"] for p in pages if p["lang"] == l], get).items():
                 revs[(l, t)] = ts
-        todo, summary["changed"] = plan(pages, revs, budget)
+        hold = read_hold()
+        summary["held"] = sum(1 for p in pages if (p["lang"], p["title"]) in hold)
+        todo, summary["changed"] = plan(pages, revs, budget, hold)
         for p in todo:
             moved_to = revs.get((p["lang"], p["title"]), (None, None))[1]
             if p.get("stub") or moved_to:

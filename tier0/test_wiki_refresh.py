@@ -109,6 +109,18 @@ todo, _ = R.plan(pages, revs, budget=10)
 eq("the rest follows, a page with no revision never", [p["title"] for p in todo], ["old-ongoing", "new-ongoing", "old-done"])
 todo, changed = R.plan(pages + [P("stub-unchanged", False, 1, stub=True)], {**revs, ("en", "stub-unchanged"): (iso(30), "Target")}, budget=2)
 eq("a cached redirect stub is re-fetched first, edited or not, inside the budget", [p["title"] for p in todo], ["stub-unchanged", "old-ongoing"])
+todo, changed = R.plan(pages, revs, budget=10, hold={("en", "old-ongoing")})
+eq("a held article is never re-fetched, and not counted as due", ([p["title"] for p in todo], changed), (["new-ongoing", "old-done"], 2))
+
+with tempfile.TemporaryDirectory() as d:
+    hp = os.path.join(d, "hold.tsv")
+    with open(hp, "w", encoding="utf8") as f:
+        f.write("# lang\ttitle\twhy\nen\tLife (manga)\tLife 2 split off to its own article\n\nfr\tListe des chapitres de X\tarcs split off\n")
+    eq("the hold file reads (lang, title) pairs, comments and blank lines skipped", R.read_hold(hp),
+       {("en", "Life (manga)"), ("fr", "Liste des chapitres de X")})
+    eq("a missing hold file holds nothing", R.read_hold(os.path.join(d, "none.tsv")), set())
+eq("the shipped hold file names a reason for every article", all(len(l.rstrip("\n").split("\t")) == 3 and l.split("\t")[2].strip()
+   for l in open(R.HOLD_FILE, encoding="utf8") if l.strip() and not l.startswith("#")), True)
 
 # _get(force=True) re-fetches a cached response and overwrites it
 with tempfile.TemporaryDirectory() as cache:

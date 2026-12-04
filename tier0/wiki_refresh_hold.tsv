@@ -1,0 +1,10 @@
+# Wikipedia articles the refresh never re-fetches (tier0/wiki_refresh.py): lang<TAB>title<TAB>why.
+# Reviewed 2026-12-04 against the first refreshed build: each refresh would break a published line.
+# Release an article when the discovery / id-stability round reads the new article it split into.
+en	Life (manga)	Life 2: Giver/Taker split off to its own article (undiscovered): the EN + JP Life 2 lines (12 vols) would vanish
+fr	Liste des chapitres de Re:Zero − Re:vivre dans un autre monde à partir de zéro	the light novel arcs left this list: five FR LN arc lines (18 vols) vanish and Re:Zero Ex's redirect lands on the main line
+en	Blue Archive	The Grand Adventure of the Game Development Department split off to its own article: its JP line (6 vols) would vanish
+en	Lezhin Comics	the 4 Cut Hero section was removed: the KR line (4 vols) would vanish with no redirect and its series integer lost
+en	List of Genshiken chapters	the EN line splits into two headed lists: the carried integer and main flag move to Second Season (volumes 1-9 leave the line consumers hold)
+en	Mermaid Melody Pichi Pichi Pitch	Aqua gains a volume and outnumbers the tankōbon edition: the main-line flag moves to the sequel
+en	List of Mushoku Tensei volumes	the article now lists the Seven Seas LN edition as "Mushoku Tensei": it merges away the hand-built "Mushoku Tensei: Jobless Reincarnation" line (corrections/lines.json, same 26 ISBNs) and drops the English title
