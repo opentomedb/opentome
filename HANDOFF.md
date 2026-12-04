@@ -1,6 +1,20 @@
 # HANDOFF — OpenTome
 
-## 2026-12-04 (9) — Trinity in Tempest vol 6 + Ajin vol 15 added (corrections/lines.json line-volumes) — **PUSHED; build-only CI, then publish waits on Nick**
+## 2026-12-04 (9) — Trinity in Tempest vol 6 + Ajin vol 15 added (corrections/lines.json line-volumes) — **PUSHED e97c2a8; build-only CI 47343857960 GREEN; publish waits on Nick**
+
+CI build (live sources): 13,300 series / 123,283 volumes; vs the published ebff1de9: no id lost, redirects unchanged,
++17 volumes = the 2 above + 15 new English manhwa volumes and 1 new line (Codename: Anastasia, Ize Press) from new LoC
+records (the offline local build had +2 only).
+
+**German gap scan (12-04, read-only agent; build/gapscan-20261204/report.md + candidates.tsv, local only):** ~176
+CONFIRMED missing German volumes (5 misnumbered print records, 162 print ISBNs named by e-book 776, 9 bundle-only) +
+~67 probable; 139 more numbers in 49 lines whose own print record was dropped for another reason. Causes, all in
+tier0 (code, not hand entries): the e-book bridge trusts only 776 $z, newer Egmont e-books link print by $w (139 vols,
+16 lines); any stray 776 $w blocks the bridge (13 cases besides Ajin); volume_number misses 'Bd. 22.2021',
+'$n [...] $p 4', '09 HARDCOVER' (30 records); bundle-only final volumes are dropped as bundles; relay translations
+(041 $h fre/eng) fail the origin test (Oh! My Goddess 4-36). Verified by hand: Marriage toxin DE vol 4 (1308057954
+'$n [...] $p 4' <-> e-book 133633777X), Noragami DE stops at 20, Delicious in Dungeon DE has only 11-14, Tanya the
+Evil DE starts at 14. NEXT (on Nick's go): a parser/bridge round, second opinions, fresh review, two-build check.
 
 Nick asked whether any missing content is missing because it ships only in a group (box/bundle): for these two, no
 (no Ajin or Trinity box record in the DNB cache); both are misfiled DNB data, now fixed by hand, evidence in each
