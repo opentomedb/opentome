@@ -1,6 +1,6 @@
 # HANDOFF — OpenTome
 
-## 2026-12-04 (10) — German gap round, release 1: DNB volume numbers, the KAZÉ / Crunchyroll channel, 776 $w evidence, bundle-only volumes; Re:Zero SS name; Demons' Crest manga — **built + verified locally; build-only CI and publish next (Nick's yes covers publish)**
+## 2026-12-04 (10) — German gap round, release 1: DNB volume numbers, the KAZÉ / Crunchyroll channel, 776 $w evidence, bundle-only volumes; Re:Zero SS name; Demons' Crest manga — **PUBLISHED 2026-12-04 15:28Z** (run 47363606308 on 0a75711 after build-only 47361563380, identical output; sha be04d0f3…, 13,304 series / 123,494 volumes, 67,563 aliases, 0 ids lost; Mangarr on it 15:31Z, FlightLog backup mangarr-metadata-dnbgaps-20261204/)
 
 Nick's go (12-04): "2. yes" (fix the systematic DNB causes in code, second opinions, fresh review, two-build
 check, publish), "4. Yes" (Re:Zero Short Story Collection search), "5. Yes unmonitor and fix" (Demons' Crest).
@@ -25,7 +25,8 @@ Spec `docs/superpowers/specs/2026-12-04-dnb-gaps-round-design.md`, plan `docs/su
 - Line name override (`corrections/lines.json` `{line, name, source_url, reason, checked}`): a `correction`
   line_name claim the export prefers; the origin pairing still keys on the sources' name, and that name (and its
   bare sub-title) stays a `line` alias. Two entries: Re:Zero (Short Story Collection) (EN, Yen Press's title;
-  Mangarr's series search now finds all six) and Kaikan phrase: special (the published one-volume DE line is
+  the singular query finds all six -- but only for a NEW add: Mangarr never changes a stored series name on refresh
+  (BookInfoProxy.ResolveDisplayName), so an existing entry keeps searching the old plural, see Gotchas) and Kaikan phrase: special (the published one-volume DE line is
   the 2010 special; the regular 2004-07 edition, 10 volumes, is now its own line and takes main — MAIN_LOSS_OK).
 - Demons' Crest's comic line is manga (medium entry).
 
@@ -48,7 +49,9 @@ first (Vampire Dormitory 2/6 stay missing); Overlord LN's German line is unlinke
 a volumes_special bundle row once the app reads specials; Classroom of the Elite "Band 4.5" reads as 4
 (pre-existing, unpublished).
 
-**Gotchas:** the offline local build drops the 15 LoC-only English volumes the CI build sees (carried as redirects;
+**Gotchas:** a catalogue rename reaches only new Mangarr adds; an existing entry keeps its stored name and its series
+search sends that name alone (Nick's Re:Zero SS entry, author 117, still queries the plural; fix proposed to Nick:
+the series search also sends the catalogue's current name and spacing variants like "Marriage Toxin"). The offline local build drops the 15 LoC-only English volumes the CI build sees (carried as redirects;
 lost ids 0 either way). Restore `build/manga-metadata.sqlite.published-20261204` as the carry before a rebuild that
 must compare with the published artifact.
 
