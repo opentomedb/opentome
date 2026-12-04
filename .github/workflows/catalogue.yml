@@ -194,6 +194,11 @@ jobs:
           BNF_REFRESH_DAYS: "28"
           # a runaway LoC pager stops at 260 live requests (lib_sru SourceBudget; a full refresh is ~110-160)
           LOC_MAX_REQUESTS: "260"
+          # Wikipedia (tier0/wiki_refresh.py, stage 0b): the discovery lists every run, then the cached
+          # articles edited since they were cached, ongoing first, at most 4,000 a run (>= 1.1 s each,
+          # ~1.5 h at worst; ~210 revision checks of 50 titles first). The rest wait for next week.
+          # Unreachable: a warning, and the build reads the cache.
+          WIKI_REFRESH_BUDGET: "4000"
         run: bash tier0/rebuild_all.sh
       # Without PUBLISH=1 publish.sh only writes build/version.json and prints the
       # per-build tag; it also runs the two clean-room refusals.

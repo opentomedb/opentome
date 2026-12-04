@@ -65,14 +65,16 @@ def work_title(article):
                   "", article, flags=re.I).strip()
 
 
-def corpus(lang):
+def corpus(lang, force=False):
+    """Every article using the volume-list template. force=True re-fetches the list (wiki_refresh:
+    the cached list is otherwise what the build reads forever)."""
     titles, cont = [], None
     while True:
         p = {"action": "query", "list": "embeddedin", "eititle": TPL[lang],
              "eilimit": "500", "einamespace": "0"}
         if cont:
             p["eicontinue"] = cont
-        d = _get(lang, p)
+        d = _get(lang, p, force=force)
         titles += [x["title"] for x in d.get("query", {}).get("embeddedin", [])]
         cont = d.get("continue", {}).get("eicontinue")
         if not cont:

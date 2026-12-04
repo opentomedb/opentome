@@ -25,17 +25,28 @@ def _throttle():
     _last[0] = time.time()
 
 
-def _get(lang, params, retries=4):
-    """Cached, throttled, backing-off GET. Cache makes re-runs hit zero network."""
-    params = {**params, "format": "json", "formatversion": "2"}
-    url = API.format(lang=lang) + "?" + urllib.parse.urlencode(params)
+def _url(lang, params):
+    return API.format(lang=lang) + "?" + urllib.parse.urlencode(
+        {**params, "format": "json", "formatversion": "2"})
+
+
+def cache_path(lang, params, cache=None):
+    """The cache file of one request (wiki_refresh finds a cached article by it)."""
+    return os.path.join(cache or CACHE, hashlib.sha256(_url(lang, params).encode()).hexdigest()[:32] + ".json")
+
+
+def _get(lang, params, retries=4, force=False):
+    """Cached, throttled, backing-off GET. Cache makes re-runs hit zero network.
+    force=True skips the cache read and overwrites the cached response (wiki_refresh)."""
+    url = _url(lang, params)
     os.makedirs(CACHE, exist_ok=True)
-    key = os.path.join(CACHE, hashlib.sha256(url.encode()).hexdigest()[:32] + ".json")
+    key = cache_path(lang, params)
     # The cache has no expiry by default -- a rebuild must be reproducible
-    # offline. CACHE_MAX_AGE_DAYS opts into refreshing responses older than N
-    # days, which is the only way new Wikipedia data ever enters the catalogue.
+    # offline. New Wikipedia data enters through tier0/wiki_refresh.py (stage 0,
+    # WIKI_REFRESH_BUDGET: re-fetches the articles edited since they were cached)
+    # or CACHE_MAX_AGE_DAYS (refreshes every response older than N days).
     max_age = float(os.environ.get("CACHE_MAX_AGE_DAYS", "0") or 0)
-    if os.path.exists(key):
+    if os.path.exists(key) and not force:
         fresh = (not max_age
                  or time.time() - os.path.getmtime(key) < max_age * 86400)
         if fresh:
