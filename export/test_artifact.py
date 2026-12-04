@@ -1515,6 +1515,18 @@ NAME_DUP_OK = {
 # E3: carried lines whose orig_series_id may change, with the reason. Measured 2026-09-28 on the pipeline-order
 # dry run (build/krcn-replay/exportfix): the comic-family origin rule only fills a line whose own medium has no
 # origin line; one carried line gains one, 0 in a work with a Japanese line, 0 sibling-pick changes.
+# Wikipedia refresh (2026-12-04): headings re-cased upstream; aliases compare case-insensitively
+ALIAS_LOSS_OK.update({
+    (t, a): "Wikipedia refresh: the heading was re-cased upstream (BEAST -> Beast, STORM BRINGER -> Storm Bringer); "
+            "the re-cased name and its normalized form are the line's aliases now"
+    for t, a in (("rl_05fb5e5c9921", "Bungo Stray Dogs: BEAST"), ("rl_a71a99cedc43", "Bungo Stray Dogs: BEAST"),
+                 ("rl_6ec8b5ca6b65", "Bungo Stray Dogs: STORM BRINGER"))})
+# (tome_id, old parent, new parent): a carried line newly parented under a line absent from the carry
+PARENT_CHANGE_OK = {
+    ("rl_4227d785071a", None, "rl_cd0da80837c7"): "Wikipedia refresh (2026-12-04): the OniAi main line was renamed "
+        "'OniAi (Onii-chan dakedo ...)' -> 'OniAi' (rl_29e04dfae173 redirects to rl_cd0da80837c7); the Sakigake!! "
+        "side story is now parented under it",
+}
 ORIG_CHANGE_OK = {       # (tome_id, old orig tome_id, new orig tome_id): a later, different change still fails
     ("rl_273f63e59345", None, "rl_f120819d48a3"): "Omniscient Reader's Viewpoint (Physical publication), EN: tagged 'manga' upstream, its "
                        "Korean line 'manhwa' -- NULL -> the ko main line rl_f120819d48a3 (the EN manhwa line's "
@@ -1524,6 +1536,9 @@ ORIG_CHANGE_OK.update({
     (t, "rl_fa46f2d45ddb", "rl_fd9c3f048e1f"): "German Detektiv Conan fix (2026-12-01): the line moves from the Police "
                                                "Academy Arc work to Case Closed, whose Japanese main line is its origin"
     for t in ("rl_1396fa018ef9",)})
+ORIG_CHANGE_OK[("rl_5c9e69cddb21", "rl_f18bb234a143", "rl_76e138410b79")] = (
+    "Princess princess + (DE): the Wikipedia refresh (2026-12-04) gives 'Princess Princess +' its own Japanese line "
+    "rl_76e138410b79; the German edition of that volume now takes it as its origin instead of the main series")
 ORIG_CHANGE_OK[("rl_d5f72482aae2", "rl_9ac62e07c593", "rl_e2f7bea8eb43")] = (
     "Solo Leveling (Roman web), FR Kbooks: the web novel, retagged manga -> novel (corrections/lines.json, 2026-12-02); "
     "its origin moves from the Korean comic line to the Korean novel line")
@@ -1684,7 +1699,8 @@ def carried_regressions(db, C, retagged=()):
         if c["is_main"] == 1 and a["is_main"] != 1 and not (explained or regrouped):
             out.append((t, "is_main lost", ""))
         if a["parent"] and a["parent"] != c["parent"] and a["parent"] not in K and \
-                not (c["parent"] and final(c["parent"]) == a["parent"]):
+                not (c["parent"] and final(c["parent"]) == a["parent"]) and \
+                (t, c["parent"], a["parent"]) not in PARENT_CHANGE_OK:
             out.append((t, "parent is a line absent from the carry", "%s -> %s" % (c["parent"], a["parent"])))
         if c["local_name"] and not a["local_name"] and not explained:
             out.append((t, "local_name lost", c["local_name"]))

@@ -204,5 +204,19 @@
     "source_url": "https://yenpress.com/titles/9781975392512-re-starting-life-in-another-world-short-story-collection-vol-1-light-novel",
     "reason": "the Yen Press series title, which releases carry; the line name 'Re:Zero (Short story collections)' is the Wikipedia section heading",
     "checked": "2026-10-20"
+  },
+  {
+    "line": "rl_87d16d231e4d",
+    "alias": "Soten Koro",
+    "source_url": "https://en.wikipedia.org/wiki/S%C5%8Dten_K%C5%8Dro",
+    "reason": "the macron-less romanization (the article's NTV source is titled 'Soten Koro (Beyond the Heavens)'); published as an alias until the chapter list was merged into the main article (Wikipedia refresh, 2026-12-04)",
+    "checked": "2026-12-04"
+  },
+  {
+    "line": "rl_87d16d231e4d",
+    "alias": "Souten Kouro",
+    "source_url": "https://en.wikipedia.org/wiki/S%C5%8Dten_K%C5%8Dro",
+    "reason": "the long-vowel (wapuro) romanization of 蒼天航路; published as an alias from the former 'List of Sōten Kōro chapters' until it was merged into the main article (Wikipedia refresh, 2026-12-04)",
+    "checked": "2026-12-04"
   }
 ]

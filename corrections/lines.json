@@ -2428,5 +2428,26 @@
     "source_url": "https://d-nb.info/993960189",
     "reason": "This one-volume line is Egmont's 2010 'Kaikan phrase : special' (DNB 993960189, ISBN 978-3-7704-7174-4, 169 pages), not the series. The 2026-12-04 parser round reads DNB's '1.2004'..'10.2007' volume statements, so the regular 2004-07 Egmont edition (set 987260545, volumes 1-10) is now its own line with the plain title; the special keeps its id under its own printed title so the two are not two lines called 'Kaikan phrase'.",
     "checked": "2026-12-04"
+  },
+  {
+    "line": "rl_6167e4633199",
+    "name": "Forest of Piano (Totonō Oto: Mō Hitotsu no Piano no Mori)",
+    "source_url": "https://en.wikipedia.org/wiki/Forest_of_Piano",
+    "reason": "The English article's list heading became 'Totonō Oto: Mō Hitotsu no Piano no Mori volumes' (2026 edit); the trailing 'volumes' is the list's heading word, not the sequel's title. Keeps the name the line was published under (opentome-2026-12-04) while the refresh adds its fourth volume.",
+    "checked": "2026-12-04"
+  },
+  {
+    "line": "rl_c3dd26304a7a",
+    "name": "The Apothecary Diaries (Kusuriya no hitorigoto gaiden Xiaoran kaisouroku)",
+    "source_url": "https://fr.wikipedia.org/wiki/Les_Carnets_de_l%27Apothicaire",
+    "reason": "The Japanese line of the Xiaoran side story (薬屋のひとりごと外伝 小蘭回想録) took the French edition's title 'Les Mémoires de Shaolan' once the English list stopped naming it; the French article gives the romanization 'Kusuriya no hitorigoto gaiden Xiaoran kaisouroku', the name the line was published under (opentome-2026-12-04). The French line keeps its French title.",
+    "checked": "2026-12-04"
+  },
+  {
+    "line": "rl_56e0cd8f49e3",
+    "name": "The Dangers in My Heart (The Romantic Comedy Won't Start)",
+    "source_url": "https://sevenseasentertainment.com/books/the-dangers-in-my-heart-the-romantic-comedy-wont-start-vol-1/",
+    "reason": "The Japanese line of the spin-off took 'The Dangers in My Heart: Love Comedy' from a French infobox that truncates its title (Love Comedy ga Hajimaranai); Seven Seas' English edition and the English list use 'The Romantic Comedy Won't Start', the name this line was published under (opentome-2026-12-04) and the name of its English line.",
+    "checked": "2026-12-04"
   }
 ]
