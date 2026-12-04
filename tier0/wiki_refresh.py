@@ -2,12 +2,17 @@
 
 The Wikipedia cache has no expiry (a rebuild must be reproducible offline), so without this stage the
 catalogue reads the articles as they were when first fetched, forever. This stage:
-  1. re-fetches the discovery lists (every article using the volume-list template, en + fr), so new list
-     articles are found;
-  2. asks Wikipedia for the latest revision time of every cached article (50 titles a call);
-  3. re-fetches the articles edited since they were cached, ongoing ones first (the cached text names a
+  1. asks Wikipedia for the latest revision time of every cached article (50 titles a call, redirects
+     followed: an article renamed since it was cached reports its new page's revision);
+  2. re-fetches the articles edited since they were cached, ongoing ones first (the cached text names a
      year >= this year - 2), then the longest-cached, at most WIKI_REFRESH_BUDGET of them. The rest wait
      for the next run: they are still edited-since-cached and still the oldest.
+  A renamed article keeps its old cache key and title and takes the new page's text (the work's id hashes
+  the old title; the discovery list still names it). A cached redirect stub -- the text of a renamed page
+  re-fetched under its old title -- is always re-fetched first, following the redirect.
+  Not done here (2026-12-04): re-fetching the discovery lists. New list articles joining existing works
+  re-key them (the union root moves) and a renamed article would arrive as a new work; that needs its own
+  id-stability rule first. build_corpus.corpus(force=True) stays for that round.
 Active only when WIKI_REFRESH_BUDGET > 0 (CI sets it); unset, it asks for nothing. A network failure
 leaves the build on the cache (warning, exit 0). Serial and throttled through _get (>= 1.1 s a call).
 """
@@ -21,6 +26,7 @@ LANGS = ("en", "fr", "de")
 BATCH = 50
 _REF = re.compile(r"<ref[^>/]*>.*?</ref>|<ref[^>]*/>", re.S | re.I)
 _YEAR = re.compile(r"\b(?:19|20)\d\d\b")
+_STUB = re.compile(r"\s*#\s*(?:REDIRECT|WEITERLEITUNG|REDIRECTION)\b", re.I)
 
 
 def _parse_params(title):
@@ -33,9 +39,13 @@ def _ongoing(text):
     return bool(years) and max(years) >= time.gmtime().tm_year - 2
 
 
+def _is_stub(text):
+    return bool(_STUB.match(text or ""))
+
+
 def cached_pages(cache=None):
-    """The cached article responses: [{lang, title, path, mtime, ongoing}], and how many parse responses
-    did not sit under their own (lang, title) cache key (skipped)."""
+    """The cached article responses: [{lang, title, path, mtime, ongoing, stub}], and how many parse
+    responses did not sit under their own (lang, title) cache key (skipped)."""
     cache = cache or WV.CACHE
     pages, skipped = [], 0
     for path in glob.glob(os.path.join(cache, "*.json")):
@@ -53,24 +63,27 @@ def cached_pages(cache=None):
             skipped += 1
             continue
         pages.append({"lang": lang, "title": title, "path": path, "mtime": os.path.getmtime(path),
-                      "ongoing": _ongoing(parse.get("wikitext"))})
+                      "ongoing": _ongoing(parse.get("wikitext")), "stub": _is_stub(parse.get("wikitext"))})
     return pages, skipped
 
 
 def latest_revisions(lang, titles, get=None):
-    """{requested title: ISO timestamp of its latest revision}; missing pages left out. Never cached."""
+    """{requested title: (ISO timestamp of its latest revision, the title it now redirects to or None)};
+    missing pages left out. Redirects are followed, so a renamed page reports its new page. Never cached."""
     get = get or WV._get
     out = {}
     for i in range(0, len(titles), BATCH):
         chunk = titles[i:i + BATCH]
-        q = get(lang, {"action": "query", "prop": "revisions", "rvprop": "timestamp",
+        q = get(lang, {"action": "query", "prop": "revisions", "rvprop": "timestamp", "redirects": "1",
                        "titles": "|".join(chunk)}, force=True).get("query", {})
-        back = {n["to"]: n["from"] for n in q.get("normalized", [])}
+        norm = {n["to"]: n["from"] for n in q.get("normalized", [])}
+        moved = {r["to"]: r["from"] for r in q.get("redirects", [])}
         for p in q.get("pages", []):
             revs = p.get("revisions")
             if p.get("missing") or not revs:
                 continue
-            out[back.get(p["title"], p["title"])] = revs[0]["timestamp"]
+            src = moved.get(p["title"], p["title"])
+            out[norm.get(src, src)] = (revs[0]["timestamp"], p["title"] if p["title"] in moved else None)
     return out
 
 
@@ -79,11 +92,30 @@ def _epoch(ts):
 
 
 def plan(pages, revs, budget):
-    """(the pages to re-fetch now, how many were edited since cached). revs: {(lang, title): ISO time}."""
+    """(the pages to re-fetch now, how many need it). revs: {(lang, title): (ISO time, moved_to)}.
+    Redirect stubs first (always), then the pages edited since cached: ongoing first, oldest first."""
+    stubs = [p for p in pages if p.get("stub")]
     changed = [p for p in pages
-               if (p["lang"], p["title"]) in revs and _epoch(revs[(p["lang"], p["title"])]) > p["mtime"]]
+               if not p.get("stub") and (p["lang"], p["title"]) in revs
+               and _epoch(revs[(p["lang"], p["title"])][0]) > p["mtime"]]
     changed.sort(key=lambda p: (not p["ongoing"], p["mtime"]))
-    return changed[:budget], len(changed)
+    todo = stubs + changed
+    return todo[:budget], len(todo)
+
+
+def _follow(page, get):
+    """Re-fetch a renamed article through its redirect and store the new page's text under the old
+    title's cache key (the old title kept). False, and the old copy kept, when the follow fails."""
+    params = _parse_params(page["title"])
+    d = get(page["lang"], {**params, "redirects": "1"}, force=True)
+    parse = d.get("parse") if isinstance(d, dict) else None
+    if not parse or _is_stub(parse.get("wikitext")):
+        return False
+    path = WV.cache_path(page["lang"], params)
+    with open(path + ".part", "w", encoding="utf8") as f:
+        json.dump({"parse": {**parse, "title": page["title"]}}, f, ensure_ascii=False)
+    os.replace(path + ".part", path)
+    return True
 
 
 def main(get=None):
@@ -92,12 +124,8 @@ def main(get=None):
         print("   wikipedia refresh: skipped (WIKI_REFRESH_BUDGET unset)")
         return "skipped"
     get = get or WV._get
-    summary = {"pages": 0, "changed": 0, "refetched": 0, "deferred": 0, "skipped": 0, "new_articles": 0}
+    summary = {"pages": 0, "changed": 0, "refetched": 0, "moved": 0, "deferred": 0, "skipped": 0}
     try:
-        import build_corpus
-        before = {l: set(build_corpus.corpus(l)) for l in ("en", "fr")}
-        for l in ("en", "fr"):
-            summary["new_articles"] += len(set(build_corpus.corpus(l, force=True)) - before[l])
         pages, summary["skipped"] = cached_pages()
         summary["pages"] = len(pages)
         revs = {}
@@ -106,6 +134,12 @@ def main(get=None):
                 revs[(l, t)] = ts
         todo, summary["changed"] = plan(pages, revs, budget)
         for p in todo:
+            moved_to = revs.get((p["lang"], p["title"]), (None, None))[1]
+            if p.get("stub") or moved_to:
+                if _follow(p, get):
+                    summary["moved"] += 1
+                    summary["refetched"] += 1
+                continue
             get(p["lang"], _parse_params(p["title"]), force=True)
             summary["refetched"] += 1
     except Exception as e:      # offline runner, 5xx after retries: the build goes on from the cache
