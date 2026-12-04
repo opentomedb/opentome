@@ -39,8 +39,11 @@ build/manga-metadata.sqlite.local-20261202-closeout; carry restored (59e450b8).
 - **Open findings (not fixed, need a shape or a source)**: Apothecary Diaries DE -- one DNB line mixes Hyuga's light
   novel 2 (+ announced 3) with Nekokurage's manga 16, and rl_bed1a6ac7a30 is LN vol 1 typed manga; fresh idn fetches
   show 773 links the build's cached records seem to lack (check cache staleness first), then a medium override +
-  the held link dnb:1422471535 (manga 17); Trinity in Tempest vol 6 = probably 978-3-7539-4364-0 (DNB numbers it 5;
-  no publisher page found); Ajin vol 15 (no DNB record); Edith -- one DE edition split across TWO works
+  the held link dnb:1422471535 (manga 17); Trinity in Tempest vol 6 = 978-3-7539-4364-0, CONFIRMED 12-04: e-book 6
+  (1386230499) 776 $w names print 1379906253 as its print edition (DNB numbers that print record 5, so 3e drops it as
+  dropped_duplicate_number); Ajin vol 15 print = 978-3-7704-2613-3, from e-book 15 (1217973214) 776 $z (its second 776
+  wrongly $w-links vol 16's print 120871967X); no print record. Both ready for a line-volumes entry (12-04 check: neither
+  sits only in a box/bundle; no Ajin or Trinity box record exists in the cache); Edith -- one DE edition split across TWO works
   (w_8c3b3a1e70e2 / w_93e0f6ab5486: a work merge, no shape); Wind Breaker w_d22fc58b34d2 holds Jo Yong-seok's KR
   webtoon lines rl_33a91eb8c1e3 (ko) + rl_4c7e7eeec317 (FR) under Satoru Nii's work (Wikipedia lines: no shape moves
   them); two DE Solo Leveling novel lines share a name (rl_2821959461a1 / rl_031b710adf14, pre-existing); a DNB line
