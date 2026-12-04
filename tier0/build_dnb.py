@@ -301,6 +301,8 @@ def group_of(ms, boxset):
 
 def group_date(ms):
     """-> (value, precision, type) | ('HELD', ...) for a future-year announcement | None."""
+    if ms and all(v["r"].get("bundle") for v in ms):
+        return None             # a bundle member (dnb_enumerate.bridge_ebooks): sold only inside the bundle, no date
     deposited = [v for v in ms if not v["ann"]]
     if deposited:
         ys = sorted(y for y in (M.year(v["r"]) for v in deposited) if y)

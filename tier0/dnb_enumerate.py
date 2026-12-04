@@ -338,7 +338,7 @@ def bridge_ebooks(ebooks, prints, today=None):
     number over a print record. Two e-books of one print ISBN with different numbers, or an e-book naming two
     print ISBNs, bridge nothing. The e-book records themselves are never volumes (print only, v1).
     -> ({e-book idn: print record}, tally)."""
-    import collections, copy
+    import collections
     if today is None:
         # the newest catalogue date DNB returned, not the clock: one cache bridges the same e-books on any day
         # (the measure gate re-enumerates; a build and its gate may straddle midnight)
@@ -349,8 +349,10 @@ def bridge_ebooks(ebooks, prints, today=None):
         for i in M.isbns(r):
             held[i].append(r)
     tally = {"bridge_ebooks": len(ebooks), "bridge_print_held": 0, "bridge_ambiguous": 0, "bridge_print_in_dnb": 0,
-             "bridge_recent": 0, "bridged": 0, "bridge_print_w": 0, "bridge_stray_w": 0}
+             "bridge_recent": 0, "bridged": 0, "bridge_print_w": 0, "bridge_stray_w": 0, "bundle_members": 0}
     by_print = collections.defaultdict(list)
+    in_bundle = collections.defaultdict(list)       # bundle print record idn -> the e-books that name it
+    is_bundle = lambda p: M.classify(p) == "bundle"
 
     def teach(p, num):
         if num and num not in p.setdefault("ebook_nums", []):
@@ -367,7 +369,10 @@ def bridge_ebooks(ebooks, prints, today=None):
         if ps and ps[0] in held:
             tally["bridge_print_held"] += 1
             for p in held[ps[0]]:
-                teach(p, num)
+                if is_bundle(p):
+                    in_bundle[M.idn(p)].append(r)
+                else:
+                    teach(p, num)
             continue
         links = M.link_idns(r)
         if links:
@@ -377,6 +382,11 @@ def bridge_ebooks(ebooks, prints, today=None):
             # record) and no longer blocks the $z bridge. Any other $w -- a record the run lacks, an online form, a
             # number either side cannot read -- still means DNB holds the print record: no hole.
             targets = [prints[w] for w in M.print_idns(r) if w in prints]
+            if any(is_bundle(t) for t in targets):
+                for t in targets:
+                    if is_bundle(t):
+                        in_bundle[M.idn(t)].append(r)
+                continue
             nums = {M.idn(t): M.volume_number(t)[:2] for t in targets}
             same = [t for t in targets if kind == "int" and nums[M.idn(t)] == (num, "int")]
             if same:
@@ -403,21 +413,48 @@ def bridge_ebooks(ebooks, prints, today=None):
         if entered is None or (today - entered).days < BRIDGE_MIN_AGE_DAYS:
             tally["bridge_recent"] += 1
             continue
-        r = copy.deepcopy(r)
-        df = []
-        for t, i1, i2, sf in r["df"]:
-            if t in ("020", "773"):
-                continue
-            if t in ("260", "264"):
-                sf = [(c, DIGITAL_IMPRINT.sub("", v) if c == "b" else v) for c, v in sf]
-            elif t == "300":
-                sf = [(c, ONLINE_EXTENT.sub("", v) if c == "a" else v) for c, v in sf]
-            df.append((t, i1, i2, sf))
-        r["df"] = [("020", " ", " ", [("a", isbn)])] + df
-        r["ebook"] = True
+        r = _print_copy(r, isbn)
         out[M.idn(r)] = r
     tally["bridged"] = len(out)
+    # A volume sold in print only inside a bundle (2026-12-04, gap scan cause 6: Infection 25-30, Vampire Dormitory
+    # 12-14, High Rise Invasion 19-21): each e-book that names the bundle and whose number the bundle's title covers
+    # (M.bundle_range) becomes a member -- the print copy with NO ISBN (the bundle's ISBN names the bundle, one ISBN
+    # per volume) and r['bundle'] = the bundle's idn; build_dnb gives it no date. One per number, the lowest IDN. No
+    # age wait: no single print volume is on its way. A bundle whose title states no range adds nothing.
+    for bidn, rs in sorted(in_bundle.items()):
+        rng = M.bundle_range(prints[bidn])
+        if not rng:
+            continue
+        by_num = {}
+        for r in sorted(rs, key=lambda x: (len(M.idn(x)), M.idn(x))):
+            n, k, _ = M.volume_number(r)
+            if k == "int" and n in rng:
+                by_num.setdefault(n, r)
+        for n, r in sorted(by_num.items()):
+            c = _print_copy(r, None)
+            c["bundle"] = bidn
+            out[M.idn(c)] = c
+            tally["bundle_members"] += 1
     return out, tally
+
+
+def _print_copy(r, isbn):
+    """An e-book record as the print volume it reproduces: the print ISBN as its only 020 (none for a bundle member),
+    no set link, the e-book imprint's '.digital' and 'Online-Ressource' extent dropped, r['ebook'] = True."""
+    import copy
+    r = copy.deepcopy(r)
+    df = []
+    for t, i1, i2, sf in r["df"]:
+        if t in ("020", "773"):
+            continue
+        if t in ("260", "264"):
+            sf = [(c, DIGITAL_IMPRINT.sub("", v) if c == "b" else v) for c, v in sf]
+        elif t == "300":
+            sf = [(c, ONLINE_EXTENT.sub("", v) if c == "a" else v) for c, v in sf]
+        df.append((t, i1, i2, sf))
+    r["df"] = ([("020", " ", " ", [("a", isbn)])] if isbn else []) + df
+    r["ebook"] = True
+    return r
 
 
 RECOVER_MAX = 60

@@ -501,6 +501,39 @@ e15n = w776(ebook("1217973214", None, "9783864584053", ["9783770426133"], rel=DR
             "120871967X")
 eq("... nor when the e-book has no number to compare",
    E.bridge_ebooks({"1217973214": e15n}, {"120871967X": p16}, today=D)[0], {})
+# 2026-12-04 gap round (cause 6): Egmont ends series with a bundle ('Infection - Bundle 25-27', 'Abschlussbundle /
+# Enthält die Bände 12 bis 14') and no single-volume print record; each volume's e-book names the bundle by $z or $w.
+# A volume the bundle's title covers and an e-book numbers becomes a member: no ISBN (the bundle's names three volumes),
+# no set link, no date of its own; bridged, so a print record of the same number wins and the line's evidence rule holds.
+for a, b, want in (("Infection - Bundle 25-27", None, {"25", "26", "27"}),
+                   ("Vampire Dormitory - Abschlussbundle", "Enthält die Bände 12 bis 14", {"12", "13", "14"}),
+                   ("High Rise Invasion Abschluss-Bundle", "enthält die Bände 19, 20 und 21", {"19", "20", "21"}),
+                   ("Kaiju No. 8 - Bundle 1-3", None, {"1", "2", "3"}),
+                   ("X Bundle 1-12", None, None),                     # wider than an Abschlussbundle: not read
+                   ("Ein Bundle", None, None), ("Infection 25", None, None)):
+    eq("bundle_range %r %r" % (a, b), M.bundle_range(rec("1", ("245", [("a", a)] + ([("b", b)] if b else [])))), want)
+BUN = "9783755502418"
+bun = rec("1286122333", JPN, MANGA, ("245", [("a", "Infection - Bundle 25-27")]), ("020", [("a", BUN)]), ann=True,
+          year="2024")
+eq("the bundle record is a bundle", M.classify(bun), "bundle")
+bundle_ebooks = {r["cf"]["001"]: r for r in (
+    ebook("1318259215", "25", "9783987881312", [BUN], rel=DRUCK, title="Infection", year="2024"),        # $z
+    ebook("1318259299", "25", "9783987881399", [BUN], rel=DRUCK, title="Infection", year="2024"),        # a second 25
+    w776(ebook("1318259584", "27", "9783987881329", [], title="Infection", year="2024"), "1286122333"),  # $w
+    ebook("1318259999", "31", "9783987881336", [BUN], rel=DRUCK, title="Infection", year="2024"),        # out of range
+)}
+got, t_ = E.bridge_ebooks(bundle_ebooks, {"1286122333": bun}, today=D)
+eq("bundle: one member per covered number an e-book names (the lowest IDN), by $z or $w; not 31",
+   sorted(got), ["1318259215", "1318259584"])
+eq("bundle: a member has no ISBN, no set link, is bridged and names its bundle; the bundle learns no number",
+   ([(M.isbns(x), M.parent_idns(x), x.get("ebook"), x.get("bundle"), M.volume_number(x)[0]) for _, x in sorted(got.items())],
+    bun.get("ebook_nums"), t_["bundle_members"]),
+   ([([], [], True, "1286122333", "25"), ([], [], True, "1286122333", "27")], None, 2))
+mem = got["1318259215"]
+eq("bundle: a member has no date of its own (the bundle's ISBN and date are not its)", B.group_date([dict(m(mem), r=mem)]),
+   None)
+eq("bundle: select keeps a member (no ISBN, so no print record can be 'its')",
+   [v["idn"] for v in B.select({"1318259215": mem})[0]], ["1318259215"])
 late = ebook("1142272300", "94", None, ["9783770487455"])
 late["cf"]["008"] = "251201" + late["cf"]["008"][6:]
 eq("bridge: the age is reckoned from the newest record DNB returned (a rebuild of one cache is the same any day)",
@@ -566,6 +599,13 @@ def proven(nums, extra=(), bridged_rec=None):
 ln_, lost_ = proven([("84", "84"), ("85", "85")])
 eq("a bridged volume stays in a line where two print volumes' e-books carry their numbers",
    sorted(v["number"] for v in ln_["vols"]), ["84", "85", "86"])
+# a bundle member (2026-12-04) goes through the same rule and keeps no ISBN and no date
+mem86 = E.bridge_ebooks({"1142271650": ebook("1142271650", "86", EB1, [BUN], rel=DRUCK)},
+                        {"1286100000": rec("1286100000", JPN, MANGA, ("245", [("a", "Snowball earth - Bundle 86-88")]),
+                                           ("020", [("a", BUN)]))}, today=D)[0]["1142271650"]
+ln_, lost_ = proven([("84", "84"), ("85", "85")], bridged_rec=mem86)
+eq("a bundle member stays in a line whose e-books are shown to mirror print, with no ISBN and no date",
+   [(v["number"], v.get("isbn"), v.get("date")) for v in ln_["vols"] if v["number"] == "86"], [("86", None, None)])
 ln_, lost_ = proven([("84", "84"), ("85", None)])
 eq("one confirming pair is not enough: the bridged volume is dropped, unconfirmed",
    (sorted(v["number"] for v in ln_["vols"]), [f for _, f in lost_]), (["84", "85"], ["dropped_bridge_unconfirmed"]))

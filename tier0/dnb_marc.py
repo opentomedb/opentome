@@ -491,6 +491,21 @@ def ln_signal(r):
     return bool(LN_TEXT.search(text))
 
 
+def bundle_range(r):
+    """The volumes a bundle's title says it holds (2026-12-04): the numbers after the first 'bundle' / 'Bände' / 'Band'
+    in 245 $a $b -- 'Infection - Bundle 25-27', 'Abschlussbundle' + 'Enthält die Bände 12 bis 14', 'Abschluss-Bundle'
+    + 'enthält die Bände 19, 20 und 21' -> {'25', '26', '27'} ... At least two numbers spanning at most six volumes
+    (an Abschlussbundle; a wider span is a box of the whole series), else None."""
+    t = " ".join(clean(x) for x in subs(r, "245", "a")[:1] + subs(r, "245", "b"))
+    m = re.search(r"bundle|b(?:ä|ae)nde|\bband\b", t, re.I)
+    if not m:
+        return None
+    ns = [int(x) for x in re.findall(r"(?<!\d)\d{1,3}(?!\d)", t[m.end():])]
+    if len(ns) < 2 or not 0 < max(ns) - min(ns) <= 5:
+        return None
+    return {str(n) for n in range(min(ns), max(ns) + 1)}
+
+
 def classify(r):
     """-> 'manga' | 'light_novel' | 'extra' (artbook, guide, merchandise) | 'bundle' | 'other'.
 
