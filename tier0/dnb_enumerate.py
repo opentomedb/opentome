@@ -67,6 +67,12 @@ CHANNELS = [
     # name, base query, fine-grained from, coarse bucket starts before that
     ("print_jpn", PRINT_JPN, 1995, (1990,)),
     ("imprints", IMPRINT_Q, 2020, (2000, 2005, 2010, 2015)),
+    # 2026-12-04 (gap scan cause 8): KAZÉ's German volumes name their publisher 'Pegasus Manga GmbH', 'KAZÉ Manga' or
+    # 'Crunchyroll Manga' and many carry 041 $a ger with no $h, so neither channel above returned them (Jujutsu Kaisen
+    # 8-12, Blue Lock 1-2, Ragna Crimson 6, Meisterdetektiv Ron Kamonohashi 1). 284 / 75 / 469 print records on
+    # 2026-12-04. Its own channel, so channel 2's cached slices stay valid; origin_in_scope judges every record.
+    ("imprints_kaze", '(vlg="Pegasus Manga" or vlg="KAZÉ Manga" or vlg="Crunchyroll Manga") and bbg=A* not spo=jpn',
+     2020, (2010,)),
 ]
 
 # The KR/CN round (docs/krcn-design.md §4): Korean / Chinese original-language print books. 2,273 /
