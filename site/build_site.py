@@ -477,6 +477,14 @@ def load_works(db_path):
                      "cover": r["cover_url"]})
     finally:
         con.close()
+    # a cover link on more than one volume is another volume's or another work's picture (the artifact
+    # carries some: 23 posters and 77 strips in the 12-04 build) -- no cover beats a wrong one
+    uses = Counter(v["cover"] for lns in lines.values() for ln in lns for v in ln["volumes"] if v["cover"])
+    for lns in lines.values():
+        for ln in lns:
+            for v in ln["volumes"]:
+                if v["cover"] and uses[v["cover"]] > 1:
+                    v["cover"] = None
     return lines
 
 
@@ -538,22 +546,36 @@ def line_summary(ln, ref, as_of):
     dated = [v for v in ln["volumes"] if v["date"] and v["number"] is not None]
     past = [v for v in dated if not is_upcoming(v["date"], as_of)]
     future = [v for v in dated if is_upcoming(v["date"], as_of)]
-    latest = max(past, key=lambda v: (v["number"], v["date"])) if past else None
+    latest = max(past, key=lambda v: (v["date"], v["number"])) if past else None   # the most recent date
     nxt = min(future, key=lambda v: (v["date"], v["number"])) if future else None
     return {"recorded": compact_ranges(nums), "count": len(nums), "of": len(_numbers(ref)) if ref else None,
             "latest": (latest["number"], latest["date"]) if latest else None,
             "next": (nxt["number"], nxt["date"]) if nxt else None}
 
 
-def pick_poster(lines):
-    """Volume 1 of the original line if it has a cover, else the lowest-numbered covered volume of the first
-    line (display order) that has one; at the poster size. None when no volume has a cover."""
+def _editions_of_original(lines):
+    """The original line, then the main non-omnibus lines of its medium in display order (its translations);
+    without a Japanese main line, the main lines of the first main line's medium."""
+    ordered = sorted(lines, key=_line_order)
     orig = original_line(lines)
-    if orig:
-        one = next((v for v in orig["volumes"] if v["number"] == 1 and v.get("cover")), None)
+    head = orig or next((ln for ln in ordered if ln["is_main"]), None)
+    if head is None:
+        return []
+    return [head] + [ln for ln in ordered if ln is not head and ln["is_main"] and not ln.get("is_omnibus")
+                     and ln["medium"] == head["medium"]]
+
+
+def pick_poster(lines):
+    """At the poster size: volume 1 of the original edition or one of its translations (in that order),
+    else the lowest-numbered covered volume of any line, those editions first. None when nothing has a cover.
+    A special edition, an omnibus or the other medium never wins over a regular volume 1."""
+    editions = _editions_of_original(lines)
+    for ln in editions:
+        one = next((v for v in ln["volumes"] if v["number"] == 1 and v.get("cover")), None)
         if one:
             return cover_size(one["cover"], "L")
-    for ln in sorted(lines, key=_line_order):
+    rest = [ln for ln in sorted(lines, key=_line_order) if ln not in editions]
+    for ln in editions + rest:
         covered = [v for v in ln["volumes"] if v.get("cover")]
         if covered:
             first = min(covered, key=lambda v: ((v["number"] or 0) < 1, v["number"] or 0))
@@ -586,7 +608,7 @@ def _cover_strip(ln):
         return ""
     items = "".join(
         f'<li><img src="{e(cover_size(v["cover"], "M"))}" alt="Volume {e(str(v["number"]))} cover" '
-        f'loading="lazy" decoding="async" width="96" height="144"><span>{e(str(v["number"]))}</span></li>'
+        f'loading="lazy" decoding="async" referrerpolicy="no-referrer" width="96" height="144"><span>{e(str(v["number"]))}</span></li>'
         for v in covered)
     credits = [f'<a href="{url}">{name}</a>' for host, name, url in _COVER_HOSTS
                if any(host in (v["cover"] or "") for v in covered)]
@@ -596,10 +618,26 @@ def _cover_strip(ln):
     return f'<div class="covers"><ul>{items}</ul></div><p class="source-note">{note}</p>'
 
 
-def _edition_entry(ln, ref, as_of):
+def _edition_label(ln):
+    return " · ".join(x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
+                                  ln["publisher"] or "") if x)
+
+
+def _edition_labels(lines, work):
+    """One distinct label per line: market · medium · publisher, then the line's name when labels repeat or
+    it differs from the work's, then the start year, then the line id while two still read alike."""
+    labels = [_edition_label(ln) for ln in lines]
+    seen = Counter(labels)
+    labels = [f'{lab} — {ln["name"]}' if seen[lab] > 1 or ln["name"] != work else lab
+              for ln, lab in zip(lines, labels)]
+    for extra in (lambda ln: ln.get("year_began"), lambda ln: ln["tome_id"]):
+        seen = Counter(labels)
+        labels = [f"{lab} ({extra(ln)})" if seen[lab] > 1 and extra(ln) else lab for ln, lab in zip(lines, labels)]
+    return labels
+
+
+def _edition_entry(ln, ref, as_of, label):
     s = line_summary(ln, ref, as_of)
-    label = " · ".join(x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
-                                   ln["publisher"] or "") if x)
     if s["count"]:
         noun = "volume" if (s["of"] or s["count"]) == 1 else "volumes"
         facts = [f'{s["count"]} of {s["of"]} {noun}: {s["recorded"]}' if s["of"]
@@ -607,7 +645,7 @@ def _edition_entry(ln, ref, as_of):
     else:
         facts = ["no numbered volumes recorded"]
     if s["latest"]:
-        facts.append(f'latest {s["latest"][0]}, {s["latest"][1]}')
+        facts.append(f'latest dated {s["latest"][0]}, {s["latest"][1]}')
     if s["next"]:
         facts.append(f'next {s["next"][0]}, {s["next"][1]}')
     elif (ln["status"] or "") == "ongoing":
@@ -616,23 +654,22 @@ def _edition_entry(ln, ref, as_of):
             f'<span class="ed-facts">{e(" · ".join(facts))}</span></li>')
 
 
-def _original_first(lines):
-    orig = original_line(lines)
-    return orig, ([orig] if orig else []) + [ln for ln in sorted(lines, key=_line_order) if ln is not orig]
-
-
 def work_author(lines):
-    return next((ln["author"] for ln in _original_first(lines)[1] if ln.get("author")), "")
+    editions = _editions_of_original(lines)
+    return next((ln["author"] for ln in editions + sorted(lines, key=_line_order) if ln.get("author")), "")
 
 
 def _work_head(work_id, lines, name):
-    orig, ordered = _original_first(lines)
+    # facts and ids come from the original edition (or its translations, which share them) -- never from a
+    # sequel, spin-off or the other medium
+    orig = original_line(lines)
+    editions = _editions_of_original(lines) or sorted(lines, key=_line_order)[:1]
 
     def first(key):
-        return next((ln[key] for ln in ordered if ln.get(key)), None)
+        return next((ln[key] for ln in editions if ln.get(key)), None)
     local = (orig or {}).get("local_name") or ""
-    facts = [x for x in (first("author"), str(first("year_began") or ""),
-                         (orig or ordered[0]).get("status") or "") if x]
+    facts = [x for x in (work_author(lines), str(editions[0].get("year_began") or ""),
+                         editions[0].get("status") or "") if x]
     anilist, mal = first("anilist_id"), first("mal_id")
     also = [x for x in (f'<a href="https://anilist.co/manga/{int(anilist)}">AniList</a>' if anilist else "",
                         f'<a href="https://myanimelist.net/manga/{int(mal)}">MyAnimeList</a>' if mal else "") if x]
@@ -654,13 +691,13 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
     poster_url = pick_poster(lines)
     author = work_author(lines)
     poster = (f'<img class="poster" src="{e(poster_url)}" alt="Cover of {e(name)}" width="300" height="450" '
-              f'decoding="async">' if poster_url else
+              f'decoding="async" referrerpolicy="no-referrer">' if poster_url else
               f'<div class="title-card" aria-hidden="true"><span class="tc-title">{e(name)}</span>'
               + (f'<span class="tc-author">{e(author)}</span>' if author else "") + "</div>")
     editions, sections = [], []
-    for ln in lines:
+    for ln, label in zip(lines, _edition_labels(lines, name)):
         ref = gap_reference(ln, ja_main)
-        editions.append(_edition_entry(ln, ref, as_of))
+        editions.append(_edition_entry(ln, ref, as_of, label))
         own = _numbers(ln)
         missing = (_numbers(ref) - own) if ref else set()
         low, top = (min(own), max(own)) if own else (0, 0)
@@ -841,7 +878,7 @@ def publisher_page_html(editions, as_of):
         facts = [x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
                              f'{s["count"]} volume{"s" if s["count"] != 1 else ""}' if s["count"] else
                              "no numbered volumes",
-                             f'latest {s["latest"][0]}, {s["latest"][1]}' if s["latest"] else "",
+                             f'latest dated {s["latest"][0]}, {s["latest"][1]}' if s["latest"] else "",
                              f'next {s["next"][0]}, {s["next"][1]}' if s["next"] else "",
                              ln["status"] or "") if x]
         rows.append(f'<li><a href="../../w/{e(work_id)}/#{e(ln["tome_id"] or "")}">{e(ln["name"])}</a>'

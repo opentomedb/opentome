@@ -147,12 +147,51 @@ class WorkBodyTests(unittest.TestCase):
         self.assertIn("Lantern Harbor", poster)
         self.assertNotIn("<img", poster)
 
+    def test_editions_label_names_the_line_when_labels_repeat(self):
+        lines = [line("rl_e", "Lantern Harbor", "en", [1]), line("rl_x", "Lantern Harbor Deluxe", "en", [1], is_main=0)]
+        editions = B.work_body("w_a", lines, {}, as_of=AS_OF)["editions"]
+        self.assertIn("Lantern Harbor Deluxe", editions)
+
+    def test_editions_labels_always_distinct(self):
+        lines = [line("rl_a", "Copper Wren", "de", [1], year=1999), line("rl_b", "Copper Wren", "de", [1], is_main=0, year=2009),
+                 line("rl_c", "Copper Wren", "de", [1], is_main=0, year=2009)]
+        editions = B.work_body("w_a", lines, {}, as_of=AS_OF)["editions"]
+        import re
+        labels = re.findall(r'<li><a href="#[^"]*">([^<]*)</a>', editions)
+        self.assertEqual(len(set(labels)), 3, labels)
+        self.assertIn("(1999)", editions)
+
+    def test_poster_skips_other_editions_and_media(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1, 2])                       # original, no covers
+        perfect = line("rl_p", "Kantera Minato Perfect", "ja", [33], is_main=0, covers={33: OL % 33})
+        novel = line("rl_n", "Kantera Minato (novel)", "en", [1], medium="light_novel", covers={1: OL % 44})
+        en = line("rl_e", "Lantern Harbor", "en", [1, 2], covers={2: OL % 52, 1: OL % 51})
+        self.assertIn("b/id/51-L.jpg", B.work_body("w_a", [ja, perfect, novel, en], {}, as_of=AS_OF)["poster"])
+
+    def test_header_ids_and_year_from_the_original_edition_only(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1], year=2006)
+        sequel = line("rl_s", "Kantera Minato Twin", "ja", [1], is_main=0, anilist=9, mal=99, year=2015)
+        en = line("rl_e", "Lantern Harbor", "en", [1], anilist=5, mal=7, year=2010)
+        head = B.work_body("w_a", [ja, sequel, en], {}, as_of=AS_OF)["work_head"]
+        self.assertIn("anilist.co/manga/5", head)
+        self.assertIn("myanimelist.net/manga/7", head)
+        self.assertNotIn("manga/9", head)
+        self.assertIn("2006", head)
+        self.assertNotIn("2010", head)
+
+    def test_latest_is_latest_dated(self):
+        ln = line("rl_e", "Lantern Harbor", "en", [3, 4, 5, 6], dates={3: "2021-01-05", 4: "2023-02-01",
+                                                                         5: "2020-06-01", 6: None})
+        self.assertEqual(B.line_summary(ln, None, AS_OF)["latest"], (4, "2023-02-01"))
+        self.assertIn("latest dated 4, 2023-02-01", B.work_body("w_a", [ln], {}, as_of=AS_OF)["editions"])
+
     def test_cover_strip_only_with_covers(self):
         lines = [line("rl_e", "Lantern Harbor", "en", [1, 2, 3, 4], covers={1: OL % 1, 3: OL % 3}),
                  line("rl_f", "Lanterne", "fr", [1])]
         sections = B.work_body("w_a", lines, {}, as_of=AS_OF)["sections"]
         self.assertEqual(sections.count("<img"), 2)
         self.assertEqual(sections.count('loading="lazy"'), 2)
+        self.assertEqual(sections.count('referrerpolicy="no-referrer"'), 2)
         self.assertIn("2 of 4 volumes have a cover", sections)
         self.assertEqual(sections.count('class="covers"'), 1)
 
@@ -268,6 +307,21 @@ def make_artifact(path):
         (1, 3, None, None, None, "v_3"), (2, 1, "2025-02-01", "2025-02-01", "9780000000019", "v_4")])
     db.commit()
     db.close()
+
+
+class LoadTests(unittest.TestCase):
+    def test_shared_cover_urls_dropped(self):
+        # a cover link on more than one volume is another volume's or another work's picture: no cover beats it
+        with tempfile.TemporaryDirectory() as tmp:
+            art = os.path.join(tmp, "art.sqlite")
+            make_artifact(art)
+            db = sqlite3.connect(art)
+            db.execute("UPDATE volumes SET cover_url=? WHERE tome_id IN ('v_1', 'v_4')", (OL % 7,))
+            db.execute("UPDATE volumes SET cover_url=? WHERE tome_id='v_2'", (OL % 8,))
+            db.commit()
+            db.close()
+            covers = {v["tome_id"]: v["cover"] for ln in B.load_works(art)["w_a"] for v in ln["volumes"]}
+            self.assertEqual(covers, {"v_1": None, "v_2": OL % 8, "v_3": None, "v_4": None})
 
 
 class BuildTests(unittest.TestCase):
