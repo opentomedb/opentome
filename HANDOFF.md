@@ -1,5 +1,24 @@
 # HANDOFF — OpenTome
 
+## 2026-12-05 (13) — Series-page preview, UI round (branch `series-pages-preview` 42fb0a8..6e3e5b5, Forgejo only)
+
+Nick (12-05): "It looks nice but I think it could be better laid out ... pictures ... a more complete UI", then
+"Do you think that's right? If so build it on the preview". Grok consulted (agreed: no AniList posters, Open
+Library covers only, summary first, search / upcoming / publishers); Gemini out until ~12-08. AniList's API terms
+(read 12-05) forbid "hoarding or mass collection of data", so posters for 4,395 works are out.
+Built: work page header (Open Library / openBD cover of volume 1 of the original edition or a translation, else a
+title card; Japanese title, author, year, status; AniList / MyAnimeList), an editions summary (recorded, "of N"
+when comparable, latest dated, next), cover strips only where covers exist, a row per run of missing volumes,
+a line's common source named once; site pages Search (`search/works.json` + inline script), Upcoming (+
+`upcoming.xml`), Publishers (575 pages); nav Home · Browse · Search · Upcoming · Data · Contribute · Changelog;
+white light background. Tests `site/test_build_site.py` 38. Opus review: 5 Important fixed (labels, poster,
+header ids, latest dated, shared cover links dropped). Plan/spec local: `docs/superpowers/{specs,plans}/2026-12-05-work-pages-ui*`;
+ledger `.superpowers/sdd/2026-12-05-work-pages-ui/progress.md` (rulings + 8 deferred minors).
+**Catalogue findings for a data round:** cover links shared across volumes or works in the artifact (23 posters,
+77 strips -- Mangarr shows these too); publisher spellings split (Viz Media / VIZ Media / VIZ-Media); split
+duplicate works (Attack on Titan: Before the Fall). **Gotcha:** a year-only date in the current year is not
+"upcoming" (842 such in Dec); in January builds that rule reads them as "latest dated".
+
 ## 2026-12-05 (12) — Catalogue upkeep direction; SHADOW release check live (b320845); series-page preview on a Forgejo-only branch
 
 Nick's scoped go (12-04): "Yes go ahead that sounds right to me as long as it doesn't effect myself or current
