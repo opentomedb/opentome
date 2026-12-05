@@ -144,5 +144,118 @@ class DiffTests(Base):
         self.assertEqual(d["overwritten"], [])
 
 
+def empty_changes():
+    return {"added": {"works": [], "lines": [], "volumes": []}, "added_by_market": {}, "filled": [],
+            "overwritten": [], "titles_changed": [], "renamed": [], "rekeyed": [], "merged": [], "retired": [],
+            "new_library_works": [], "degraded": {}}
+
+
+def added(n, market="en"):
+    return [{"id": "v_%d" % i, "line": "rl_a", "market": market} for i in range(n)]
+
+
+def overwrite(kind, line="rl_a", i=0):
+    return {"volume": "v_%d" % i, "line": line, "field": "release_date", "old": "a", "new": "b", "kind": kind}
+
+
+class VerdictTests(unittest.TestCase):
+    def rule(self, v, name):
+        return next(r for r in v["rules"] if r["rule"] == name)
+
+    def test_growth_only_would_publish(self):
+        c = empty_changes()
+        c["added"]["volumes"] = added(10)
+        c["added_by_market"] = {"en": 10}
+        c["filled"] = [{"volume": "v_x", "line": "rl_a", "field": "isbn13", "new": ISBN_X}] * 5
+        v = R.verdict(c, [], False)
+        self.assertEqual(v["decision"], "would_publish")
+        self.assertEqual(v["data_decision"], "would_publish")
+        self.assertEqual(v["reasons"], [])
+
+    def test_nothing_changed(self):
+        v = R.verdict(empty_changes(), ["abc"], False)
+        self.assertEqual(v["decision"], "nothing_changed")
+        self.assertEqual(v["data_decision"], "nothing_changed")
+
+    def test_each_zero_rule_holds(self):
+        cases = {
+            "retired": lambda c: c["retired"].append({"id": "v_1", "entity": "volume"}),
+            "merged": lambda c: c["merged"].append({"old": "rl_b", "new": "rl_a", "entity": "line"}),
+            "renamed": lambda c: c["renamed"].append({"line": "rl_a", "old": "A", "new": "B"}),
+            "new_library_works": lambda c: c["new_library_works"].append("w_c"),
+            "line_moves": lambda c: c["overwritten"].append(overwrite("line")),
+            "degraded": lambda c: c["degraded"].update({"dnb_degraded": "x"}),
+        }
+        for name, change in cases.items():
+            c = empty_changes()
+            c["added"]["volumes"] = added(1)
+            change(c)
+            v = R.verdict(c, [], False)
+            self.assertEqual(v["decision"], "would_hold", name)
+            self.assertTrue(any(r.startswith(name) for r in v["reasons"]), (name, v["reasons"]))
+            self.assertIs(self.rule(v, name)["ok"], False, name)
+
+    def test_caps_inclusive(self):
+        for name, key, limit, make in (
+                ("rekeyed", "rekeyed", 50, lambda i: {"old": "v_o%d" % i, "new": "v_n%d" % i, "isbn": ISBN_X}),
+                ("isbn_overwrites", "overwritten", 5, lambda i: overwrite("isbn", line="rl_%d" % i, i=i))):
+            for n, want in ((limit, "would_publish"), (limit + 1, "would_hold")):
+                c = empty_changes()
+                c[key] = [make(i) for i in range(n)]
+                v = R.verdict(c, [], False)
+                self.assertEqual(v["decision"], want, (name, n))
+                self.assertEqual(self.rule(v, name)["limit"], limit)
+
+    def test_four_overwrites_on_one_line_hold(self):
+        c = empty_changes()
+        c["overwritten"] = [overwrite("date", i=i) for i in range(4)]
+        v = R.verdict(c, [], False)
+        self.assertEqual(v["decision"], "would_hold")
+        self.assertIs(self.rule(v, "overwrites_one_line")["ok"], False)
+        c["overwritten"] = c["overwritten"][:3]
+        self.assertEqual(R.verdict(c, [], False)["decision"], "would_publish")
+
+    def test_year_and_date_removed_share_a_cap(self):
+        c = empty_changes()
+        c["overwritten"] = [overwrite("year", line="rl_%d" % i, i=i) for i in range(10)]
+        self.assertEqual(R.verdict(c, [], False)["decision"], "would_publish")
+        c["overwritten"].append(overwrite("date_removed", line="rl_x", i=99))
+        self.assertIs(self.rule(R.verdict(c, [], False), "year_overwrites")["ok"], False)
+
+    def test_market_surge_holds(self):
+        c = empty_changes()
+        c["added"]["volumes"] = added(301, "de")
+        c["added_by_market"] = {"de": 301, "en": 2}
+        v = R.verdict(c, [], False)
+        self.assertIs(self.rule(v, "market_surge")["ok"], False)
+        self.assertEqual(self.rule(v, "market_surge")["value"], 301)
+
+    def test_unknown_code_commits_hold(self):
+        c = empty_changes()
+        c["added"]["volumes"] = added(1)
+        v = R.verdict(c, None, False)
+        self.assertEqual(v["decision"], "would_hold")
+        self.assertIn("code_changed unknown", v["reasons"])
+        self.assertEqual(v["data_decision"], "would_publish")
+
+    def test_code_change_holds_but_data_decision_publishes(self):
+        c = empty_changes()
+        c["added"]["volumes"] = added(1)
+        v = R.verdict(c, ["abc"], False)
+        self.assertEqual(v["decision"], "would_hold")
+        self.assertEqual(v["data_decision"], "would_publish")
+
+    def test_stale_holds(self):
+        c = empty_changes()
+        c["added"]["volumes"] = added(1)
+        v = R.verdict(c, [], True)
+        self.assertEqual(v["decision"], "would_hold")
+        self.assertIs(self.rule(v, "stale_comparison")["ok"], False)
+
+    def test_frozen_source_never_holds(self):
+        v = R.verdict(empty_changes(), [], False)
+        self.assertIsNone(self.rule(v, "frozen_source")["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

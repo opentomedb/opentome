@@ -22,6 +22,24 @@ from urllib.request import pathname2url
 DEGRADED_KEYS = ("dnb_degraded", "loc_degraded", "bnf_degraded")
 MAX_REDIRECT_HOPS = 5
 
+# The automatic bar. Zero limits are the spec's; the others are provisional: set from shadow data.
+LIMITS = {
+    "degraded": 0,
+    "retired": 0,
+    "merged": 0,               # a line or work id that moved (merge or re-key)
+    "rekeyed": 50,             # provisional: set from shadow data (37 on 11-07, 33 in 11-23..29)
+    "renamed": 0,              # Mangarr keeps the name from add time; a bad rename sticks
+    "new_library_works": 0,    # where duplicate works come from
+    "isbn_overwrites": 5,      # provisional: set from shadow data ("a handful")
+    "year_overwrites": 10,     # provisional: set from shadow data (a year counts more than a day)
+    "date_overwrites": 100,    # provisional: set from shadow data
+    "line_moves": 0,
+    "overwrites_one_line": 3,
+    "market_surge": 300,       # provisional: becomes ~3x the shadow-week median per market
+}
+CHANGE_KEYS = ("filled", "overwritten", "titles_changed", "renamed", "rekeyed", "merged", "retired",
+               "new_library_works")
+
 
 def _empty(v):
     return v is None or str(v).strip() == ""
@@ -168,3 +186,51 @@ def diff_artifacts(new_path, live_path):
     out["new_library_works"] = sorted(new["krcn_works"] - live["krcn_works"])
     out["degraded"] = {k: new["meta"][k] for k in DEGRADED_KEYS if not _empty(new["meta"].get(k))}
     return out
+
+
+def _kinds(changes, *kinds):
+    return sum(1 for o in changes["overwritten"] if o["kind"] in kinds)
+
+
+def verdict(changes, code_commits, stale):
+    """Would an automatic publish ship this change list? code_commits: pipeline commits since the live release's
+    build commit (a list), or None when that is unknown. stale: the live file is not the one the build carried
+    ids from. -> {decision, data_decision, reasons, rules}; data_decision ignores the code rule."""
+    per_line = Counter(o["line"] for o in changes["overwritten"])
+    values = {
+        "degraded": len(changes["degraded"]),
+        "retired": len(changes["retired"]),
+        "merged": len(changes["merged"]),
+        "rekeyed": len(changes["rekeyed"]),
+        "renamed": len(changes["renamed"]),
+        "new_library_works": len(changes["new_library_works"]),
+        "isbn_overwrites": _kinds(changes, "isbn", "isbn_removed"),
+        "year_overwrites": _kinds(changes, "year", "date_removed"),
+        "date_overwrites": _kinds(changes, "date"),
+        "line_moves": _kinds(changes, "line"),
+        "overwrites_one_line": max(per_line.values()) if per_line else 0,
+        "market_surge": max(changes["added_by_market"].values()) if changes["added_by_market"] else 0,
+    }
+    rules = [{"rule": "stale_comparison", "value": bool(stale), "limit": False, "ok": not stale},
+             {"rule": "code_changed", "value": "unknown" if code_commits is None else len(code_commits),
+              "limit": 0, "ok": code_commits is not None and len(code_commits) == 0}]
+    rules += [{"rule": k, "value": v, "limit": LIMITS[k], "ok": v <= LIMITS[k]} for k, v in values.items()]
+    rules.append({"rule": "frozen_source", "value": "not evaluated in shadow", "limit": None, "ok": None})
+
+    def reason(r):
+        if r["value"] == "unknown":
+            return "%s unknown" % r["rule"]
+        if r["rule"] == "stale_comparison":
+            return "stale_comparison: the live file is not the one this build carried ids from"
+        return "%s %s > %s" % (r["rule"], r["value"], r["limit"])
+
+    changed = any(changes[k] for k in CHANGE_KEYS) or any(changes["added"].values())
+    failed = [r for r in rules if r["ok"] is False]
+    data_failed = [r for r in failed if r["rule"] != "code_changed"]
+    if not changed:
+        decision = data_decision = "nothing_changed"
+    else:
+        decision = "would_hold" if failed else "would_publish"
+        data_decision = "would_hold" if data_failed else "would_publish"
+    return {"decision": decision, "data_decision": data_decision,
+            "reasons": [reason(r) for r in failed] if changed else [], "rules": rules}
