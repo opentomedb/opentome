@@ -1,4 +1,5 @@
-<h1>Upcoming</h1>
-<p class="lede">{{ n_items }} volumes still to come as of {{ as_of }}, the date of this build, in every market.</p>
-<p class="source-note">A volume dated only by month counts as upcoming until that month has passed; one dated only by a year, once that year has begun, does not. The same list as a feed: <a href="../upcoming.xml">upcoming.xml</a> (RSS).</p>
+<h1>{{ heading }}</h1>
+<p class="lede">{{ n_items }} {{ what }} still to come as of {{ as_of }}, the date of this build, in every market.</p>
+{{ media_nav }}
+<p class="source-note">A volume dated only by month counts as upcoming until that month has passed; one dated only by a year, once that year has begun, does not. The same list as a feed: <a href="../{{ feed }}">{{ feed }}</a> (RSS).</p>
 {{ groups }}

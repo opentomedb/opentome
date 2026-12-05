@@ -18,14 +18,14 @@
     if (!q) { status.textContent = data.length.toLocaleString() + ' works.'; return; }
     var words = q.split(/\s+/), hits = [];
     for (var i = 0; i < data.length; i++) {
-      var hay = data[i][4];
+      var hay = data[i][5];
       if (words.every(function (w) { return hay.indexOf(w) !== -1; })) hits.push(data[i]);
     }
     // the work's own name first (starting with the query, then holding every word), then other names and
     // authors; the index is already in name order and the sort is stable
     function rank(w) {
-      if (w[5].indexOf(q) === 0) return 0;
-      return words.every(function (x) { return w[5].indexOf(x) !== -1; }) ? 1 : 2;
+      if (w[6].indexOf(q) === 0) return 0;
+      return words.every(function (x) { return w[6].indexOf(x) !== -1; }) ? 1 : 2;
     }
     hits.sort(function (a, b) { return rank(a) - rank(b); });
     status.textContent = hits.length.toLocaleString() + (hits.length === 1 ? ' work' : ' works') +
@@ -37,12 +37,12 @@
       s.className = 'ed-facts';
       var others = w[2] ? w[2].split(' / ') : [];
       var shown = others.slice(0, 3).join(' / ') + (others.length > 3 ? ' / …' : '');
-      s.textContent = [shown, w[3]].filter(Boolean).join(' · ');
+      s.textContent = [w[4], shown, w[3]].filter(Boolean).join(' · ');
       li.appendChild(a); li.appendChild(s); list.appendChild(li);
     });
   }
   fetch('works.json').then(function (r) { return r.json(); }).then(function (rows) {
-    data = rows.map(function (w) { return w.concat([fold(w.slice(1).join(' ')), fold(w[1])]); });
+    data = rows.map(function (w) { return w.concat([fold(w.slice(1, 4).join(' ')), fold(w[1])]); });
     var q = new URLSearchParams(location.search).get('q');
     if (q) input.value = q;
     run();

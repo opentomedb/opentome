@@ -94,6 +94,38 @@ def medium_name(m):
     return (m or "").replace("_", " ") or "—"
 
 
+MEDIUM_ORDER = ("manga", "light_novel", "novel", "manhwa", "manhua", "artbook")
+MEDIUM_PLURAL = {"manga": "Manga", "light_novel": "Light novels", "novel": "Novels", "manhwa": "Manhwa",
+                 "manhua": "Manhua", "artbook": "Artbooks"}
+
+
+def medium_slug(m):
+    return re.sub(r"[^a-z0-9]+", "-", (m or "").lower()).strip("-")
+
+
+def medium_plural(m):
+    return MEDIUM_PLURAL.get(m) or medium_name(m).capitalize()
+
+
+def media_of(media):
+    """The distinct media (empty ones dropped) in the site's fixed order, unknown ones last by name."""
+    return sorted({m for m in media if m},
+                  key=lambda m: (MEDIUM_ORDER.index(m) if m in MEDIUM_ORDER else len(MEDIUM_ORDER), m))
+
+
+def medium_links(counts, current, href, with_all=True):
+    """A row of plain links -- All n · Manga n · Light novels n ... -- with the current one marked; href(medium)
+    (None = all) gives each target. Empty when there are fewer than two media to choose between."""
+    media = [m for m in media_of(counts) if counts[m]]
+    if len(media) < 2:
+        return ""
+    entries = ([(None, "All", sum(counts.values()))] if with_all else []) + [
+        (m, medium_plural(m), counts[m]) for m in media]
+    cur = ' aria-current="page"'
+    links = [f'<a href="{e(href(m))}"{cur if m == current else ""}>{e(label)} {fmt(n)}</a>' for m, label, n in entries]
+    return f'<nav class="media" aria-label="Medium">{" · ".join(links)}</nav>'
+
+
 def human_size(n):
     return f"{n / 1_000_000:.1f} MB"
 
@@ -117,13 +149,13 @@ def render(name, **ctx):
     return _PLACEHOLDER.sub(sub, text)
 
 
-def page(out_dir, rel_path, template, title, nav, build_label, wide=False, **ctx):
+def page(out_dir, rel_path, template, title, nav, build_label, wide=False, head="", **ctx):
     """Render one page inside the base layout and write it. Links are relative to
     the page, so `root` is the prefix back to the site root ("" or "../")."""
     depth = rel_path.count("/")
     root = "../" * depth
     body = render(template, root=root, build_label=e(build_label), **ctx)
-    doc = render("base.html", root=root, home=root or "./", title=e(title), body=body,
+    doc = render("base.html", root=root, home=root or "./", title=e(title), body=body, head=head,
                  main_class=' class="wide"' if wide else "",
                  build_label=e(build_label), code_url=CODE_URL, discord_url=DISCORD_URL,
                  **{f"cur_{n}": (' aria-current="page"' if n == nav else "")
@@ -798,8 +830,8 @@ def publisher_slugs(names):
 
 
 def search_index(works):
-    """[[work_id, display name, other names " / ", author]] sorted by display name: every line's name and
-    the Japanese title are searchable."""
+    """[[work_id, display name, other names " / ", author, media ", "]] sorted by display name: every line's
+    name and the Japanese title are searchable; the media are shown, not searched."""
     rows = []
     for work_id, lines in works.items():
         name = work_name(lines)
@@ -808,7 +840,8 @@ def search_index(works):
             for n in (ln["name"], ln.get("local_name")):
                 if n and n != name and n not in others:
                     others.append(n)
-        rows.append([work_id, name, " / ".join(others), work_author(lines)])
+        rows.append([work_id, name, " / ".join(others), work_author(lines),
+                     ", ".join(medium_name(m) for m in media_of(ln["medium"] for ln in lines))])
     return sorted(rows, key=lambda r: (r[1].casefold(), r[0]))
 
 
@@ -831,14 +864,24 @@ def _item_where(i):
     return " · ".join(x for x in (market_name(i["language"] or "?"), medium_name(i["medium"]), i["publisher"]) if x)
 
 
-def upcoming_rss(items, site_url, build_label):
-    """RSS 2.0: one item per upcoming volume, linked to its edition on the work page."""
+def upcoming_feed(medium=None):
+    """(feed file, page path under upcoming/) for all media or one."""
+    return ("upcoming.xml", "") if not medium else (f"upcoming-{medium_slug(medium)}.xml",
+                                                    f"{medium_slug(medium)}.html")
+
+
+def upcoming_rss(items, site_url, build_label, medium=None):
+    """RSS 2.0: one item per upcoming volume, linked to its edition on the work page; one medium's feed when
+    medium is given (the items are the caller's to filter)."""
+    feed, page_path = upcoming_feed(medium)
+    what = f"{medium_name(medium)} volumes" if medium else "volumes"
     out = ['<?xml version="1.0" encoding="utf-8"?>',
            '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>',
-           "<title>OpenTome — upcoming volumes</title>", f"<link>{xml_escape(site_url)}/upcoming/</link>",
-           f'<atom:link href="{xml_escape(site_url)}/upcoming.xml" rel="self" type="application/rss+xml"/>',
-           f"<description>Volumes dated after the {xml_escape(build_label)} build of the OpenTome catalogue."
-           "</description>"]
+           f"<title>OpenTome — upcoming {xml_escape(what)}</title>",
+           f"<link>{xml_escape(site_url)}/upcoming/{xml_escape(page_path)}</link>",
+           f'<atom:link href="{xml_escape(site_url)}/{xml_escape(feed)}" rel="self" type="application/rss+xml"/>',
+           f"<description>{xml_escape(what.capitalize())} dated after the {xml_escape(build_label)} build of the "
+           "OpenTome catalogue.</description>"]
     for i in items:
         title = f"{i['work']} {i['number']} — {_item_where(i)} — {i['date']}"
         link = f"{site_url}/w/{i['work_id']}/#{i['line']}"
@@ -896,6 +939,23 @@ def publisher_groups(works):
 
 
 def publisher_page_html(editions, as_of):
+    """The publisher's editions; under a heading per medium (anchors = medium slugs) when it has several."""
+    by = defaultdict(list)
+    for t in editions:
+        by[t[2]["medium"] or ""].append(t)
+    media = media_of(by)
+    if len(media) < 2:
+        return _publisher_list(editions, as_of)
+    nav = medium_links(Counter({m: len(by[m]) for m in media}), None, lambda m: "#" + medium_slug(m), with_all=False)
+    parts = [f'<section class="editions" id="{e(medium_slug(m))}"><h2>{e(medium_plural(m))}</h2>'
+             f'{_publisher_list(by[m], as_of, wrap=False)}</section>' for m in media]
+    if by[""]:
+        parts.append(f'<section class="editions" id="other"><h2>Other</h2>{_publisher_list(by[""], as_of, wrap=False)}'
+                     "</section>")
+    return nav + "".join(parts)
+
+
+def _publisher_list(editions, as_of, wrap=True):
     rows = []
     for work_id, _name, ln in editions:
         s = line_summary(ln, None, as_of)
@@ -907,7 +967,8 @@ def publisher_page_html(editions, as_of):
                              ln["status"] or "") if x]
         rows.append(f'<li><a href="../../w/{e(work_id)}/#{e(ln["tome_id"] or "")}">{e(ln["name"])}</a>'
                     f'<span class="ed-facts">{e(" · ".join(facts))}</span></li>')
-    return f'<section class="editions"><ul>{"".join(rows)}</ul></section>'
+    ul = f'<ul>{"".join(rows)}</ul>'
+    return f'<section class="editions">{ul}</section>' if wrap else ul
 
 
 def build(db_path, manifest_path, out_dir, sources=None):
@@ -993,17 +1054,27 @@ def build(db_path, manifest_path, out_dir, sources=None):
         if code == "other":
             sub = " (" + ", ".join(f"{market_name(m)} {fmt(sum(1 for r in rows if r['language'] == m))}"
                                    for m in sorted(small_markets, key=lambda m: -sum(1 for r in rows if r["language"] == m))) + ")"
-        index_rows.append(
-            f'<tr><td><a href="{e(fname)}">{e(label)}</a>{e(sub)}</td><td>{fmt(len(rows))}</td>'
-            f'<td>{fmt(n_vol)}</td><td>{fmt(n_dated)}</td></tr>')
         media = Counter(r["medium"] or "" for r in rows)
         media_line = ", ".join(f"{fmt(n)} {medium_name(m)}" for m, n in media.most_common())
-        written.append(page(
-            out_dir, f"browse/{fname}", "browse.html", f"OpenTomeDB — Browse {label}", "browse",
-            wide=True, market=e(label), n_lines=fmt(len(rows)), media_line=e(media_line),
-            market_head="<th><button type=\"button\">Market</button></th>" if code == "other" else "",
-            rows=browse_rows(rows, show_market=(code == "other")),
-            **common))
+
+        def href(m, code=code):
+            return f"{code}.html" if m is None else f"{code}-{medium_slug(m)}.html"
+        slices = [(None, rows)]
+        if len(media_of(media)) > 1:     # a page per medium beside the market's page
+            slices += [(m, [r for r in rows if r["medium"] == m]) for m in media_of(media)]
+        for m, srows in slices:
+            heading = label if m is None else f"{label} · {medium_plural(m)}"
+            lede = (f"{fmt(len(rows))} release lines: {media_line}." if m is None else
+                    f"{fmt(len(srows))} release line{'s' if len(srows) != 1 else ''}.")
+            written.append(page(
+                out_dir, f"browse/{href(m)}", "browse.html", f"OpenTomeDB — Browse {heading}", "browse",
+                wide=True, market=e(heading), lede=e(lede), media_nav=medium_links(media, m, href),
+                market_head="<th><button type=\"button\">Market</button></th>" if code == "other" else "",
+                rows=browse_rows(srows, show_market=(code == "other")),
+                **common))
+        index_rows.append(
+            f'<tr><td><a href="{e(fname)}">{e(label)}</a>{e(sub)}{medium_links(media, None, href, with_all=False)}'
+            f'</td><td>{fmt(len(rows))}</td><td>{fmt(n_vol)}</td><td>{fmt(n_dated)}</td></tr>')
     written.append(page(
         out_dir, "browse/index.html", "browse_index.html", "OpenTomeDB — Browse", "browse",
         market_rows="".join(index_rows), n_lines=fmt(len(lines)), n_markets=str(len(groups)),
@@ -1030,11 +1101,26 @@ def build(db_path, manifest_path, out_dir, sources=None):
     # upcoming: a page by month and an RSS file
     items = upcoming_items(works, as_of)
     site_url = "https://" + (SITE_DIR / "CNAME").read_text(encoding="utf-8").split()[0]
-    rss = upcoming_rss(items, site_url, build_label)
-    (out_dir / "upcoming.xml").write_text(rss, encoding="utf-8")
-    written.append(("upcoming.xml", len(rss.encode("utf-8"))))
-    written.append(page(out_dir, "upcoming/index.html", "upcoming.html", "OpenTomeDB — Upcoming", "upcoming",
-                        n_items=fmt(len(items)), as_of=e(as_of), groups=upcoming_html(items), **common))
+    up_counts = Counter(i["medium"] for i in items)
+
+    def up_href(m):
+        return "./" if m is None else upcoming_feed(m)[1]
+    # every medium in the catalogue gets a page and a feed, so a feed's address stays put in a week with
+    # nothing dated ahead; the link row lists the media that have upcoming volumes
+    for m in [None] + media_of(ln["medium"] for lns in works.values() for ln in lns):
+        sel = items if m is None else [i for i in items if i["medium"] == m]
+        feed, page_path = upcoming_feed(m)
+        rss = upcoming_rss(sel, site_url, build_label, medium=m)
+        (out_dir / feed).write_text(rss, encoding="utf-8")
+        written.append((feed, len(rss.encode("utf-8"))))
+        heading = "Upcoming" if m is None else f"Upcoming · {medium_plural(m)}"
+        feed_title = f"OpenTome — upcoming {medium_name(m) + ' ' if m else ''}volumes"
+        written.append(page(
+            out_dir, f"upcoming/{page_path or 'index.html'}", "upcoming.html", f"OpenTomeDB — {heading}", "upcoming",
+            head=f'<link rel="alternate" type="application/rss+xml" title="{e(feed_title)}" href="../{e(feed)}">',
+            heading=e(heading), n_items=fmt(len(sel)), what=e(f"{medium_name(m)} volumes" if m else "volumes"),
+            as_of=e(as_of), feed=e(feed), media_nav=medium_links(up_counts, m, up_href), groups=upcoming_html(sel),
+            **common))
 
     # publishers: an index and a page each
     pub_rows = []

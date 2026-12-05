@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import re
 import unittest
 from pathlib import Path
 
@@ -96,8 +97,43 @@ class SitePageTests(unittest.TestCase):
 
     def test_search_index(self):
         works = {"w_a": [line("rl_j", "Kantera Minato", "ja", [1], author="Aki Mori"),
-                         line("rl_e", "Lantern Harbor", "en", [1])]}
-        self.assertEqual(B.search_index(works), [["w_a", "Lantern Harbor", "Kantera Minato", "Aki Mori"]])
+                         line("rl_e", "Lantern Harbor", "en", [1]),
+                         line("rl_n", "Lantern Harbor", "en", [1], medium="light_novel", is_main=0)]}
+        self.assertEqual(B.search_index(works),
+                         [["w_a", "Lantern Harbor", "Kantera Minato", "Aki Mori", "manga, light novel"]])
+
+    def test_search_haystack_excludes_media(self):
+        # a query "manga" must not match every work: the haystack is name, other names and author only
+        script = (Path(HERE) / "templates" / "search.html").read_text(encoding="utf-8")
+        self.assertIn("fold(w.slice(1, 4).join(' '))", script)
+
+    def test_medium_links(self):
+        from collections import Counter
+        counts = Counter({"light_novel": 3, "manga": 5, "novel": 1, None: 2})
+        href = lambda m: "all.html" if m is None else B.medium_slug(m) + ".html"
+        html = B.medium_links(counts, "light_novel", href)
+        self.assertLess(html.index("Manga 5"), html.index("Light novels 3"))
+        self.assertLess(html.index("Light novels 3"), html.index("Novels 1"))
+        self.assertIn('<a href="all.html">All 11</a>', html)
+        self.assertIn('<a href="light-novel.html" aria-current="page">Light novels 3</a>', html)
+        self.assertEqual(B.medium_links(Counter({"manga": 4, None: 1}), None, href), "")
+        self.assertNotIn("All", B.medium_links(counts, None, href, with_all=False))
+
+    def test_publisher_page_grouped_by_medium(self):
+        mixed = [("w_a", "Copper Wren", line("rl_a", "Copper Wren", "en", [1])),
+                 ("w_b", "Iron Finch", line("rl_b", "Iron Finch", "en", [1, 2], medium="light_novel", work="w_b"))]
+        html = B.publisher_page_html(mixed, AS_OF)
+        self.assertIn('<a href="#light-novel">Light novels 1</a>', html)
+        self.assertLess(html.index('id="manga"'), html.index('id="light-novel"'))
+        self.assertIn("<h2>Light novels</h2>", html)
+        self.assertNotIn("<h2>", B.publisher_page_html(mixed[:1], AS_OF))
+
+    def test_upcoming_html_grouping(self):
+        items = [{"date": d, "work_id": "w_a", "work": "Copper Wren", "line": "rl_a", "number": n, "language": "en",
+                  "medium": "manga", "publisher": "P"}
+                 for n, d in ((1, "2027-01"), (2, "2027-03-02"), (3, "2027"), (4, "2028-02"))]
+        heads = re.findall(r"<h2>([^<]*)</h2>", B.upcoming_html(items))
+        self.assertEqual(heads, ["January 2027", "March 2027", "2027, month not announced", "February 2028"])
 
     def test_upcoming_items_and_rss(self):
         import xml.etree.ElementTree as ET
@@ -350,11 +386,13 @@ def make_artifact(path):
     db.executemany("INSERT INTO series (gcd_series_id, name, language, medium, publisher, status, volume_count,"
                    " dated_count, anilist_id, tome_id, tome_work_id, is_main) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
         (1, "Kantera Minato", "ja", "manga", "P", "ongoing", 3, 3, 5, "rl_j", "w_a", 1),
-        (2, "Lantern Harbor", "en", "manga", "P", "ongoing", 1, 1, None, "rl_e", "w_a", 1)])
+        (2, "Lantern Harbor", "en", "manga", "P", "ongoing", 1, 1, None, "rl_e", "w_a", 1),
+        (3, "Lantern Harbor (novel)", "en", "light_novel", "P", "ongoing", 1, 0, None, "rl_n", "w_a", 1)])
     db.executemany("INSERT INTO volumes (gcd_series_id, volume_number, release_date, release_date_raw, isbn13,"
                    " tome_id) VALUES (?,?,?,?,?,?)", [
         (1, 1, "2024-01-05", "2024-01-05", "9780000000002", "v_1"), (1, 2, None, "2024-05", None, "v_2"),
-        (1, 3, None, None, None, "v_3"), (2, 1, "2025-02-01", "2025-02-01", "9780000000019", "v_4")])
+        (1, 3, None, "2027-01", None, "v_3"), (2, 1, "2025-02-01", "2025-02-01", "9780000000019", "v_4"),
+        (3, 1, None, "2027-03", None, "v_5")])
     db.commit()
     db.close()
 
@@ -371,7 +409,7 @@ class LoadTests(unittest.TestCase):
             db.commit()
             db.close()
             covers = {v["tome_id"]: v["cover"] for ln in B.load_works(art)["w_a"] for v in ln["volumes"]}
-            self.assertEqual(covers, {"v_1": None, "v_2": OL % 8, "v_3": None, "v_4": None})
+            self.assertEqual(covers, {"v_1": None, "v_2": OL % 8, "v_3": None, "v_4": None, "v_5": None})
 
 
 class BuildTests(unittest.TestCase):
@@ -383,6 +421,35 @@ class BuildTests(unittest.TestCase):
                 self.assertTrue(Path(out, rel).is_file(), rel)
             self.assertIn('href="../../publishers/p/"',
                           Path(out, "w", "w_a", "index.html").read_text(encoding="utf-8"))
+            r = subprocess.run([sys.executable, os.path.join(HERE, "check_site.py"), out],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_build_writes_medium_pages(self):
+        import xml.etree.ElementTree as ET
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._build(tmp)
+            read = lambda rel: Path(out, rel).read_text(encoding="utf-8")
+            for rel in ("browse/en-manga.html", "browse/en-light-novel.html", "upcoming/manga.html",
+                        "upcoming/light-novel.html", "upcoming-manga.xml", "upcoming-light-novel.xml"):
+                self.assertTrue(Path(out, rel).is_file(), rel)
+            self.assertFalse(Path(out, "browse/ja-manga.html").exists())      # one medium: no slice
+            self.assertIn('<a href="en-light-novel.html">Light novels 1</a>', read("browse/en.html"))
+            self.assertIn('href="en-light-novel.html"', read("browse/index.html"))
+            ln = read("browse/en-light-novel.html")
+            self.assertIn('aria-current="page">Light novels 1</a>', ln)
+            self.assertIn("Lantern Harbor (novel)", ln)
+            self.assertNotIn(">Lantern Harbor</a>", ln)
+            up = read("upcoming/light-novel.html")
+            self.assertIn('<link rel="alternate" type="application/rss+xml"', up)
+            self.assertIn('href="../upcoming-light-novel.xml"', up)
+            self.assertIn("Lantern Harbor 1", up)
+            self.assertNotIn("2027-01", up)
+            feed = ET.fromstring(read("upcoming-light-novel.xml"))
+            self.assertEqual(len(feed.findall("./channel/item")), 1)
+            self.assertTrue(feed.find("./channel/{http://www.w3.org/2005/Atom}link").get("href")
+                            .endswith("/upcoming-light-novel.xml"))
+            self.assertIn('<h2>Light novels</h2>', read("publishers/p/index.html"))
             r = subprocess.run([sys.executable, os.path.join(HERE, "check_site.py"), out],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

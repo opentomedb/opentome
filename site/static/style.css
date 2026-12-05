@@ -208,6 +208,9 @@ main.wide { max-width: calc(var(--wide) + 2 * var(--gutter)); }
 .editions li { margin: 0; padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
 .editions li > a { font-weight: 600; }
 .ed-facts { display: block; color: var(--fg-muted); font-size: 0.9rem; }
+.media { margin: 0.5rem 0 1rem; color: var(--fg-muted); line-height: 2; }
+.media a[aria-current="page"] { color: var(--fg); font-weight: 600; text-decoration: none; }
+td .media { margin: 0.15rem 0 0; font-size: 0.9rem; line-height: 1.6; }
 .covers { overflow-x: auto; margin: 0.8rem 0 0.2rem; }
 .covers ul { display: flex; gap: 0.6rem; list-style: none; margin: 0; padding: 0 0 0.4rem; }
 .covers li { flex: 0 0 auto; width: 96px; margin: 0; text-align: center; font-size: 0.8rem; color: var(--fg-muted); }
