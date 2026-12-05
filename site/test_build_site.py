@@ -61,11 +61,38 @@ class HelperTests(unittest.TestCase):
 
 class SitePageTests(unittest.TestCase):
     def test_publisher_slugs(self):
-        slugs = B.publisher_slugs(["Kōdansha", "Kodansha", "講談社", "Yen Press", ""])
-        self.assertEqual(len(set(slugs.values())), 4)
+        # names that read alike once a trailing note, case, accents and punctuation go are one publisher
+        names = ["Kōdansha", "Kodansha", "Kodansha (1998–2000)", "Kodansha (", "講談社", "集英社", "(", "Yen Press", ""]
+        slugs = B.publisher_slugs(names)
+        self.assertEqual({slugs[n] for n in names[:4]}, {"kodansha"})
         self.assertEqual(slugs["Yen Press"], "yen-press")
-        self.assertTrue(slugs["講談社"].startswith("p-"))
+        self.assertTrue(slugs["講談社"].startswith("p-") and slugs["(" ].startswith("p-"))
+        self.assertEqual(len({slugs["講談社"], slugs["集英社"], slugs["("]}), 3)
         self.assertNotIn("", slugs)
+
+    def test_publisher_groups_merge_spellings(self):
+        works = {"w_a": [line("rl_a", "Copper Wren", "en", [1], publisher="Kodansha"),
+                         line("rl_b", "Copper Wren Deluxe", "en", [1], is_main=0, publisher="Kodansha")],
+                 "w_b": [line("rl_c", "Iron Finch", "en", [1], work="w_b", publisher="Kōdansha"),
+                         line("rl_d", "Iron Finch 2", "en", [1], work="w_b", is_main=0, publisher="Kodansha (1998–2000)")]}
+        groups = B.publisher_groups(works)
+        self.assertEqual(list(groups), ["kodansha"])
+        g = groups["kodansha"]
+        self.assertEqual(g["name"], "Kodansha")
+        self.assertEqual(g["spellings"], ["Kodansha (1998–2000)", "Kōdansha"])
+        self.assertEqual(len(g["editions"]), 4)
+        page = B.publisher_page_html(g["editions"], AS_OF)
+        self.assertEqual(page.count("<li>"), 4)
+
+    def test_rss_self_link(self):
+        import xml.etree.ElementTree as ET
+        rss = ET.fromstring(B.upcoming_rss([], "https://example.test", "opentome-2026-12-05"))
+        self_link = rss.find("./channel/{http://www.w3.org/2005/Atom}link")
+        self.assertEqual((self_link.get("rel"), self_link.get("href")), ("self", "https://example.test/upcoming.xml"))
+
+    def test_search_status_is_announced(self):
+        self.assertIn('id="status" aria-live="polite"',
+                      (Path(HERE) / "templates" / "search.html").read_text(encoding="utf-8"))
 
     def test_search_index(self):
         works = {"w_a": [line("rl_j", "Kantera Minato", "ja", [1], author="Aki Mori"),
@@ -202,6 +229,29 @@ class WorkBodyTests(unittest.TestCase):
         self.assertIn('<tr class="gap"><td>3–4</td>', text)
         self.assertIn("volume_number=3", text)
         self.assertIn("No English edition recorded for Japanese volume 6.", text)
+
+    def test_gap_run_link_prefills_the_run(self):
+        lines = [line("rl_j", "Kantera Minato", "ja", range(1, 7)), line("rl_e", "Lantern Harbor", "en", [1, 2, 5, 6])]
+        text = body_text("w_a", lines)
+        self.assertIn("volume_number=3%E2%80%934", text)
+        self.assertIn("Lantern%20Harbor%203%E2%80%934", text)
+
+    def test_cover_note_grammar(self):
+        one = line("rl_e", "Lantern Harbor", "en", [1, 2, 3], covers={2: OL % 2})
+        self.assertIn("1 of 3 volumes has a cover", B.work_body("w_a", [one], {}, as_of=AS_OF)["sections"])
+
+    def test_volume_zero_only_and_empty_lines(self):
+        zero = line("rl_z", "Lantern Harbor Extra", "en", [0], is_main=0, dates={0: "2023-05-01"})
+        empty = line("rl_x", "Lantern Harbor Box", "en", [], is_main=0)
+        body = B.work_body("w_a", [line("rl_e", "Lantern Harbor", "en", [1]), zero, empty], {}, as_of=AS_OF)
+        self.assertNotIn("latest dated 0", body["editions"])
+        self.assertIn("no numbered volumes recorded", body["editions"])
+        self.assertEqual(B.line_summary(zero, None, AS_OF)["latest"], None)
+
+    def test_of_is_highest_japanese_number(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1, 2, 3, 4, 6])
+        en = line("rl_e", "Lantern Harbor", "en", [1, 2])
+        self.assertEqual(B.line_summary(en, ja, AS_OF)["of"], 6)
 
     def test_leading_gap_goes_to_sentence(self):
         lines = [line("rl_j", "Kantera Minato", "ja", range(1, 7)), line("rl_e", "Lantern Harbor", "en", [3, 4])]

@@ -444,8 +444,8 @@ def report_url(form, tome_id, language, title, volume=None):
     url = ISSUE_FORM.format(form) + "&tome_id=" + urllib.parse.quote(tome_id or "", safe="")
     if language in MARKET_FORM:
         url += "&market=" + MARKET_FORM[language]
-    if volume is not None:
-        url += "&volume_number=%d" % volume
+    if volume is not None:     # a number, or a run of missing volumes as "3–4"
+        url += "&volume_number=" + urllib.parse.quote(str(volume), safe="")
     return url + "&title=" + urllib.parse.quote(title, safe="")
 
 
@@ -541,14 +541,15 @@ def gap_reference(ln, ja_main):
 
 
 def line_summary(ln, ref, as_of):
-    """Recorded numbers, count, of (the Japanese count when comparable), latest and next dated volume."""
+    """Recorded numbers, count, of (the highest Japanese number when comparable), latest and next dated volume
+    (numbered 1 and up)."""
     nums = _numbers(ln)
-    dated = [v for v in ln["volumes"] if v["date"] and v["number"] is not None]
+    dated = [v for v in ln["volumes"] if v["date"] and v["number"] and v["number"] > 0]   # volume 0 is a special
     past = [v for v in dated if not is_upcoming(v["date"], as_of)]
     future = [v for v in dated if is_upcoming(v["date"], as_of)]
     latest = max(past, key=lambda v: (v["date"], v["number"])) if past else None   # the most recent date
     nxt = min(future, key=lambda v: (v["date"], v["number"])) if future else None
-    return {"recorded": compact_ranges(nums), "count": len(nums), "of": len(_numbers(ref)) if ref else None,
+    return {"recorded": compact_ranges(nums), "count": len(nums), "of": max(_numbers(ref)) if ref and _numbers(ref) else None,
             "latest": (latest["number"], latest["date"]) if latest else None,
             "next": (nxt["number"], nxt["date"]) if nxt else None}
 
@@ -613,7 +614,7 @@ def _cover_strip(ln):
     credits = [f'<a href="{url}">{name}</a>' for host, name, url in _COVER_HOSTS
                if any(host in (v["cover"] or "") for v in covered)]
     total = len(ln["volumes"])
-    note = (f'{len(covered)} of {total} volume{"s" if total != 1 else ""} have a cover'
+    note = (f'{len(covered)} of {total} volume{"s" if total != 1 else ""} {"has" if len(covered) == 1 else "have"} a cover'
             + (f" (from {' and '.join(credits)})" if credits else "") + ".")
     return f'<div class="covers"><ul>{items}</ul></div><p class="source-note">{note}</p>'
 
@@ -721,8 +722,9 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
         rows = []
         for number, is_gap, v in sorted(items, key=lambda t: (t[0], t[1])):
             if is_gap:
+                run = compact_ranges(v)
                 url = report_url("missing-volume.yml", ln["tome_id"], ln["language"],
-                                 f"[missing volume] {ln['name']} {number}", volume=number)
+                                 f"[missing volume] {ln['name']} {run}", volume=run)
                 rows.append(f'<tr class="gap"><td>{compact_ranges(v)}</td><td colspan="2">No {e(market)} edition '
                             f'recorded · <a href="{e(url)}">Report a missing volume</a></td></tr>')
                 continue
@@ -766,21 +768,32 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
 
 # --------------------------------------------------------------------------- site-wide pages (2026-12-05 preview)
 
+_TRAILING_NOTE = re.compile(r"\s*\([^()]*\)?\s*$")     # "(1998–2000)", "(digital)", an unclosed "("
+
+
+def publisher_base(name):
+    """The name without trailing notes in parentheses or trailing " /=,;:-" -- the artifact carries Wikipedia
+    residue such as "Kodansha (" and "Enix (1997–2002)"; the name itself when nothing would be left."""
+    s = name.strip()
+    while True:
+        t = _TRAILING_NOTE.sub("", s)
+        if t == s:
+            break
+        s = t
+    s = re.sub(r"[\s/=,;:-]+$", "", s)
+    return s or name.strip()
+
+
 def publisher_slugs(names):
-    """Publisher name -> a URL slug: ASCII-folded, lowercase, non-alphanumeric runs as '-'; a name with no
-    ASCII letters gets p-<sha1 prefix>; a clash gets -2, -3 in sorted-name order. Empty names are skipped."""
-    out, used = {}, set()
-    for name in sorted({n for n in names if n}):
-        ascii_ = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-        base = re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
-        if not base:
-            base = "p-" + hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
-        slug, k = base, 1
-        while slug in used:
-            k += 1
-            slug = f"{base}-{k}"
-        used.add(slug)
-        out[name] = slug
+    """Publisher name -> a URL slug of its base name: ASCII-folded, lowercase, non-alphanumeric runs as '-';
+    no ASCII letters -> p-<sha1 prefix of the base>. Names with one slug are one publisher (one page), so a
+    slug never depends on which other names exist. Empty names are skipped."""
+    out = {}
+    for name in {n for n in names if n}:
+        base = publisher_base(name)
+        ascii_ = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode()
+        slug = re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
+        out[name] = slug or "p-" + hashlib.sha1(base.encode("utf-8")).hexdigest()[:8]
     return out
 
 
@@ -820,8 +833,10 @@ def _item_where(i):
 
 def upcoming_rss(items, site_url, build_label):
     """RSS 2.0: one item per upcoming volume, linked to its edition on the work page."""
-    out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0"><channel>',
+    out = ['<?xml version="1.0" encoding="utf-8"?>',
+           '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>',
            "<title>OpenTome — upcoming volumes</title>", f"<link>{xml_escape(site_url)}/upcoming/</link>",
+           f'<atom:link href="{xml_escape(site_url)}/upcoming.xml" rel="self" type="application/rss+xml"/>',
            f"<description>Volumes dated after the {xml_escape(build_label)} build of the OpenTome catalogue."
            "</description>"]
     for i in items:
@@ -859,15 +874,24 @@ def upcoming_html(items):
 
 
 def publisher_groups(works):
-    """Publisher name -> [(work_id, work name, line)], editions sorted by line name."""
-    groups = defaultdict(list)
+    """Publisher slug -> {name: the most-used base spelling (ties alphabetical), spellings: the other names
+    recorded, editions: [(work_id, work name, line)] sorted by line name}."""
+    raw = defaultdict(list)
     for work_id, lines in works.items():
         name = work_name(lines)
         for ln in lines:
             if ln["publisher"]:
-                groups[ln["publisher"]].append((work_id, name, ln))
-    for eds in groups.values():
-        eds.sort(key=lambda t: (t[2]["name"].casefold(), t[2]["tome_id"] or ""))
+                raw[ln["publisher"]].append((work_id, name, ln))
+    slugs = publisher_slugs(raw)
+    groups = {}
+    for slug in sorted(set(slugs.values())):
+        names = [n for n in raw if slugs[n] == slug]
+        bases = Counter()
+        for n in names:
+            bases[publisher_base(n)] += len(raw[n])
+        display = min(bases, key=lambda b: (-bases[b], b))
+        eds = sorted((t for n in names for t in raw[n]), key=lambda t: (t[2]["name"].casefold(), t[2]["tome_id"] or ""))
+        groups[slug] = {"name": display, "spellings": sorted(n for n in names if n != display), "editions": eds}
     return groups
 
 
@@ -988,7 +1012,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
     # one page per work (the private preview, 2026-12-05); listed as a count, not file by file
     works = load_works(db_path)
     pubs = publisher_groups(works)
-    slugs = publisher_slugs(pubs)
+    slugs = publisher_slugs(n for g in pubs.values() for n in [g["name"]] + g["spellings"])
     n_work_pages = 0
     for work_id, wlines in works.items():
         page(out_dir, f"w/{work_id}/index.html", "work.html", f"OpenTomeDB — {work_name(wlines)}", "browse",
@@ -1014,14 +1038,19 @@ def build(db_path, manifest_path, out_dir, sources=None):
 
     # publishers: an index and a page each
     pub_rows = []
-    for name in sorted(pubs, key=str.casefold):
-        eds = pubs[name]
+    for slug, g in sorted(pubs.items(), key=lambda kv: (kv[1]["name"].casefold(), kv[0])):
+        name, eds = g["name"], g["editions"]
+        if g["spellings"]:     # the merge is visible in the build log, to catch two publishers that read alike
+            print(f"publisher {slug}: {name} <- {' | '.join(g['spellings'])}")
         markets = sorted({ln["language"] or "?" for _w, _n, ln in eds}, key=lambda m: (LANG_ORDER.get(m, 4), m))
         n_vol = sum(len(_numbers(ln)) for _w, _n, ln in eds)
-        pub_rows.append(f'<tr><td><a href="{e(slugs[name])}/">{e(name)}</a></td><td>{fmt(len(eds))}</td>'
+        pub_rows.append(f'<tr><td><a href="{e(slug)}/">{e(name)}</a></td><td>{fmt(len(eds))}</td>'
                         f'<td>{fmt(n_vol)}</td><td>{e(", ".join(market_name(m) for m in markets))}</td></tr>')
-        page(out_dir, f"publishers/{slugs[name]}/index.html", "publisher.html", f"OpenTomeDB — {name}", "browse",
-             publisher=e(name), n_editions=fmt(len(eds)), editions=publisher_page_html(eds, as_of), **common)
+        spellings = (f'<p class="source-note">Also recorded as: {e(", ".join(g["spellings"]))}.</p>'
+                     if g["spellings"] else "")
+        page(out_dir, f"publishers/{slug}/index.html", "publisher.html", f"OpenTomeDB — {name}", "browse",
+             publisher=e(name), n_editions=fmt(len(eds)), spellings=spellings,
+             editions=publisher_page_html(eds, as_of), **common)
     written.append(page(out_dir, "publishers/index.html", "publishers.html", "OpenTomeDB — Publishers", "browse",
                         n_publishers=fmt(len(pubs)), rows="".join(pub_rows), **common))
 
