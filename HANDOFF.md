@@ -1,5 +1,62 @@
 # HANDOFF — OpenTome
 
+## 2026-12-05 (12) — Catalogue upkeep direction; SHADOW release check live (b320845); series-page preview on a Forgejo-only branch
+
+Nick's scoped go (12-04): "Yes go ahead that sounds right to me as long as it doesn't effect myself or current
+users or negatively alter the database" -- for (a) a release check that runs in shadow and (b) a private preview
+of per-work pages. NOT approved: the pages going live, real auto-publish, Wikidata AniList ids (design Part 3).
+Those wait for the moderated Grok + Gemini debate (Gemini back ~12-08) and Nick's go. The open-contributions /
+edit-bot design is PARKED (`docs/superpowers/specs/2026-12-04-open-contributions-design.md`); the new direction is
+`docs/superpowers/specs/2026-12-04-catalogue-upkeep-design.md` (both local, git-ignored).
+
+**(a) Release check, shadow (main 8e16f30..b320845, pushed):** `export/release_check.py` diffs a new build against
+the live release (added / filled / overwritten / renamed / rekeyed / merged / retired / restructured / AniList /
+new library works / degraded) and records whether an automatic publish would have gone out, by kind of change, not
+size (limits in `LIMITS`; rekeyed 50 and market surge 300 are provisional). Any pipeline commit since the live
+release's build commit (found through the dispatched publish run) holds; `data_decision` ignores that rule. The
+`release-check` job in catalogue.yml needs build, skips publish dispatches, is continue-on-error with read-only
+permissions, writes the job summary and uploads `release-check-<run>-<attempt>`; it publishes and posts nothing.
+Tests: `python3 export/test_release_check.py` (45; run inside that job, NOT in rebuild_all.sh -- a reviewer caught
+that the suite line made shadow tests a build gate). Proven by build-only run 47469760338: success, live
+opentome-2026-12-04 -> 9e146c4, verdict would_hold on code_changed 5 only (data: would_publish). On the 12-04
+Wikipedia refresh pair it holds for 10 reasons, rightly.
+
+**(b) Series pages, private preview (branch `series-pages-preview`, 22d6a97..4e3d91d, Forgejo only):**
+`export/value_sources.py` labels each shipped date / ISBN with the strongest source we READ that carries it
+(publisher claims read from Wikipedia = wikipedia; no carrier = derived). `site/build_site.py --sources <pipeline
+db>` writes `w/<tome_work_id>/` per work: lines by market, Vol / Date / ISBN with the source under each value, gap
+lists ("No English edition recorded for Japanese volumes ...") only for a market's main, non-omnibus line numbered
+like the Japanese main line of its medium, per-line AniList links, pre-filled wrong-fact / missing-volume issue
+links; browse rows link to the pages. Without `--sources` there are no labels and no legend; the other pages are
+byte-identical. Tests `site/test_build_site.py` (16) + `export/test_value_sources.py` (7). Opus whole-branch review
+fixed (false gaps on omnibus / renumbered lines, empty legend on a live build, AniList link of the wrong medium,
+volume 0 as a gap). Preview built from the local 12-04 build into `~/Claude/opentome-preview` (5,085 work pages,
+0 broken links), served LAN-only from the Mac mini; screenshots sent to Nick.
+
+**Next:** Sunday 12-06 is shadow week 1 (expect would_hold on code_changed; read data_decision); keep the 4 weekly
+`release-check-*` artifacts and judge them together. Nick's read of the preview pages. Debate the upkeep design
+when Gemini is back. Going live (each its own go): export the source columns in `export/to_mangarr.py` so CI can
+label without the pipeline DB, redirect pages for retired work ids (2 today), run `site/test_build_site.py` in
+pages.yml.
+
+**Gotchas:** merging `series-pages-preview` into main IS the go-live (pages.yml deploys on any push to main that
+touches site/**) -- never push that branch to GitHub. Shadow week 1 counts this round's export/ commits as code
+changes. Catalogue mis-mappings show plainly on the pages (an English line split into two series beside one
+Japanese run reads as a gap): fix them as catalogue corrections, not page logic. Deferred minors: the label-date
+window in `live_build_commit` can credit the wrong base on a same-day double publish; re-running only the
+release-check job fails (its artifact name is per attempt); `--sources` does not check that the pipeline DB and
+artifact are one build.
+
+## 2026-12-04 (11) — Wikipedia refresh — **PUBLISHED 2026-12-04 22:08Z as opentome-2026-12-04** (run 47429541567 on 9e146c4 after build-only 47410350923; sha 1d10bb0a…, 13,358 series / 124,930 volumes; Mangarr on it 22:13Z)
+
+Re-fetched the cached Wikipedia articles edited since they were cached (0c4694f), with work identity read from the
+current discovery list (9022a6a), renamed articles keeping their key (0438335) and a reviewed hold list of
+articles never re-fetched (be5ef33). Every line name and every lost volume of the first refreshed build was
+reviewed against the live catalogue (9e146c4): one article held (its history split into original / translation
+headings), three published names pinned by override, two aliases restored, three allowances. Against the previous
+release: +56 lines, +1,457 volumes, 32 lines and 7 volumes merged (redirects), 14 volumes retired, 194 volumes
+re-keyed onto 30 lines, 3 lines renamed; ids lost 0.
+
 ## 2026-12-04 (10) — German gap round, release 1: DNB volume numbers, the KAZÉ / Crunchyroll channel, 776 $w evidence, bundle-only volumes; Re:Zero SS name; Demons' Crest manga — **PUBLISHED 2026-12-04 15:28Z** (run 47363606308 on 0a75711 after build-only 47361563380, identical output; sha be04d0f3…, 13,304 series / 123,494 volumes, 67,563 aliases, 0 ids lost; Mangarr on it 15:31Z, FlightLog backup mangarr-metadata-dnbgaps-20261204/)
 
 Nick's go (12-04): "2. yes" (fix the systematic DNB causes in code, second opinions, fresh review, two-build
