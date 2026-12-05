@@ -13,11 +13,14 @@ anything removed, renamed, re-keyed in bulk, overwritten in bulk or out of patte
 pipeline commit since the live release (a code round is reviewed by a person). Limits marked "provisional" are
 set from the shadow weeks' data before automatic publishing is ever switched on.
 """
+import argparse
 import datetime
+import hashlib
 import json
 import os
 import sqlite3
 import subprocess
+import sys
 from collections import Counter
 from urllib.request import pathname2url
 
@@ -278,3 +281,82 @@ def pipeline_commits(base, head, repo_dir):
     if r.returncode != 0:
         return None
     return [line for line in r.stdout.split() if line]
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _meta(path, *keys):
+    db = _open(path)
+    try:
+        return {k: (db.execute("SELECT value FROM meta WHERE key=?", (k,)).fetchone() or (None,))[0] for k in keys}
+    finally:
+        db.close()
+
+
+def summary_markdown(result):
+    """The job summary: decision, reasons, every rule, the main counts. Short by design."""
+    v, c = result["verdict"], result["changes"]
+    lines = ["## Release check (shadow — publishes nothing)", "",
+             "Live `%s` (%s) · new `%s` (%s), built from `%s`" % (
+                 result["live"]["label"], result["live"]["sha256"][:12], result["new"]["label"],
+                 result["new"]["sha256"][:12], (result["new"]["build_sha"] or "?")[:7]), "",
+             "**Decision:** `%s` · **data only:** `%s`" % (v["decision"], v["data_decision"]), ""]
+    if v["reasons"]:
+        lines += ["- " + r for r in v["reasons"][:15]] + [""]
+    lines += ["| Rule | Value / limit | OK |", "|---|---|---|"]
+    lines += ["| %s | %s / %s | %s |" % (r["rule"], r["value"], r["limit"],
+                                          {True: "yes", False: "**no**", None: "—"}[r["ok"]]) for r in v["rules"]]
+    lines += ["", "Added: %d works, %d lines, %d volumes %s · filled %d · overwritten %d · titles changed %d" % (
+        len(c["added"]["works"]), len(c["added"]["lines"]), len(c["added"]["volumes"]),
+        json.dumps(c["added_by_market"], sort_keys=True), len(c["filled"]), len(c["overwritten"]),
+        len(c["titles_changed"]))]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description="Shadow release check: publishes nothing.")
+    ap.add_argument("new")
+    ap.add_argument("live")
+    ap.add_argument("--build-sha", required=True)
+    ap.add_argument("--repo-dir", default=".")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--summary")
+    ap.add_argument("--no-github", action="store_true", help="skip the GitHub API (code commits unknown)")
+    a = ap.parse_args(argv)
+
+    changes = diff_artifacts(a.new, a.live)
+    live_meta = _meta(a.live, "gcd_dump")
+    new_meta = _meta(a.new, "gcd_dump", "carried_sha256")
+    live_sha, new_sha = sha256_file(a.live), sha256_file(a.new)
+    stale = new_meta["carried_sha256"] != live_sha
+    live_build_sha = code_commits = None
+    if not a.no_github:
+        live_build_sha = live_build_commit(gh_api, live_meta["gcd_dump"] or "")
+        if live_build_sha:
+            code_commits = pipeline_commits(live_build_sha, a.build_sha, a.repo_dir)
+    result = {"shadow": True,
+              "live": {"label": live_meta["gcd_dump"], "sha256": live_sha},
+              "new": {"label": new_meta["gcd_dump"], "sha256": new_sha,
+                      "carried_sha256": new_meta["carried_sha256"], "build_sha": a.build_sha},
+              "live_build_sha": live_build_sha, "code_commits": code_commits,
+              "changes": changes, "verdict": verdict(changes, code_commits, stale)}
+    if os.path.dirname(a.out):
+        os.makedirs(os.path.dirname(a.out), exist_ok=True)
+    with open(a.out, "w", encoding="utf8") as f:
+        json.dump(result, f, ensure_ascii=False, indent=1)
+    if a.summary:
+        with open(a.summary, "a", encoding="utf8") as f:
+            f.write(summary_markdown(result))
+    print("release check (shadow): %s (data only: %s)" % (result["verdict"]["decision"],
+                                                         result["verdict"]["data_decision"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

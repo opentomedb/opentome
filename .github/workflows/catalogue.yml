@@ -300,3 +300,47 @@ jobs:
           EOF
           )
           curl -sS -o /dev/null -w 'discord: %{http_code}\n' -A "OpenTome-CI/1.0" -H 'Content-Type: application/json' --data "$body" "$HOOK"
+
+  # The SHADOW of the automatic-publish bar (design: docs/superpowers/specs/2026-12-04-catalogue-upkeep-design.md,
+  # Part 1; Nick 2026-12-04: build it "as long as it doesn't effect myself or current users or negatively alter
+  # the database"). After every build that did not publish, it compares the new artifact with the live release
+  # and records what changed and whether an automatic publish WOULD have shipped it or held it -- as a run
+  # artifact (release-check-*) and the job summary. It publishes nothing, uploads nothing to a release and posts
+  # nothing. It ships nothing, so unlike every step of the build job it may fail without failing the run:
+  # continue-on-error keeps a broken check from turning a Sunday red (report-failure watches the build only).
+  release-check:
+    needs: build
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: catalogue-${{ github.run_number }}-${{ github.run_attempt }}
+          path: new
+      - name: live release
+        run: |
+          mkdir -p live
+          curl -fsSL --retry 3 -o live/manga-metadata.sqlite \
+            https://github.com/opentomedb/mangarr-metadata/releases/download/metadata/manga-metadata.sqlite
+      - name: release check (shadow; publishes nothing)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build
+          python3 export/release_check.py new/manga-metadata.sqlite live/manga-metadata.sqlite \
+            --build-sha "${{ github.sha }}" --out build/release-check.json --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-check-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/release-check.json

@@ -162,6 +162,7 @@ suite krcn        tier0/test_krcn.py
 suite "round C merge" tier0/test_round_c_merge.py
 suite "work identity" tier0/test_work_identity.py
 suite "wiki refresh" tier0/test_wiki_refresh.py
+suite "release check" export/test_release_check.py
 suite audit       tier2/test_audit.py
 echo "== 0b. wikipedia refresh =="; python3 tier0/wiki_refresh.py
 echo "== 1. work identity ==";     python3 tier0/work_identity.py

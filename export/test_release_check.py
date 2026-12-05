@@ -327,5 +327,41 @@ class PipelineCommitTests(unittest.TestCase):
         self.assertIsNone(R.pipeline_commits("0000000", self.shas[-1], self.repo))
 
 
+class MainTests(Base):
+    def run_main(self, carried):
+        live_meta = [("gcd_dump", "opentome-2026-12-04")]
+        make_db(self.live, [LINE_A], [vol("v_1")], (), live_meta)
+        live_sha = R.sha256_file(self.live)
+        new_meta = [("gcd_dump", "opentome-2026-12-06"), ("carried_sha256", live_sha if carried else "f" * 64)]
+        make_db(self.new, [LINE_A], [vol("v_1"), vol("v_2", isbn=ISBN_Y, num="2")], (), new_meta)
+        out = os.path.join(self.tmp.name, "out.json")
+        summary = os.path.join(self.tmp.name, "summary.md")
+        rc = R.main([self.new, self.live, "--build-sha", "abc", "--out", out, "--summary", summary, "--no-github"])
+        with open(out) as f:
+            result = json.load(f)
+        with open(summary) as f:
+            text = f.read()
+        return rc, result, text, live_sha
+
+    def test_main_writes_json_and_summary(self):
+        rc, result, text, live_sha = self.run_main(carried=True)
+        self.assertEqual(rc, 0)
+        self.assertIs(result["shadow"], True)
+        self.assertEqual(result["live"], {"label": "opentome-2026-12-04", "sha256": live_sha})
+        self.assertEqual(result["new"]["build_sha"], "abc")
+        self.assertIsNone(result["code_commits"])
+        self.assertEqual(result["verdict"]["decision"], "would_hold")
+        self.assertEqual(result["verdict"]["data_decision"], "would_publish")
+        self.assertEqual(len(result["changes"]["added"]["volumes"]), 1)
+        self.assertIn("publishes nothing", text)
+        self.assertIn("would_hold", text)
+        self.assertLess(len(text.splitlines()), 60)
+
+    def test_main_stale(self):
+        rc, result, text, _ = self.run_main(carried=False)
+        self.assertEqual(rc, 0)
+        self.assertTrue(any(r.startswith("stale_comparison") for r in result["verdict"]["reasons"]))
+
+
 if __name__ == "__main__":
     unittest.main()
