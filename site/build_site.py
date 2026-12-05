@@ -493,9 +493,13 @@ def work_body(work_id, lines, sources):
         rows = []
         for v in ln["volumes"]:
             src = sources.get(v["tome_id"]) or {}
-            rows.append(f"<tr><td>{v['number']}</td><td>{e(v['date'] or '—')}</td>"
-                        f"<td>{e(src.get('release_date') or '—')}</td><td>{e(v['isbn'] or '—')}</td>"
-                        f"<td>{e(src.get('isbn13') or '—')}</td></tr>")
+
+            def cell(value, label):
+                # mobile-first: the source is a small line under its value, not a column of its own
+                tag = f'<span class="src">{e(label)}</span>' if value and label else ""
+                return f"<td>{e(value or '—')}{tag}</td>"
+            rows.append(f"<tr><td>{v['number']}</td>{cell(v['date'], src.get('release_date'))}"
+                        f"{cell(v['isbn'], src.get('isbn13'))}</tr>")
         gap = ""
         if ln["language"] != "ja":
             ref = next((r for r in ja_main if r["medium"] == ln["medium"]), None)
@@ -513,7 +517,7 @@ def work_body(work_id, lines, sources):
         missing_url = report_url("missing-volume.yml", ln["tome_id"], ln["language"],
                                  f"[missing volume] {ln['name']}")
         table = (f'<div class="table-wrap"><table class="volumes"><thead><tr><th>Vol</th><th>Date</th>'
-                 f"<th>Date source</th><th>ISBN</th><th>ISBN source</th></tr></thead>"
+                 f"<th>ISBN</th></tr></thead>"
                  f"<tbody>{''.join(rows)}</tbody></table></div>" if rows else
                  '<p class="notice">No numbered volumes recorded.</p>')
         sections.append(

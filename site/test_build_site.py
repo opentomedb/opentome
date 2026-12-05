@@ -63,10 +63,13 @@ class WorkBodyTests(unittest.TestCase):
     def test_sources_shown_and_dash_without(self):
         lines = [line("rl_e", "Lantern Harbor", "en", [1])]
         with_src = body_text("w_a", lines, {"v_rl_e_1": {"release_date": "dnb", "isbn13": "loc"}})
-        self.assertIn("<td>dnb</td>", with_src)
-        self.assertIn("<td>loc</td>", with_src)
-        self.assertNotIn("<td>dnb</td>", body_text("w_a", lines))
-        self.assertIn("<td>—</td>", body_text("w_a", lines))
+        # mobile-first: three columns; each source is a small line under its value
+        self.assertIn('<td>2024-01-02<span class="src">dnb</span></td>', with_src)
+        self.assertIn('<span class="src">loc</span>', with_src)
+        self.assertNotIn("Date source", with_src)
+        without = body_text("w_a", lines)
+        self.assertNotIn('class="src"', without)
+        self.assertIn("<td>2024-01-02</td>", without)
 
     def test_heading_prefers_english_main(self):
         lines = [line("rl_j", "Kantera Minato", "ja", [1]), line("rl_e", "Lantern Harbor", "en", [1])]

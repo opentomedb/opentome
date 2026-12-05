@@ -190,6 +190,9 @@ main.wide { max-width: calc(var(--wide) + 2 * var(--gutter)); }
 /* ---- tables ---- */
 
 .table-wrap { overflow-x: auto; margin: 0 0 1.2rem; max-width: 100%; }
+.volumes .src { display: block; color: var(--fg-muted); font-size: 0.8rem; }
+.line { margin-top: 2rem; }
+.gaps, .report { margin: 0.4rem 0; }
 table {
   border-collapse: collapse;
   width: 100%;
