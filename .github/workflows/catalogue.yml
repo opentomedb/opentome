@@ -331,8 +331,11 @@ jobs:
       - name: live release
         run: |
           mkdir -p live
-          curl -fsSL --retry 3 -o live/manga-metadata.sqlite \
+          curl -fsSL --retry 3 -m 300 -o live/manga-metadata.sqlite \
             https://github.com/opentomedb/mangarr-metadata/releases/download/metadata/manga-metadata.sqlite
+      # its own tests run here, not in tier0/rebuild_all.sh's suite: a broken check must never fail the build
+      - name: release check tests
+        run: python3 export/test_release_check.py
       - name: release check (shadow; publishes nothing)
         env:
           GH_TOKEN: ${{ github.token }}

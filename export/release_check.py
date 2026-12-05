@@ -38,7 +38,9 @@ LIMITS = {
     "isbn_overwrites": 5,      # provisional: set from shadow data ("a handful")
     "year_overwrites": 10,     # provisional: set from shadow data (a year counts more than a day)
     "date_overwrites": 100,    # provisional: set from shadow data
-    "line_moves": 0,
+    "line_moves": 0,           # a volume that changed line (same id, or re-keyed onto a line its own did not go to)
+    "restructured": 0,         # a volume renumbered; a line that changed language or work
+    "anilist_overwrites": 0,   # a line's AniList id replaced or removed (filling an empty one is growth)
     "overwrites_one_line": 3,
     "market_surge": 300,       # provisional: becomes ~3x the shadow-week median per market
 }
@@ -48,7 +50,8 @@ RUNS_API = "repos/%s/actions/workflows/catalogue.yml/runs?event=workflow_dispatc
 # means a person reviews the release (code rounds are reviewed today; the bar is for data-only weeks).
 PIPELINE_PATHS = ("tier0", "tier1", "tier2", "export", "schema", "corrections", ".github/workflows/catalogue.yml")
 CHANGE_KEYS = ("filled", "overwritten", "titles_changed", "renamed", "rekeyed", "merged", "retired",
-               "new_library_works")
+               "restructured", "anilist", "new_library_works")
+GIT_TIMEOUT = 60               # seconds; a stalled git or gh call means "unknown", never a hung job
 
 
 def _empty(v):
@@ -68,24 +71,26 @@ def _tables(db):
 
 
 def _load(path):
-    """One artifact, as plain dicts: lines {tome_id: (work, name, language)}, volumes {tome_id: (line, date,
-    isbn, title)}, works {tome_work_id}, redirects {old: (new, reason)}, meta {key: value}."""
+    """One artifact, as plain dicts: lines {tome_id: (work, name, language, anilist_id)}, volumes {tome_id: (line,
+    date, isbn, title, volume_number)}, works {tome_work_id}, redirects {old: (new, reason)}, meta {key: value}.
+    A volume's date is release_date_raw (every precision; release_date holds day dates only), else release_date."""
     db = _open(path)
     try:
         tables = _tables(db)
         line_of_gcd, lines = {}, {}
-        for gcd, tid, work, name, lang in db.execute(
-                "SELECT gcd_series_id, tome_id, tome_work_id, name, language FROM series"):
+        for gcd, tid, work, name, lang, anilist in db.execute(
+                "SELECT gcd_series_id, tome_id, tome_work_id, name, language, anilist_id FROM series"):
             if _empty(tid):
                 continue
             line_of_gcd[gcd] = tid
-            lines[tid] = (_val(work), _val(name), _val(lang))
+            lines[tid] = (_val(work), _val(name), _val(lang), _val(anilist))
         volumes = {}
-        for tid, gcd, date, isbn, title in db.execute(
-                "SELECT tome_id, gcd_series_id, release_date, isbn13, title FROM volumes"):
+        for tid, gcd, date, raw, isbn, title, num in db.execute(
+                """SELECT tome_id, gcd_series_id, release_date, release_date_raw, isbn13, title, volume_number
+                   FROM volumes"""):
             if _empty(tid):
                 continue
-            volumes[tid] = (line_of_gcd.get(gcd), _val(date), _val(isbn), _val(title))
+            volumes[tid] = (line_of_gcd.get(gcd), _val(raw) or _val(date), _val(isbn), _val(title), _val(num))
         redirects = {}
         if "id_redirect" in tables:
             for old, new, reason in db.execute("SELECT old_tome_id, new_tome_id, reason FROM id_redirect"):
@@ -94,7 +99,7 @@ def _load(path):
         meta = dict(db.execute("SELECT key, value FROM meta")) if "meta" in tables else {}
     finally:
         db.close()
-    works = {w for w, _, _ in lines.values() if w}
+    works = {line[0] for line in lines.values() if line[0]}
     try:
         krcn_works = set(json.loads(meta.get("krcn_ids") or "{}").get("works") or [])
     except (ValueError, AttributeError):
@@ -132,7 +137,7 @@ def diff_artifacts(new_path, live_path):
     new, live = _load(new_path), _load(live_path)
     out = {"added": {"works": [], "lines": [], "volumes": []}, "added_by_market": {}, "filled": [],
            "overwritten": [], "titles_changed": [], "renamed": [], "rekeyed": [], "merged": [], "retired": [],
-           "new_library_works": [], "degraded": {}}
+           "restructured": [], "anilist": [], "new_library_works": [], "degraded": {}}
     absorbed = set()     # redirect targets of explained moves: not "added"
 
     # live ids gone from the new artifact
@@ -140,7 +145,11 @@ def diff_artifacts(new_path, live_path):
         target, reason = _resolve(new["redirects"], vid)
         isbn = live["volumes"][vid][2]
         if target in new["volumes"] and isbn and new["volumes"][target][2] == isbn and reason != "retired":
-            out["rekeyed"].append({"old": vid, "new": target, "isbn": isbn})
+            if target in live["volumes"]:       # folded into a volume that was already live: a merge
+                out["merged"].append({"old": vid, "new": target, "entity": "volume"})
+            else:
+                out["rekeyed"].append({"old": vid, "new": target, "isbn": isbn,
+                                       "old_line": live["volumes"][vid][0], "new_line": new["volumes"][target][0]})
             absorbed.add(target)
         else:
             out["retired"].append({"id": vid, "entity": "volume"})
@@ -159,21 +168,31 @@ def diff_artifacts(new_path, live_path):
     markets = Counter()
     for vid in sorted(set(new["volumes"]) - set(live["volumes"]) - absorbed):
         line = new["volumes"][vid][0]
-        market = new["lines"].get(line, (None, None, None))[2]
+        market = new["lines"].get(line, (None, None, None, None))[2] or "unknown"
         out["added"]["volumes"].append({"id": vid, "line": line, "market": market})
         markets[market] += 1
     out["added_by_market"] = dict(markets)
 
-    # lines in both: renamed
+    # lines in both: renamed, restructured, AniList
     for tid in sorted(set(new["lines"]) & set(live["lines"])):
-        old_name, new_name = live["lines"][tid][1], new["lines"][tid][1]
-        if old_name != new_name:
-            out["renamed"].append({"line": tid, "old": old_name, "new": new_name})
+        o_work, o_name, o_lang, o_al = live["lines"][tid]
+        n_work, n_name, n_lang, n_al = new["lines"][tid]
+        if o_name != n_name:
+            out["renamed"].append({"line": tid, "old": o_name, "new": n_name})
+        for field, o, n in (("language", o_lang, n_lang), ("tome_work_id", o_work, n_work)):
+            if o != n:
+                out["restructured"].append({"id": tid, "entity": "line", "field": field, "old": o, "new": n})
+        if o_al != n_al:
+            kind = "fill" if o_al is None else ("remove" if n_al is None else "replace")
+            out["anilist"].append({"line": tid, "old": o_al, "new": n_al, "kind": kind})
 
     # volumes in both: values
     for vid in sorted(set(new["volumes"]) & set(live["volumes"])):
-        o_line, o_date, o_isbn, o_title = live["volumes"][vid]
-        n_line, n_date, n_isbn, n_title = new["volumes"][vid]
+        o_line, o_date, o_isbn, o_title, o_num = live["volumes"][vid]
+        n_line, n_date, n_isbn, n_title, n_num = new["volumes"][vid]
+        if o_num != n_num:
+            out["restructured"].append({"id": vid, "entity": "volume", "field": "volume_number", "old": o_num,
+                                        "new": n_num})
         if o_line != n_line:
             out["overwritten"].append({"volume": vid, "line": n_line, "field": "line", "old": o_line,
                                        "new": n_line, "kind": "line"})
@@ -207,6 +226,9 @@ def verdict(changes, code_commits, stale):
     build commit (a list), or None when that is unknown. stale: the live file is not the one the build carried
     ids from. -> {decision, data_decision, reasons, rules}; data_decision ignores the code rule."""
     per_line = Counter(o["line"] for o in changes["overwritten"])
+    line_dest = {m["old"]: m["new"] for m in changes["merged"] if m["entity"] == "line"}
+    rekey_moves = sum(1 for r in changes["rekeyed"]
+                      if r.get("new_line") != line_dest.get(r.get("old_line"), r.get("old_line")))
     values = {
         "degraded": len(changes["degraded"]),
         "retired": len(changes["retired"]),
@@ -217,7 +239,9 @@ def verdict(changes, code_commits, stale):
         "isbn_overwrites": _kinds(changes, "isbn", "isbn_removed"),
         "year_overwrites": _kinds(changes, "year", "date_removed"),
         "date_overwrites": _kinds(changes, "date"),
-        "line_moves": _kinds(changes, "line"),
+        "line_moves": _kinds(changes, "line") + rekey_moves,
+        "restructured": len(changes["restructured"]),
+        "anilist_overwrites": sum(1 for a in changes["anilist"] if a["kind"] != "fill"),
         "overwrites_one_line": max(per_line.values()) if per_line else 0,
         "market_surge": max(changes["added_by_market"].values()) if changes["added_by_market"] else 0,
     }
@@ -248,7 +272,8 @@ def verdict(changes, code_commits, stale):
 
 def gh_api(path):
     """GET a GitHub REST path through the gh CLI (GH_TOKEN from the environment)."""
-    out = subprocess.run(["gh", "api", path], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(["gh", "api", path], capture_output=True, text=True, check=True,
+                         timeout=GIT_TIMEOUT).stdout
     return json.loads(out)
 
 
@@ -276,8 +301,11 @@ def live_build_commit(gh_json, live_label):
 def pipeline_commits(base, head, repo_dir):
     """Commits in base..head touching PIPELINE_PATHS (newest first), or None when git cannot tell (unknown
     base, shallow clone)."""
-    r = subprocess.run(["git", "-C", repo_dir, "log", "--format=%H", "%s..%s" % (base, head), "--"]
-                       + list(PIPELINE_PATHS), capture_output=True, text=True)
+    try:
+        r = subprocess.run(["git", "-C", repo_dir, "log", "--format=%H", "%s..%s" % (base, head), "--"]
+                           + list(PIPELINE_PATHS), capture_output=True, text=True, timeout=GIT_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
     if r.returncode != 0:
         return None
     return [line for line in r.stdout.split() if line]
