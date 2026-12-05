@@ -1,5 +1,20 @@
 # HANDOFF — OpenTome
 
+## 2026-12-05 (14) — Preview: browse by medium + deferred fixes (branch `series-pages-preview` 6e3e5b5..5927a33, Forgejo only)
+
+Nick asked whether light novels and manga should be filterable, and for my view of the UI round's deferred items;
+"Go ahead" to: Browse pages per market x medium (`browse/en-light-novel.html`, link row All · Manga · Light novels ...),
+Upcoming page + RSS feed per medium (`upcoming/light-novel.html`, `upcoming-light-novel.xml`, a page/feed for every
+medium in the catalogue so feed addresses stay put), media shown on search results (not searched), one page per
+publisher (names that read alike once a trailing "(...)" note, case, accents, punctuation go: 575 -> 442 pages, every
+merge printed in the build log; Grok wanted a build failure per new merge, I chose the log), publisher pages grouped by
+medium; fixes: gap-run report links carry the range, volume 0 out of latest/next, "of N" = span of the Japanese
+numbers (a line numbered 101-117 counts 17), "has a cover", aria-live, RSS self link. Left as is: the current-year
+year-only date rule (~10 volumes in a January build). Tests 51. Opus review: 1 Important fixed; deferred minors:
+non-Latin publisher names slug on their Latin part only ("NTTソルマーレ" -> ntt), "Foo (bar) /" not merged, empty
+per-medium Upcoming page marks no current link, repeated nav labels on the browse index, two test gaps, the medium
+repeated in publisher-page facts. Desktop layout checked by eye this time (Chrome would not go to phone width).
+
 ## 2026-12-05 (13) — Series-page preview, UI round (branch `series-pages-preview` 42fb0a8..6e3e5b5, Forgejo only)
 
 Nick (12-05): "It looks nice but I think it could be better laid out ... pictures ... a more complete UI", then
