@@ -573,7 +573,8 @@ def gap_reference(ln, ja_main):
 
 
 def line_summary(ln, ref, as_of):
-    """Recorded numbers, count, of (the highest Japanese number when comparable), latest and next dated volume
+    """Recorded numbers, count, of (the span of the Japanese numbers when comparable: holes count, a line
+    numbered from 101 counts from 101), latest and next dated volume
     (numbered 1 and up)."""
     nums = _numbers(ln)
     dated = [v for v in ln["volumes"] if v["date"] and v["number"] and v["number"] > 0]   # volume 0 is a special
@@ -581,7 +582,7 @@ def line_summary(ln, ref, as_of):
     future = [v for v in dated if is_upcoming(v["date"], as_of)]
     latest = max(past, key=lambda v: (v["date"], v["number"])) if past else None   # the most recent date
     nxt = min(future, key=lambda v: (v["date"], v["number"])) if future else None
-    return {"recorded": compact_ranges(nums), "count": len(nums), "of": max(_numbers(ref)) if ref and _numbers(ref) else None,
+    return {"recorded": compact_ranges(nums), "count": len(nums), "of": max(_numbers(ref)) - min(_numbers(ref)) + 1 if ref and _numbers(ref) else None,
             "latest": (latest["number"], latest["date"]) if latest else None,
             "next": (nxt["number"], nxt["date"]) if nxt else None}
 

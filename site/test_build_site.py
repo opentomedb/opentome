@@ -289,6 +289,12 @@ class WorkBodyTests(unittest.TestCase):
         en = line("rl_e", "Lantern Harbor", "en", [1, 2])
         self.assertEqual(B.line_summary(en, ja, AS_OF)["of"], 6)
 
+    def test_of_counts_from_the_first_japanese_volume(self):
+        # a split work's Japanese line numbered 101-117: a French line 101-115 is 15 of 17, not of 117
+        ja = line("rl_j", "Kantera Minato", "ja", range(101, 118))
+        fr = line("rl_f", "Lanterne du port", "fr", range(101, 116))
+        self.assertEqual(B.line_summary(fr, ja, AS_OF)["of"], 17)
+
     def test_leading_gap_goes_to_sentence(self):
         lines = [line("rl_j", "Kantera Minato", "ja", range(1, 7)), line("rl_e", "Lantern Harbor", "en", [3, 4])]
         text = body_text("w_a", lines)
