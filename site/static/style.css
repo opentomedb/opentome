@@ -5,9 +5,9 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #faf7f0;
-  --bg-raised: #fffdf8;
-  --bg-inset: #f1ece1;
+  --bg: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-inset: #f2f2f0;
   --fg: #1f1c17;
   --fg-muted: #6b6459;
   --line: #ddd6c8;
@@ -217,6 +217,12 @@ main.wide { max-width: calc(var(--wide) + 2 * var(--gutter)); }
 .volumes tr.sub td { padding-top: 0; font-size: 0.86rem; }
 .volumes .src { color: var(--fg-muted); }
 .volumes tr.gap td { color: var(--fg-muted); }
+.search { margin: 1rem 0; }
+.search label { display: block; color: var(--fg-muted); font-size: 0.94rem; margin-bottom: 0.3rem; }
+.search input {
+  width: 100%; max-width: 32rem; font: inherit; color: var(--fg); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 4px; padding: 0.5rem 0.7rem;
+}
 @media (min-width: 640px) {
   .work-head { grid-template-columns: 180px minmax(0, 1fr); gap: 1.6rem; }
   .work-head h1 { font-size: 2.1rem; }

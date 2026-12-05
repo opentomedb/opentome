@@ -50,13 +50,38 @@ class HelperTests(unittest.TestCase):
 
     def test_is_upcoming(self):
         for date, want in (("2026-12-06", True), ("2026-12-05", False), ("2026-12", True), ("2026-11", False),
-                           ("2026", True), ("2025", False), ("2027-01", True), (None, False)):
+                           ("2026", False), ("2025", False), ("2027-01", True), (None, False)):
             self.assertEqual(B.is_upcoming(date, AS_OF), want, date)
 
     def test_cover_size_only_on_openlibrary_ids(self):
         self.assertEqual(B.cover_size(OL % 123, "M"), "https://covers.openlibrary.org/b/id/123-M.jpg")
         jp = "https://cover.openbd.jp/9784000000000.jpg"
         self.assertEqual(B.cover_size(jp, "M"), jp)
+
+
+class SitePageTests(unittest.TestCase):
+    def test_publisher_slugs(self):
+        slugs = B.publisher_slugs(["Kōdansha", "Kodansha", "講談社", "Yen Press", ""])
+        self.assertEqual(len(set(slugs.values())), 4)
+        self.assertEqual(slugs["Yen Press"], "yen-press")
+        self.assertTrue(slugs["講談社"].startswith("p-"))
+        self.assertNotIn("", slugs)
+
+    def test_search_index(self):
+        works = {"w_a": [line("rl_j", "Kantera Minato", "ja", [1], author="Aki Mori"),
+                         line("rl_e", "Lantern Harbor", "en", [1])]}
+        self.assertEqual(B.search_index(works), [["w_a", "Lantern Harbor", "Kantera Minato", "Aki Mori"]])
+
+    def test_upcoming_items_and_rss(self):
+        import xml.etree.ElementTree as ET
+        works = {"w_a": [line("rl_e", "Copper & Wren", "en", [1, 2], dates={1: "2024-01-02", 2: "2027-03"})]}
+        items = B.upcoming_items(works, AS_OF)
+        self.assertEqual([(i["number"], i["date"], i["line"]) for i in items], [(2, "2027-03", "rl_e")])
+        rss = ET.fromstring(B.upcoming_rss(items, "https://example.test", "opentome-2026-12-05"))
+        found = rss.findall("./channel/item")
+        self.assertEqual(len(found), 1)
+        self.assertIn("Copper & Wren", found[0].find("title").text)
+        self.assertEqual(found[0].find("link").text, "https://example.test/w/w_a/#rl_e")
 
 
 class WorkBodyTests(unittest.TestCase):
@@ -230,6 +255,40 @@ def make_artifact(path):
 
 
 class BuildTests(unittest.TestCase):
+    def test_build_writes_site_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._build(tmp)
+            for rel in ("search/index.html", "search/works.json", "upcoming/index.html", "upcoming.xml",
+                        "publishers/index.html", "publishers/p/index.html"):
+                self.assertTrue(Path(out, rel).is_file(), rel)
+            self.assertIn('href="../../publishers/p/"',
+                          Path(out, "w", "w_a", "index.html").read_text(encoding="utf-8"))
+            r = subprocess.run([sys.executable, os.path.join(HERE, "check_site.py"), out],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_nav_has_search_and_upcoming(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(self._build(tmp), "index.html").read_text(encoding="utf-8")
+            nav = home[home.index('<nav class="site-nav"'):home.index("</nav>")]
+            self.assertLess(nav.index('browse/"'), nav.index('search/"'))
+            self.assertLess(nav.index('search/"'), nav.index('upcoming/"'))
+
+    def _build(self, tmp):
+        art = os.path.join(tmp, "art.sqlite")
+        make_artifact(art)
+        man = os.path.join(tmp, "version.json")
+        with open(man, "w") as f:
+            json.dump({"gcd_dump": "opentome-2026-12-05", "sha256": "0" * 64, "size": 1}, f)
+        out = os.path.join(tmp, "site")
+        real = B.releases
+        B.releases = lambda label: None
+        try:
+            B.build(art, man, out)
+        finally:
+            B.releases = real
+        return out
+
     def test_build_writes_work_pages_and_links(self):
         with tempfile.TemporaryDirectory() as tmp:
             art = os.path.join(tmp, "art.sqlite")

@@ -12,6 +12,7 @@ The changelog is the list of per-build releases on the mangarr-metadata reposito
 written, with a one-line notice -- a deploy never fails over the changelog.
 """
 import datetime
+import hashlib
 import html
 import json
 import os
@@ -19,8 +20,10 @@ import re
 import sqlite3
 import sys
 import urllib.parse
+import unicodedata
 import urllib.request
 from collections import Counter, defaultdict
+from xml.sax.saxutils import escape as xml_escape
 from pathlib import Path
 
 SITE_DIR = Path(__file__).resolve().parent
@@ -124,7 +127,7 @@ def page(out_dir, rel_path, template, title, nav, build_label, wide=False, **ctx
                  main_class=' class="wide"' if wide else "",
                  build_label=e(build_label), code_url=CODE_URL, discord_url=DISCORD_URL,
                  **{f"cur_{n}": (' aria-current="page"' if n == nav else "")
-                    for n in ("home", "data", "contribute", "changelog", "browse")})
+                    for n in ("home", "data", "contribute", "changelog", "browse", "search", "upcoming")})
     path = out_dir / rel_path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(doc, encoding="utf-8")
@@ -492,11 +495,12 @@ def work_name(lines):
 
 
 def is_upcoming(date, as_of):
-    """True unless the date is known to be on or before as_of: a month or a year that covers as_of is upcoming."""
+    """True when the date lies after as_of, or is the month that covers it. A year-only date in the current
+    year is not upcoming: on real data most such volumes are already out (842 in the 12-04 build)."""
     if not date:
         return False
     today = as_of[:len(date)]
-    return date > today or (date == today and len(date) < 10)
+    return date > today or (date == today and len(date) == 7)
 
 
 _OL_ID = re.compile(r"^(https?://covers\.openlibrary\.org/b/id/\d+)(?:-[SML])?\.jpg$")
@@ -612,9 +616,17 @@ def _edition_entry(ln, ref, as_of):
             f'<span class="ed-facts">{e(" · ".join(facts))}</span></li>')
 
 
-def _work_head(work_id, lines, name):
+def _original_first(lines):
     orig = original_line(lines)
-    ordered = ([orig] if orig else []) + [ln for ln in sorted(lines, key=_line_order) if ln is not orig]
+    return orig, ([orig] if orig else []) + [ln for ln in sorted(lines, key=_line_order) if ln is not orig]
+
+
+def work_author(lines):
+    return next((ln["author"] for ln in _original_first(lines)[1] if ln.get("author")), "")
+
+
+def _work_head(work_id, lines, name):
+    orig, ordered = _original_first(lines)
 
     def first(key):
         return next((ln[key] for ln in ordered if ln.get(key)), None)
@@ -640,7 +652,7 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
     ja_main = [ln for ln in lines if ln["language"] == "ja" and ln["is_main"]]
     name = work_name(lines)
     poster_url = pick_poster(lines)
-    author = next((ln["author"] for ln in lines if ln.get("author")), "")
+    author = work_author(lines)
     poster = (f'<img class="poster" src="{e(poster_url)}" alt="Cover of {e(name)}" width="300" height="450" '
               f'decoding="async">' if poster_url else
               f'<div class="title-card" aria-hidden="true"><span class="tc-title">{e(name)}</span>'
@@ -698,6 +710,128 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
             "sections": "\n".join(sections),
             # no legend without labels: the live build has no pipeline DB to read sources from
             "legend": f'<p class="source-note">{SOURCE_LEGEND}</p>' if sources else ""}
+
+
+# --------------------------------------------------------------------------- site-wide pages (2026-12-05 preview)
+
+def publisher_slugs(names):
+    """Publisher name -> a URL slug: ASCII-folded, lowercase, non-alphanumeric runs as '-'; a name with no
+    ASCII letters gets p-<sha1 prefix>; a clash gets -2, -3 in sorted-name order. Empty names are skipped."""
+    out, used = {}, set()
+    for name in sorted({n for n in names if n}):
+        ascii_ = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+        base = re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
+        if not base:
+            base = "p-" + hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+        slug, k = base, 1
+        while slug in used:
+            k += 1
+            slug = f"{base}-{k}"
+        used.add(slug)
+        out[name] = slug
+    return out
+
+
+def search_index(works):
+    """[[work_id, display name, other names " / ", author]] sorted by display name: every line's name and
+    the Japanese title are searchable."""
+    rows = []
+    for work_id, lines in works.items():
+        name = work_name(lines)
+        others = []
+        for ln in sorted(lines, key=_line_order):
+            for n in (ln["name"], ln.get("local_name")):
+                if n and n != name and n not in others:
+                    others.append(n)
+        rows.append([work_id, name, " / ".join(others), work_author(lines)])
+    return sorted(rows, key=lambda r: (r[1].casefold(), r[0]))
+
+
+def upcoming_items(works, as_of):
+    """Every volume whose date is upcoming as of the build, sorted by (date, work, number)."""
+    items = []
+    for work_id, lines in works.items():
+        name = work_name(lines)
+        for ln in lines:
+            for v in ln["volumes"]:
+                if v["number"] is not None and is_upcoming(v["date"], as_of):
+                    items.append({"date": v["date"], "work_id": work_id, "work": name, "line": ln["tome_id"],
+                                  "volume": v["tome_id"] or f"{ln['tome_id']}-{v['number']}",
+                                  "number": v["number"], "language": ln["language"], "medium": ln["medium"],
+                                  "publisher": ln["publisher"] or "", "line_name": ln["name"]})
+    return sorted(items, key=lambda i: (i["date"], i["work"].casefold(), i["number"]))
+
+
+def _item_where(i):
+    return " · ".join(x for x in (market_name(i["language"] or "?"), medium_name(i["medium"]), i["publisher"]) if x)
+
+
+def upcoming_rss(items, site_url, build_label):
+    """RSS 2.0: one item per upcoming volume, linked to its edition on the work page."""
+    out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0"><channel>',
+           "<title>OpenTome — upcoming volumes</title>", f"<link>{xml_escape(site_url)}/upcoming/</link>",
+           f"<description>Volumes dated after the {xml_escape(build_label)} build of the OpenTome catalogue."
+           "</description>"]
+    for i in items:
+        title = f"{i['work']} {i['number']} — {_item_where(i)} — {i['date']}"
+        link = f"{site_url}/w/{i['work_id']}/#{i['line']}"
+        out.append(f"<item><title>{xml_escape(title)}</title><link>{xml_escape(link)}</link>"
+                   f'<guid isPermaLink="false">{xml_escape(i["volume"])}</guid>'
+                   f"<description>{xml_escape(i['line_name'])} volume {i['number']}, {xml_escape(i['date'])}"
+                   "</description></item>")
+    out.append("</channel></rss>")
+    return "\n".join(out) + "\n"
+
+
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December")
+
+
+def upcoming_html(items):
+    """Month headings in date order; a year-only date under '<year>, month not announced' after that year's
+    months."""
+    groups = defaultdict(list)
+    for i in items:
+        d = i["date"]
+        key = (d[:4], int(d[5:7])) if len(d) >= 7 else (d[:4], 13)
+        groups[key].append(i)
+    out = []
+    for (year, month) in sorted(groups):
+        head = f"{_MONTHS[month - 1]} {year}" if month <= 12 else f"{year}, month not announced"
+        rows = "".join(
+            f'<li><a href="../w/{e(i["work_id"])}/#{e(i["line"] or "")}">{e(i["work"])} {i["number"]}</a>'
+            f'<span class="ed-facts">{e(i["date"])} · {e(_item_where(i))}</span></li>'
+            for i in groups[(year, month)])
+        out.append(f'<section class="editions"><h2>{e(head)}</h2><ul>{rows}</ul></section>')
+    return "\n".join(out) or '<p class="notice">No upcoming volumes are dated in this build.</p>'
+
+
+def publisher_groups(works):
+    """Publisher name -> [(work_id, work name, line)], editions sorted by line name."""
+    groups = defaultdict(list)
+    for work_id, lines in works.items():
+        name = work_name(lines)
+        for ln in lines:
+            if ln["publisher"]:
+                groups[ln["publisher"]].append((work_id, name, ln))
+    for eds in groups.values():
+        eds.sort(key=lambda t: (t[2]["name"].casefold(), t[2]["tome_id"] or ""))
+    return groups
+
+
+def publisher_page_html(editions, as_of):
+    rows = []
+    for work_id, _name, ln in editions:
+        s = line_summary(ln, None, as_of)
+        facts = [x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
+                             f'{s["count"]} volume{"s" if s["count"] != 1 else ""}' if s["count"] else
+                             "no numbered volumes",
+                             f'latest {s["latest"][0]}, {s["latest"][1]}' if s["latest"] else "",
+                             f'next {s["next"][0]}, {s["next"][1]}' if s["next"] else "",
+                             ln["status"] or "") if x]
+        rows.append(f'<li><a href="../../w/{e(work_id)}/#{e(ln["tome_id"] or "")}">{e(ln["name"])}</a>'
+                    f'<span class="ed-facts">{e(" · ".join(facts))}</span></li>')
+    return f'<section class="editions"><ul>{"".join(rows)}</ul></section>'
 
 
 def build(db_path, manifest_path, out_dir, sources=None):
@@ -801,16 +935,48 @@ def build(db_path, manifest_path, out_dir, sources=None):
 
     # one page per work (the private preview, 2026-12-05); listed as a count, not file by file
     works = load_works(db_path)
+    pubs = publisher_groups(works)
+    slugs = publisher_slugs(pubs)
     n_work_pages = 0
     for work_id, wlines in works.items():
         page(out_dir, f"w/{work_id}/index.html", "work.html", f"OpenTomeDB — {work_name(wlines)}", "browse",
-             wide=True, **work_body(work_id, wlines, sources or {}, as_of=as_of), **common)
+             wide=True, **work_body(work_id, wlines, sources or {}, as_of=as_of, publisher_slugs=slugs), **common)
         n_work_pages += 1
+
+    # search: one page and one JSON index of every work
+    (out_dir / "search").mkdir(exist_ok=True)
+    index_json = json.dumps(search_index(works), ensure_ascii=False, separators=(",", ":"))
+    (out_dir / "search" / "works.json").write_text(index_json, encoding="utf-8")
+    written.append(("search/works.json", len(index_json.encode("utf-8"))))
+    written.append(page(out_dir, "search/index.html", "search.html", "OpenTomeDB — Search", "search",
+                        n_works=fmt(len(works)), **common))
+
+    # upcoming: a page by month and an RSS file
+    items = upcoming_items(works, as_of)
+    site_url = "https://" + (SITE_DIR / "CNAME").read_text(encoding="utf-8").split()[0]
+    rss = upcoming_rss(items, site_url, build_label)
+    (out_dir / "upcoming.xml").write_text(rss, encoding="utf-8")
+    written.append(("upcoming.xml", len(rss.encode("utf-8"))))
+    written.append(page(out_dir, "upcoming/index.html", "upcoming.html", "OpenTomeDB — Upcoming", "upcoming",
+                        n_items=fmt(len(items)), as_of=e(as_of), groups=upcoming_html(items), **common))
+
+    # publishers: an index and a page each
+    pub_rows = []
+    for name in sorted(pubs, key=str.casefold):
+        eds = pubs[name]
+        markets = sorted({ln["language"] or "?" for _w, _n, ln in eds}, key=lambda m: (LANG_ORDER.get(m, 4), m))
+        n_vol = sum(len(_numbers(ln)) for _w, _n, ln in eds)
+        pub_rows.append(f'<tr><td><a href="{e(slugs[name])}/">{e(name)}</a></td><td>{fmt(len(eds))}</td>'
+                        f'<td>{fmt(n_vol)}</td><td>{e(", ".join(market_name(m) for m in markets))}</td></tr>')
+        page(out_dir, f"publishers/{slugs[name]}/index.html", "publisher.html", f"OpenTomeDB — {name}", "browse",
+             publisher=e(name), n_editions=fmt(len(eds)), editions=publisher_page_html(eds, as_of), **common)
+    written.append(page(out_dir, "publishers/index.html", "publishers.html", "OpenTomeDB — Publishers", "browse",
+                        n_publishers=fmt(len(pubs)), rows="".join(pub_rows), **common))
 
     for rel, size in written:
         print(f"{size:>10,}  {rel}")
-    print(f"{n_work_pages:,} work pages under w/")
-    print(f"{len(written) + n_work_pages} files → {out_dir}  ({build_label})")
+    print(f"{n_work_pages:,} work pages under w/, {len(pubs):,} publisher pages under publishers/")
+    print(f"{len(written) + n_work_pages + len(pubs)} files → {out_dir}  ({build_label})")
 
 
 if __name__ == "__main__":

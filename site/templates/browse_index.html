@@ -1,5 +1,10 @@
 <h1>Browse</h1>
 <p class="lede">{{ n_lines }} release lines in this build, one page per market. A <em>release line</em> is one edition in one market — one medium, one publisher — so a work translated into three markets is three lines sharing a <code>tome_work_id</code>.</p>
+<form class="search" role="search" action="../search/" method="get">
+  <label for="q">Find a series</label>
+  <input id="q" name="q" type="search" autocomplete="off" spellcheck="false">
+</form>
+<p>Or browse by market below, or <a href="../publishers/">by publisher</a>.</p>
 <div class="table-wrap"><table class="markets">
   <thead><tr><th>Market</th><th>Lines</th><th>Volumes</th><th>Dated</th></tr></thead>
   <tbody>{{ market_rows }}</tbody>

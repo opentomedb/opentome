@@ -1,0 +1,46 @@
+<h1>Search</h1>
+<form class="search" role="search" action="./" method="get">
+  <label for="q">Series name in any market, Japanese title or author</label>
+  <input id="q" name="q" type="search" autocomplete="off" spellcheck="false">
+</form>
+<p class="source-note" id="status">{{ n_works }} works.</p>
+<section class="editions"><ul id="results"></ul></section>
+<noscript><p>Search needs JavaScript. <a href="../browse/">Browse by market</a> or <a href="../publishers/">by publisher</a> instead.</p></noscript>
+<script>
+(function () {
+  var input = document.getElementById('q'), list = document.getElementById('results');
+  var status = document.getElementById('status'), data = null;
+  function fold(s) { return s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  function run() {
+    var q = fold(input.value.trim());
+    list.textContent = '';
+    if (!data) return;
+    if (!q) { status.textContent = data.length.toLocaleString() + ' works.'; return; }
+    var words = q.split(/\s+/), hits = [];
+    for (var i = 0; i < data.length; i++) {
+      var hay = data[i][4];
+      if (words.every(function (w) { return hay.indexOf(w) !== -1; })) hits.push(data[i]);
+    }
+    // names that start with the query first; the index is already in name order
+    hits.sort(function (a, b) { return (a[5].indexOf(q) === 0 ? 0 : 1) - (b[5].indexOf(q) === 0 ? 0 : 1); });
+    status.textContent = hits.length.toLocaleString() + (hits.length === 1 ? ' work' : ' works') +
+      (hits.length > 50 ? ', the first 50 shown.' : '.');
+    hits.slice(0, 50).forEach(function (w) {
+      var li = document.createElement('li'), a = document.createElement('a'), s = document.createElement('span');
+      a.href = '../w/' + encodeURIComponent(w[0]) + '/';
+      a.textContent = w[1];
+      s.className = 'ed-facts';
+      s.textContent = [w[2], w[3]].filter(Boolean).join(' · ');
+      li.appendChild(a); li.appendChild(s); list.appendChild(li);
+    });
+  }
+  fetch('works.json').then(function (r) { return r.json(); }).then(function (rows) {
+    data = rows.map(function (w) { return w.concat([fold(w.slice(1).join(' ')), fold(w[1])]); });
+    var q = new URLSearchParams(location.search).get('q');
+    if (q) input.value = q;
+    run();
+  }).catch(function () { status.textContent = 'The search index could not be loaded.'; });
+  input.addEventListener('input', run);
+  document.querySelector('form.search').addEventListener('submit', function (ev) { ev.preventDefault(); run(); });
+})();
+</script>
