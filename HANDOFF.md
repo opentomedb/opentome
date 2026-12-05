@@ -1,5 +1,15 @@
 # HANDOFF — OpenTome
 
+## 2026-12-05 (15) — Preview: the six deferred minors fixed (branch `series-pages-preview` cfcbda8, Forgejo only)
+
+Nick: "Are you able to fix the Leftover stuff?" -- the six deferred minors from (14), all fixed with tests (56):
+a name with letters outside ASCII gets a hash slug (NTTソルマーレ -> p-d69ccf62, was "ntt"); notes and trailing
+punctuation stripped in any order; a medium's page marks itself even with nothing in it (Upcoming · Artbooks 0);
+browse-index rows labelled "<market> by medium"; no medium in publisher-page facts under a medium heading; tests
+for a merged spelling's work-page link and the search script run under node (skipped without node). Real build:
+442 publisher pages, 102 merges unchanged, check_site 0 broken. Still preview only; going live waits on the debate
+(~12-08) and Nick's go.
+
 ## 2026-12-05 (14) — Preview: browse by medium + deferred fixes (branch `series-pages-preview` 6e3e5b5..5927a33, Forgejo only)
 
 Nick asked whether light novels and manga should be filterable, and for my view of the UI round's deferred items;
