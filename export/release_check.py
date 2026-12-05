@@ -13,9 +13,11 @@ anything removed, renamed, re-keyed in bulk, overwritten in bulk or out of patte
 pipeline commit since the live release (a code round is reviewed by a person). Limits marked "provisional" are
 set from the shadow weeks' data before automatic publishing is ever switched on.
 """
+import datetime
 import json
 import os
 import sqlite3
+import subprocess
 from collections import Counter
 from urllib.request import pathname2url
 
@@ -37,6 +39,11 @@ LIMITS = {
     "overwrites_one_line": 3,
     "market_surge": 300,       # provisional: becomes ~3x the shadow-week median per market
 }
+REPO = "opentomedb/opentome"
+RUNS_API = "repos/%s/actions/workflows/catalogue.yml/runs?event=workflow_dispatch&status=success&per_page=30" % REPO
+# Paths whose commits can change what a build produces. A commit touching any of them since the live release
+# means a person reviews the release (code rounds are reviewed today; the bar is for data-only weeks).
+PIPELINE_PATHS = ("tier0", "tier1", "tier2", "export", "schema", "corrections", ".github/workflows/catalogue.yml")
 CHANGE_KEYS = ("filled", "overwritten", "titles_changed", "renamed", "rekeyed", "merged", "retired",
                "new_library_works")
 
@@ -234,3 +241,40 @@ def verdict(changes, code_commits, stale):
         data_decision = "would_hold" if data_failed else "would_publish"
     return {"decision": decision, "data_decision": data_decision,
             "reasons": [reason(r) for r in failed] if changed else [], "rules": rules}
+
+
+def gh_api(path):
+    """GET a GitHub REST path through the gh CLI (GH_TOKEN from the environment)."""
+    out = subprocess.run(["gh", "api", path], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def live_build_commit(gh_json, live_label):
+    """The commit the live release was built from: the head_sha of the newest successful dispatched catalogue
+    run whose `publish` step succeeded -- if live_label's date is that run's creation day or the next (a
+    build that started before midnight UTC). Anything else (a workstation publish, a rollback, an API
+    failure) -> None: unknown, which holds."""
+    try:
+        label_day = datetime.date.fromisoformat(live_label.replace("opentome-", "", 1))
+        for run in gh_json(RUNS_API).get("workflow_runs", []):
+            jobs = gh_json("repos/%s/actions/runs/%s/jobs" % (REPO, run["id"])).get("jobs", [])
+            published = any(step.get("name") == "publish" and step.get("conclusion") == "success"
+                            for job in jobs if job.get("name") == "build" for step in job.get("steps", []))
+            if not published:
+                continue
+            run_day = datetime.date.fromisoformat(run["created_at"][:10])
+            ok = label_day in (run_day, run_day + datetime.timedelta(days=1))
+            return run["head_sha"] if ok else None
+    except Exception:
+        return None
+    return None
+
+
+def pipeline_commits(base, head, repo_dir):
+    """Commits in base..head touching PIPELINE_PATHS (newest first), or None when git cannot tell (unknown
+    base, shallow clone)."""
+    r = subprocess.run(["git", "-C", repo_dir, "log", "--format=%H", "%s..%s" % (base, head), "--"]
+                       + list(PIPELINE_PATHS), capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    return [line for line in r.stdout.split() if line]

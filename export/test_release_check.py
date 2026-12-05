@@ -257,5 +257,75 @@ class VerdictTests(unittest.TestCase):
         self.assertIsNone(self.rule(v, "frozen_source")["ok"])
 
 
+RUNS_PATH = "repos/opentomedb/opentome/actions/workflows/catalogue.yml/runs?event=workflow_dispatch&status=success&per_page=30"
+
+
+def fake_gh(runs, jobs):
+    """runs: [(id, head_sha, created_at)]; jobs: {id: publish step conclusion}."""
+    def gh_json(path):
+        if path == RUNS_PATH:
+            return {"workflow_runs": [{"id": i, "head_sha": sha, "created_at": at} for i, sha, at in runs]}
+        rid = int(path.split("/runs/")[1].split("/")[0])
+        return {"jobs": [{"name": "build", "steps": [{"name": "rebuild (every gate)", "conclusion": "success"},
+                                                      {"name": "publish", "conclusion": jobs[rid]}]},
+                         {"name": "report-failure", "steps": []}]}
+    return gh_json
+
+
+class LiveCommitTests(unittest.TestCase):
+    RUNS = [(2, "def", "2026-12-04T23:10:00Z"), (1, "abc", "2026-12-04T21:40:00Z")]
+    JOBS = {2: "skipped", 1: "success"}
+
+    def test_live_commit_found(self):
+        self.assertEqual(R.live_build_commit(fake_gh(self.RUNS, self.JOBS), "opentome-2026-12-04"), "abc")
+
+    def test_live_commit_label_next_day_ok(self):
+        self.assertEqual(R.live_build_commit(fake_gh(self.RUNS, self.JOBS), "opentome-2026-12-05"), "abc")
+
+    def test_live_commit_label_mismatch_none(self):
+        self.assertIsNone(R.live_build_commit(fake_gh(self.RUNS, self.JOBS), "opentome-2026-11-20"))
+
+    def test_live_commit_api_error_none(self):
+        def boom(path):
+            raise RuntimeError("rate limited")
+        self.assertIsNone(R.live_build_commit(boom, "opentome-2026-12-04"))
+
+    def test_live_commit_no_publishing_run_none(self):
+        self.assertIsNone(R.live_build_commit(fake_gh(self.RUNS, {2: "skipped", 1: "skipped"}),
+                                              "opentome-2026-12-04"))
+
+
+class PipelineCommitTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = self.tmp.name
+        self.git("init", "-q")
+        self.shas = [self.commit(p) for p in ("site/x", "tier0/y", "README.md")]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *args):
+        import subprocess
+        return subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                               "-c", "commit.gpgsign=false"] + list(args),
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, rel):
+        path = os.path.join(self.repo, rel)
+        os.makedirs(os.path.dirname(path) or self.repo, exist_ok=True)
+        with open(path, "w") as f:
+            f.write(rel)
+        self.git("add", rel)
+        self.git("commit", "-q", "-m", rel)
+        return self.git("rev-parse", "HEAD")
+
+    def test_pipeline_commits(self):
+        self.assertEqual(R.pipeline_commits(self.shas[0], self.shas[-1], self.repo), [self.shas[1]])
+
+    def test_pipeline_commits_unknown_base_none(self):
+        self.assertIsNone(R.pipeline_commits("0000000", self.shas[-1], self.repo))
+
+
 if __name__ == "__main__":
     unittest.main()
