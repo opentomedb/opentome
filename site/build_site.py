@@ -71,8 +71,9 @@ SOURCE_LEGEND = (
     "German, French and US national library records; <strong>publisher</strong> is the publisher's own page; "
     "<strong>openbd</strong> and <strong>openlibrary</strong> are those open databases; <strong>wikipedia</strong> "
     "is a Wikipedia article, including its citations of publisher pages; <strong>correction</strong> is a reviewed "
-    "correction in the repository; <strong>derived</strong> is worked out from other values, such as a planned "
-    "month. Where several sources agree, the strongest is named.")
+    "correction in the repository; <strong>derived</strong> means no source we read gives the value exactly as "
+    "shown, such as a planned month worked out from other values. Where several sources agree, the strongest is "
+    "named.")
 
 e = html.escape
 
@@ -447,13 +448,14 @@ def load_works(db_path):
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         lines, by_gcd = defaultdict(list), {}
-        for gcd, tid, work, name, lang, medium, pub, status, main, anilist in con.execute(
+        for gcd, tid, work, name, lang, medium, pub, status, main, anilist, omnibus in con.execute(
                 "SELECT gcd_series_id, tome_id, tome_work_id, name, language, medium, publisher, status, is_main,"
-                " anilist_id FROM series"):
+                " anilist_id, is_omnibus FROM series"):
             if not work:
                 continue
             ln = {"tome_id": tid, "name": name or "", "language": lang, "medium": medium, "publisher": pub,
-                  "status": status, "is_main": main, "anilist_id": anilist, "gcd_series_id": gcd, "volumes": []}
+                  "status": status, "is_main": main, "anilist_id": anilist, "gcd_series_id": gcd,
+                  "is_omnibus": omnibus, "volumes": []}
             lines[work].append(ln)
             by_gcd[gcd] = ln
         for gcd, num, date, raw, isbn, tid in con.execute(
@@ -484,10 +486,6 @@ def work_body(work_id, lines, sources):
     """The work page's template values (HTML). sources: {volume tome_id: {release_date, isbn13}} or {}."""
     lines = sorted(lines, key=_line_order)
     ja_main = [ln for ln in lines if ln["language"] == "ja" and ln["is_main"]]
-    anilist = next((ln["anilist_id"] for ln in ja_main if ln["anilist_id"]), None) or next(
-        (ln["anilist_id"] for ln in lines if ln["anilist_id"]), None)
-    anilist_html = (f'<a href="https://anilist.co/manga/{int(anilist)}">AniList {int(anilist)}</a>' if anilist
-                    else "No AniList id")
     sections = []
     for ln in lines:
         rows = []
@@ -501,18 +499,25 @@ def work_body(work_id, lines, sources):
             rows.append(f"<tr><td>{v['number']}</td>{cell(v['date'], src.get('release_date'))}"
                         f"{cell(v['isbn'], src.get('isbn13'))}</tr>")
         gap = ""
-        if ln["language"] != "ja" and ln["is_main"]:      # a sequel or spin-off line has no Japanese pair here
+        # Only a market's main line, numbered like the Japanese main line of its medium, is compared with it: a
+        # sequel or spin-off, an omnibus, or a line numbered its own way would list volumes it was never meant to
+        # have. Volume 0 is a special, not a gap.
+        if ln["language"] != "ja" and ln["is_main"] and not ln.get("is_omnibus"):
             ref = next((r for r in ja_main if r["medium"] == ln["medium"]), None)
-            if ref:
-                missing = {v["number"] for v in ref["volumes"]} - {v["number"] for v in ln["volumes"]}
+            ref_numbers = {v["number"] for v in ref["volumes"] if v["number"]} if ref else set()
+            own = {v["number"] for v in ln["volumes"] if v["number"]}
+            if ref and own <= ref_numbers:
+                missing = ref_numbers - own
                 if missing:
                     gap = (f'<p class="gaps">No {e(market_name(ln["language"] or ""))} edition recorded for '
                            f"Japanese volume{'s' if len(missing) > 1 else ''} {compact_ranges(missing)}.</p>")
         heading = " · ".join(x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
                                          ln["publisher"] or "") if x)
+        anilist = (f'<a href="https://anilist.co/manga/{int(ln["anilist_id"])}">AniList {int(ln["anilist_id"])}</a>'
+                   if ln["anilist_id"] else "")
         meta = " · ".join(x for x in (e(ln["name"]), e(ln["status"] or ""),
                                       f"<code>{e(ln['tome_id'] or '')}</code>",
-                                      "main line" if ln["is_main"] else "") if x)
+                                      "main line" if ln["is_main"] else "", anilist) if x)
         wrong = report_url("wrong-fact.yml", ln["tome_id"], ln["language"], f"[wrong fact] {ln['name']}")
         missing_url = report_url("missing-volume.yml", ln["tome_id"], ln["language"],
                                  f"[missing volume] {ln['name']}")
@@ -525,8 +530,10 @@ def work_body(work_id, lines, sources):
             f'<p class="report"><a href="{e(wrong)}">Report a wrong fact</a> · '
             f'<a href="{e(missing_url)}">Report a missing volume</a></p></section>')
     return {"work_name": e(work_name(lines)),
-            "work_meta": f"Work <code>{e(work_id)}</code> · {anilist_html}",
-            "sections": "\n".join(sections), "legend": SOURCE_LEGEND}
+            "work_meta": f"Work <code>{e(work_id)}</code>",
+            # no legend without labels: the live build has no pipeline DB to read sources from
+            "sections": "\n".join(sections),
+            "legend": f'<p class="source-note">{SOURCE_LEGEND}</p>' if sources else ""}
 
 
 def build(db_path, manifest_path, out_dir, sources=None):

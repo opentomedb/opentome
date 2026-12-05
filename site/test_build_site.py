@@ -13,9 +13,11 @@ sys.path.insert(0, HERE)
 import build_site as B  # noqa: E402
 
 
-def line(tome_id, name, language, numbers, medium="manga", is_main=1, anilist=None, work="w_a", gcd=None):
+def line(tome_id, name, language, numbers, medium="manga", is_main=1, anilist=None, work="w_a", gcd=None,
+         is_omnibus=0):
     return {"tome_id": tome_id, "name": name, "language": language, "medium": medium, "publisher": "Pub",
             "status": "ongoing", "is_main": is_main, "anilist_id": anilist, "gcd_series_id": gcd,
+            "is_omnibus": is_omnibus,
             "volumes": [{"number": n, "date": "2024-01-0%d" % (n % 9 + 1), "isbn": "97800000%05d" % n,
                          "tome_id": "v_%s_%d" % (tome_id, n)} for n in numbers]}
 
@@ -49,6 +51,34 @@ class WorkBodyTests(unittest.TestCase):
     def test_single_gap_is_singular(self):
         lines = [line("rl_j", "Kantera Minato", "ja", range(1, 4)), line("rl_e", "Lantern Harbor", "en", [1, 2])]
         self.assertIn("No English edition recorded for Japanese volume 3.", body_text("w_a", lines))
+
+    def test_no_gap_for_an_omnibus_line(self):
+        lines = [line("rl_j", "Kantera Minato", "ja", range(1, 11)),
+                 line("rl_e", "Lantern Harbor Omnibus", "en", range(1, 6), is_omnibus=1)]
+        self.assertNotIn("edition recorded", body_text("w_a", lines))
+
+    def test_no_gap_when_numbering_differs(self):
+        # a number the Japanese line lacks means the line is numbered its own way
+        lines = [line("rl_j", "Kantera Minato", "ja", range(1, 11)),
+                 line("rl_e", "Lantern Harbor", "en", [1, 2, 3, 50])]
+        self.assertNotIn("edition recorded", body_text("w_a", lines))
+
+    def test_volume_zero_is_not_a_gap(self):
+        lines = [line("rl_j", "Kantera Minato", "ja", range(0, 6)), line("rl_e", "Lantern Harbor", "en", [1, 2, 3])]
+        self.assertIn("No English edition recorded for Japanese volumes 4–5.", body_text("w_a", lines))
+
+    def test_no_legend_without_sources(self):
+        lines = [line("rl_e", "Lantern Harbor", "en", [1])]
+        self.assertEqual(B.work_body("w_a", lines, {})["legend"], "")
+        self.assertIn("derived", B.work_body("w_a", lines, {"v_rl_e_1": {"release_date": "dnb"}})["legend"])
+
+    def test_each_line_shows_its_own_anilist(self):
+        lines = [line("rl_m", "Kantera Minato", "ja", [1], anilist=5),
+                 line("rl_n", "Kantera Minato (novel)", "ja", [1], medium="light_novel", anilist=6)]
+        body = B.work_body("w_a", lines, {})
+        self.assertIn("anilist.co/manga/5", body["sections"])
+        self.assertIn("anilist.co/manga/6", body["sections"])
+        self.assertNotIn("anilist.co", body["work_meta"])
 
     def test_no_gap_for_a_non_main_line(self):
         # a sequel or spin-off line is not the Japanese main line's edition; comparing them invents gaps
@@ -92,14 +122,15 @@ def make_artifact(path):
         CREATE TABLE meta (key TEXT, value TEXT);
         CREATE TABLE series (gcd_series_id INTEGER, name TEXT, language TEXT, medium TEXT, publisher TEXT,
             status TEXT, volume_count INTEGER, dated_count INTEGER, anilist_id INTEGER, tome_id TEXT,
-            tome_work_id TEXT, is_main INTEGER);
+            tome_work_id TEXT, is_main INTEGER, is_omnibus INTEGER DEFAULT 0);
         CREATE TABLE volumes (gcd_series_id INTEGER, volume_number INTEGER, release_date TEXT,
             release_date_raw TEXT, isbn13 TEXT, tome_id TEXT);
     """)
     db.executemany("INSERT INTO meta VALUES (?,?)", [("gcd_dump", "opentome-2026-12-05"),
                                                      ("generated_at", "2026-12-05T00:00:00Z"),
                                                      ("attribution", "x"), ("licence", "y")])
-    db.executemany("INSERT INTO series VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
+    db.executemany("INSERT INTO series (gcd_series_id, name, language, medium, publisher, status, volume_count,"
+                   " dated_count, anilist_id, tome_id, tome_work_id, is_main) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
         (1, "Kantera Minato", "ja", "manga", "P", "ongoing", 3, 3, 5, "rl_j", "w_a", 1),
         (2, "Lantern Harbor", "en", "manga", "P", "ongoing", 1, 1, None, "rl_e", "w_a", 1)])
     db.executemany("INSERT INTO volumes VALUES (?,?,?,?,?,?)", [
