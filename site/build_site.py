@@ -663,23 +663,36 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
         editions.append(_edition_entry(ln, ref, as_of))
         own = _numbers(ln)
         missing = (_numbers(ref) - own) if ref else set()
-        top = max(own) if own else 0
-        internal, trailing = {n for n in missing if n < top}, {n for n in missing if n > top}
+        low, top = (min(own), max(own)) if own else (0, 0)
+        # a hole between recorded volumes is a row of its own (one per run); before the first or after the
+        # last recorded volume it is the sentence under the table
+        internal = sorted(n for n in missing if low < n < top)
+        outside = missing - set(internal)
+        runs = []
+        for n in internal:
+            if runs and n == runs[-1][-1] + 1:
+                runs[-1].append(n)
+            else:
+                runs.append([n])
         market = market_name(ln["language"] or "")
         items = [((v["number"] if v["number"] is not None else -1), 0, v) for v in ln["volumes"]]
-        items += [(n, 1, None) for n in internal]
+        items += [(run[0], 1, run) for run in runs]
+        texts = Counter(t for t in (_sources_text(sources.get(v["tome_id"]) or {}) for v in ln["volumes"]) if t)
+        common, n_common = texts.most_common(1)[0] if texts else ("", 0)
+        if n_common < 2 or n_common * 2 <= sum(texts.values()):
+            common = ""          # named once under the table only when most rows share it
         rows = []
         for number, is_gap, v in sorted(items, key=lambda t: (t[0], t[1])):
             if is_gap:
                 url = report_url("missing-volume.yml", ln["tome_id"], ln["language"],
                                  f"[missing volume] {ln['name']} {number}", volume=number)
-                rows.append(f'<tr class="gap"><td>{number}</td><td colspan="2">No {e(market)} edition recorded · '
-                            f'<a href="{e(url)}">Report a missing volume</a></td></tr>')
+                rows.append(f'<tr class="gap"><td>{compact_ranges(v)}</td><td colspan="2">No {e(market)} edition '
+                            f'recorded · <a href="{e(url)}">Report a missing volume</a></td></tr>')
                 continue
-            src = sources.get(v["tome_id"]) or {}
+            src_text = _sources_text(sources.get(v["tome_id"]) or {})
             sub = [x for x in (e(v.get("title") or ""),
                                f'{v["pages"]} pages' if v.get("pages") else "",
-                               f'<span class="src">{_sources_text(src)}</span>' if _sources_text(src) else "")
+                               f'<span class="src">{src_text}</span>' if src_text and src_text != common else "")
                    if x]
             cls = ' class="has-sub"' if sub else ""
             num = "" if v["number"] is None else v["number"]
@@ -687,7 +700,9 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
             if sub:
                 rows.append(f'<tr class="sub"><td></td><td colspan="2">{" · ".join(sub)}</td></tr>')
         gap = (f'<p class="gaps">No {e(market)} edition recorded for Japanese volume'
-               f"{'s' if len(trailing) > 1 else ''} {compact_ranges(trailing)}.</p>" if trailing else "")
+               f"{'s' if len(outside) > 1 else ''} {compact_ranges(outside)}.</p>" if outside else "")
+        if common:
+            gap = f'<p class="source-note">Unless a row names another, {common}.</p>' + gap
         anilist = (f'<a href="https://anilist.co/manga/{int(ln["anilist_id"])}">AniList {int(ln["anilist_id"])}</a>'
                    if ln["anilist_id"] else "")
         meta = " · ".join(x for x in (e(ln["name"]), e(ln["status"] or ""),

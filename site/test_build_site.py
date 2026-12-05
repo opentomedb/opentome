@@ -92,7 +92,7 @@ class WorkBodyTests(unittest.TestCase):
         text = body_text("w_a", lines)
         # an internal hole is a row of its own; the trailing run stays a sentence
         self.assertIn("No English edition recorded for Japanese volumes 8–9.", text)
-        self.assertEqual(text.count('class="gap"'), 3)
+        self.assertEqual(text.count('class="gap"'), 1)          # one row per run of missing volumes
 
     def test_single_gap_is_singular(self):
         lines = [line("rl_j", "Kantera Minato", "ja", range(1, 4)), line("rl_e", "Lantern Harbor", "en", [1, 2])]
@@ -159,10 +159,26 @@ class WorkBodyTests(unittest.TestCase):
     def test_internal_gap_row_with_volume_link(self):
         lines = [line("rl_j", "Kantera Minato", "ja", range(1, 7)), line("rl_e", "Lantern Harbor", "en", [1, 2, 5])]
         text = body_text("w_a", lines)
-        self.assertEqual(text.count('class="gap"'), 2)
+        self.assertEqual(text.count('class="gap"'), 1)
+        self.assertIn('<tr class="gap"><td>3–4</td>', text)
         self.assertIn("volume_number=3", text)
-        self.assertIn("volume_number=4", text)
         self.assertIn("No English edition recorded for Japanese volume 6.", text)
+
+    def test_leading_gap_goes_to_sentence(self):
+        lines = [line("rl_j", "Kantera Minato", "ja", range(1, 7)), line("rl_e", "Lantern Harbor", "en", [3, 4])]
+        text = body_text("w_a", lines)
+        self.assertNotIn('class="gap"', text)
+        self.assertIn("No English edition recorded for Japanese volumes 1–2, 5–6.", text)
+
+    def test_common_source_named_once(self):
+        lines = [line("rl_e", "Lantern Harbor", "en", [1, 2, 3])]
+        src = {"v_rl_e_1": {"release_date": "dnb", "isbn13": "dnb"}, "v_rl_e_2": {"release_date": "dnb", "isbn13": "dnb"},
+               "v_rl_e_3": {"release_date": "loc", "isbn13": "loc"}}
+        sections = B.work_body("w_a", lines, src, as_of=AS_OF)["sections"]
+        self.assertIn("Unless a row names another, source: dnb.", sections)
+        self.assertEqual(sections.count("source: dnb"), 1)
+        self.assertEqual(sections.count('<tr class="sub">'), 1)
+        self.assertIn("source: loc", sections)
 
     def test_editions_summary_links_sections(self):
         lines = [line("rl_j", "Kantera Minato", "ja", [1, 2]), line("rl_e", "Lantern Harbor", "en", [1])]
