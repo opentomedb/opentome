@@ -507,7 +507,7 @@ def work_body(work_id, lines, sources):
                 missing = {v["number"] for v in ref["volumes"]} - {v["number"] for v in ln["volumes"]}
                 if missing:
                     gap = (f'<p class="gaps">No {e(market_name(ln["language"] or ""))} edition recorded for '
-                           f"Japanese volumes {compact_ranges(missing)}.</p>")
+                           f"Japanese volume{'s' if len(missing) > 1 else ''} {compact_ranges(missing)}.</p>")
         heading = " · ".join(x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
                                          ln["publisher"] or "") if x)
         meta = " · ".join(x for x in (e(ln["name"]), e(ln["status"] or ""),
