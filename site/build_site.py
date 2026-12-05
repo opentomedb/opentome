@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the opentomedb.com site from the published catalogue.
 
-    python3 site/build_site.py <manga-metadata.sqlite> <version.json> <out-dir>
+    python3 site/build_site.py <manga-metadata.sqlite> <version.json> <out-dir> [--sources <pipeline db>]
 
 Every number on the site is read from the artifact at build time; every document
 is rendered from the repository's own Markdown (docs/, corrections/). Nothing is
@@ -17,6 +17,7 @@ import os
 import re
 import sqlite3
 import sys
+import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -60,6 +61,18 @@ ISSUE_FORMS = [
     ("New release line", "new-line.yml", "a whole edition is missing — a market, publisher or edition with no line at all"),
     ("Merge lines", "merge-lines.yml", "two entries are one release line, or two works are one work"),
 ]
+
+# Work pages (2026-12-05, private preview): the issue forms' market dropdown values, by line language.
+MARKET_FORM = {"en": "EN", "ja": "JP", "fr": "FR", "de": "DE", "ko": "KR", "it": "IT", "es": "ES", "pt-BR": "BR",
+               "zh": "CN", "zh-TW": "TW", "zh-HK": "HK"}
+LANG_ORDER = {"ja": 0, "en": 1, "fr": 2, "de": 3}
+SOURCE_LEGEND = (
+    "Sources name what OpenTome read: <strong>dnb</strong>, <strong>bnf</strong> and <strong>loc</strong> are the "
+    "German, French and US national library records; <strong>publisher</strong> is the publisher's own page; "
+    "<strong>openbd</strong> and <strong>openlibrary</strong> are those open databases; <strong>wikipedia</strong> "
+    "is a Wikipedia article, including its citations of publisher pages; <strong>correction</strong> is a reviewed "
+    "correction in the repository; <strong>derived</strong> is worked out from other values, such as a planned "
+    "month. Where several sources agree, the strongest is named.")
 
 e = html.escape
 
@@ -356,8 +369,10 @@ def browse_rows(rows, show_market):
         anilist = (f'<a href="https://anilist.co/manga/{r["anilist_id"]}">{r["anilist_id"]}</a>'
                    if r["anilist_id"] else "")
         market = f"<td>{e(market_name(r['language']))}</td>" if show_market else ""
+        name = (f'<a href="../w/{e(r["tome_work_id"])}/">{e(r["name"])}</a>' if r["tome_work_id"]
+                else e(r["name"]))
         out.append(
-            f"<tr><td>{e(r['name'])}</td>{market}<td>{e(medium_name(r['medium']))}</td>"
+            f"<tr><td>{name}</td>{market}<td>{e(medium_name(r['medium']))}</td>"
             f"<td>{r['volume_count']}</td><td>{r['dated_count']}</td>"
             f"<td>{e(r['publisher'] or '')}</td><td>{e(r['status'] or '')}</td>"
             f"<td>{e(r['tome_id'] or '')}</td><td>{anilist}</td></tr>")
@@ -406,7 +421,111 @@ def meta_html(meta):
             f'</tr></thead><tbody>{rows}</tbody></table></div>')
 
 
-def build(db_path, manifest_path, out_dir):
+def compact_ranges(numbers):
+    """Sorted unique ints -> "4–6, 9" (en dash)."""
+    nums = sorted(set(numbers))
+    runs, i = [], 0
+    while i < len(nums):
+        j = i
+        while j + 1 < len(nums) and nums[j + 1] == nums[j] + 1:
+            j += 1
+        runs.append(str(nums[i]) if i == j else f"{nums[i]}–{nums[j]}")
+        i = j + 1
+    return ", ".join(runs)
+
+
+def report_url(form, tome_id, language, title):
+    """An issue-form URL with the id, market and title filled in through the form's query parameters."""
+    url = ISSUE_FORM.format(form) + "&tome_id=" + urllib.parse.quote(tome_id or "", safe="")
+    if language in MARKET_FORM:
+        url += "&market=" + MARKET_FORM[language]
+    return url + "&title=" + urllib.parse.quote(title, safe="")
+
+
+def load_works(db_path):
+    """tome_work_id -> its lines, each with its volumes (date = release_date_raw, else release_date)."""
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        lines, by_gcd = defaultdict(list), {}
+        for gcd, tid, work, name, lang, medium, pub, status, main, anilist in con.execute(
+                "SELECT gcd_series_id, tome_id, tome_work_id, name, language, medium, publisher, status, is_main,"
+                " anilist_id FROM series"):
+            if not work:
+                continue
+            ln = {"tome_id": tid, "name": name or "", "language": lang, "medium": medium, "publisher": pub,
+                  "status": status, "is_main": main, "anilist_id": anilist, "gcd_series_id": gcd, "volumes": []}
+            lines[work].append(ln)
+            by_gcd[gcd] = ln
+        for gcd, num, date, raw, isbn, tid in con.execute(
+                "SELECT gcd_series_id, volume_number, release_date, release_date_raw, isbn13, tome_id FROM volumes"
+                " ORDER BY gcd_series_id, volume_number"):
+            if gcd in by_gcd:
+                by_gcd[gcd]["volumes"].append({"number": num, "date": raw or date, "isbn": isbn, "tome_id": tid})
+    finally:
+        con.close()
+    return lines
+
+
+def _line_order(ln):
+    lang = ln["language"] or ""
+    return (LANG_ORDER.get(lang, 4), lang, 0 if ln["is_main"] else 1, ln["name"].lower())
+
+
+def work_name(lines):
+    """The English main line's name, else the Japanese main line's, else the first line's."""
+    for lang in ("en", "ja"):
+        for ln in sorted(lines, key=_line_order):
+            if ln["language"] == lang and ln["is_main"]:
+                return ln["name"]
+    return sorted(lines, key=_line_order)[0]["name"]
+
+
+def work_body(work_id, lines, sources):
+    """The work page's template values (HTML). sources: {volume tome_id: {release_date, isbn13}} or {}."""
+    lines = sorted(lines, key=_line_order)
+    ja_main = [ln for ln in lines if ln["language"] == "ja" and ln["is_main"]]
+    anilist = next((ln["anilist_id"] for ln in ja_main if ln["anilist_id"]), None) or next(
+        (ln["anilist_id"] for ln in lines if ln["anilist_id"]), None)
+    anilist_html = (f'<a href="https://anilist.co/manga/{int(anilist)}">AniList {int(anilist)}</a>' if anilist
+                    else "No AniList id")
+    sections = []
+    for ln in lines:
+        rows = []
+        for v in ln["volumes"]:
+            src = sources.get(v["tome_id"]) or {}
+            rows.append(f"<tr><td>{v['number']}</td><td>{e(v['date'] or '—')}</td>"
+                        f"<td>{e(src.get('release_date') or '—')}</td><td>{e(v['isbn'] or '—')}</td>"
+                        f"<td>{e(src.get('isbn13') or '—')}</td></tr>")
+        gap = ""
+        if ln["language"] != "ja":
+            ref = next((r for r in ja_main if r["medium"] == ln["medium"]), None)
+            if ref:
+                missing = {v["number"] for v in ref["volumes"]} - {v["number"] for v in ln["volumes"]}
+                if missing:
+                    gap = (f'<p class="gaps">No {e(market_name(ln["language"] or ""))} edition recorded for '
+                           f"Japanese volumes {compact_ranges(missing)}.</p>")
+        heading = " · ".join(x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
+                                         ln["publisher"] or "") if x)
+        meta = " · ".join(x for x in (e(ln["name"]), e(ln["status"] or ""),
+                                      f"<code>{e(ln['tome_id'] or '')}</code>",
+                                      "main line" if ln["is_main"] else "") if x)
+        wrong = report_url("wrong-fact.yml", ln["tome_id"], ln["language"], f"[wrong fact] {ln['name']}")
+        missing_url = report_url("missing-volume.yml", ln["tome_id"], ln["language"],
+                                 f"[missing volume] {ln['name']}")
+        table = (f'<div class="table-wrap"><table class="volumes"><thead><tr><th>Vol</th><th>Date</th>'
+                 f"<th>Date source</th><th>ISBN</th><th>ISBN source</th></tr></thead>"
+                 f"<tbody>{''.join(rows)}</tbody></table></div>" if rows else
+                 '<p class="notice">No numbered volumes recorded.</p>')
+        sections.append(
+            f'<section class="line"><h2>{e(heading)}</h2><p class="meta">{meta}</p>{table}{gap}'
+            f'<p class="report"><a href="{e(wrong)}">Report a wrong fact</a> · '
+            f'<a href="{e(missing_url)}">Report a missing volume</a></p></section>')
+    return {"work_name": e(work_name(lines)),
+            "work_meta": f"Work <code>{e(work_id)}</code> · {anilist_html}",
+            "sections": "\n".join(sections), "legend": SOURCE_LEGEND}
+
+
+def build(db_path, manifest_path, out_dir, sources=None):
     meta, manifest, lines, volumes, dated, tables = load(db_path, manifest_path)
     build_label = meta.get("gcd_dump", "")
     if build_label != manifest.get("gcd_dump"):
@@ -504,12 +623,28 @@ def build(db_path, manifest_path, out_dir):
         market_rows="".join(index_rows), n_lines=fmt(len(lines)), n_markets=str(len(groups)),
         **common))
 
+    # one page per work (the private preview, 2026-12-05); listed as a count, not file by file
+    works = load_works(db_path)
+    n_work_pages = 0
+    for work_id, wlines in works.items():
+        page(out_dir, f"w/{work_id}/index.html", "work.html", f"OpenTomeDB — {work_name(wlines)}", "browse",
+             wide=True, **work_body(work_id, wlines, sources or {}), **common)
+        n_work_pages += 1
+
     for rel, size in written:
         print(f"{size:>10,}  {rel}")
-    print(f"{len(written)} files → {out_dir}  ({build_label})")
+    print(f"{n_work_pages:,} work pages under w/")
+    print(f"{len(written) + n_work_pages} files → {out_dir}  ({build_label})")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    args = sys.argv[1:]
+    src = None
+    if len(args) == 5 and args[3] == "--sources":
+        sys.path.insert(0, str(REPO_DIR / "export"))
+        import value_sources
+        src = value_sources.volume_sources(args[4], args[0])
+        args = args[:3]
+    if len(args) != 3:
         sys.exit(__doc__.strip().splitlines()[2].strip())
-    build(*sys.argv[1:])
+    build(*args, sources=src)
