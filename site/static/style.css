@@ -190,7 +190,38 @@ main.wide { max-width: calc(var(--wide) + 2 * var(--gutter)); }
 /* ---- tables ---- */
 
 .table-wrap { overflow-x: auto; margin: 0 0 1.2rem; max-width: 100%; }
-.volumes .src { display: block; color: var(--fg-muted); font-size: 0.8rem; }
+/* ---- work pages ---- */
+.work-head { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 1rem; align-items: start; margin-top: 1.6rem; }
+.work-head h1 { margin: 0 0 0.3rem; font-size: 1.6rem; }
+.poster, .title-card {
+  display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; object-fit: cover;
+  border: 1px solid var(--line); border-radius: 3px; background: var(--bg-inset);
+}
+.title-card { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.25rem; padding: 0.6rem; overflow: hidden; }
+.title-card::before { content: ""; width: 1.6rem; height: 3px; background: var(--accent); margin-bottom: auto; }
+.tc-title { font-weight: 600; font-size: 0.92rem; line-height: 1.15; overflow-wrap: anywhere; }
+.tc-author { font-size: 0.75rem; color: var(--fg-muted); line-height: 1.2; }
+.alt-title { font-size: 1.05rem; margin: 0 0 0.35rem; }
+.facts-line { margin: 0 0 0.35rem; }
+.also, .work-id { color: var(--fg-muted); font-size: 0.92rem; margin: 0 0 0.25rem; }
+.editions ul { list-style: none; padding: 0; margin: 0; }
+.editions li { margin: 0; padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
+.editions li > a { font-weight: 600; }
+.ed-facts { display: block; color: var(--fg-muted); font-size: 0.9rem; }
+.covers { overflow-x: auto; margin: 0.8rem 0 0.2rem; }
+.covers ul { display: flex; gap: 0.6rem; list-style: none; margin: 0; padding: 0 0 0.4rem; }
+.covers li { flex: 0 0 auto; width: 96px; margin: 0; text-align: center; font-size: 0.8rem; color: var(--fg-muted); }
+.covers img { display: block; width: 96px; height: 144px; object-fit: cover; margin-bottom: 0.2rem;
+  border: 1px solid var(--line); border-radius: 2px; background: var(--bg-inset); }
+.volumes tr.has-sub td { border-bottom: 0; padding-bottom: 0.1rem; }
+.volumes tr.sub td { padding-top: 0; font-size: 0.86rem; }
+.volumes .src { color: var(--fg-muted); }
+.volumes tr.gap td { color: var(--fg-muted); }
+@media (min-width: 640px) {
+  .work-head { grid-template-columns: 180px minmax(0, 1fr); gap: 1.6rem; }
+  .work-head h1 { font-size: 2.1rem; }
+  .tc-title { font-size: 1.2rem; }
+}
 .line { margin-top: 2rem; }
 .gaps, .report { margin: 0.4rem 0; }
 table {

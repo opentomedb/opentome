@@ -13,17 +13,25 @@ sys.path.insert(0, HERE)
 import build_site as B  # noqa: E402
 
 
+OL = "https://covers.openlibrary.org/b/id/%d.jpg"
+AS_OF = "2026-12-05"
+
+
 def line(tome_id, name, language, numbers, medium="manga", is_main=1, anilist=None, work="w_a", gcd=None,
-         is_omnibus=0):
-    return {"tome_id": tome_id, "name": name, "language": language, "medium": medium, "publisher": "Pub",
-            "status": "ongoing", "is_main": is_main, "anilist_id": anilist, "gcd_series_id": gcd,
-            "is_omnibus": is_omnibus,
-            "volumes": [{"number": n, "date": "2024-01-0%d" % (n % 9 + 1), "isbn": "97800000%05d" % n,
-                         "tome_id": "v_%s_%d" % (tome_id, n)} for n in numbers]}
+         is_omnibus=0, covers=None, titles=None, dates=None, author=None, year=None, mal=None, local_name=None,
+         status="ongoing", publisher="Pub"):
+    covers, titles, dates = covers or {}, titles or {}, dates or {}
+    return {"tome_id": tome_id, "name": name, "language": language, "medium": medium, "publisher": publisher,
+            "status": status, "is_main": is_main, "anilist_id": anilist, "gcd_series_id": gcd,
+            "is_omnibus": is_omnibus, "author": author, "year_began": year, "local_name": local_name,
+            "mal_id": mal,
+            "volumes": [{"number": n, "date": dates.get(n, "2024-01-0%d" % (n % 9 + 1)),
+                         "isbn": "97800000%05d" % n, "tome_id": "v_%s_%d" % (tome_id, n),
+                         "title": titles.get(n), "pages": None, "cover": covers.get(n)} for n in numbers]}
 
 
 def body_text(work_id, lines, sources=None):
-    return "\n".join(str(v) for v in B.work_body(work_id, lines, sources or {}).values())
+    return "\n".join(str(v) for v in B.work_body(work_id, lines, sources or {}, as_of=AS_OF).values())
 
 
 class HelperTests(unittest.TestCase):
@@ -38,6 +46,17 @@ class HelperTests(unittest.TestCase):
         for part in ("template=wrong-fact.yml", "tome_id=rl_a", "market=EN", "title=Lantern%20%26%20Harbor"):
             self.assertIn(part, url)
         self.assertNotIn("market=", B.report_url("wrong-fact.yml", "rl_a", "xx", "t"))
+        self.assertIn("volume_number=4", B.report_url("missing-volume.yml", "rl_a", "en", "t", volume=4))
+
+    def test_is_upcoming(self):
+        for date, want in (("2026-12-06", True), ("2026-12-05", False), ("2026-12", True), ("2026-11", False),
+                           ("2026", True), ("2025", False), ("2027-01", True), (None, False)):
+            self.assertEqual(B.is_upcoming(date, AS_OF), want, date)
+
+    def test_cover_size_only_on_openlibrary_ids(self):
+        self.assertEqual(B.cover_size(OL % 123, "M"), "https://covers.openlibrary.org/b/id/123-M.jpg")
+        jp = "https://cover.openbd.jp/9784000000000.jpg"
+        self.assertEqual(B.cover_size(jp, "M"), jp)
 
 
 class WorkBodyTests(unittest.TestCase):
@@ -46,7 +65,9 @@ class WorkBodyTests(unittest.TestCase):
                  line("rl_e", "Lantern Harbor", "en", [1, 2, 3, 7]),
                  line("rl_n", "Lantern Harbor (novel)", "ja", range(1, 20), medium="light_novel")]
         text = body_text("w_a", lines)
-        self.assertIn("No English edition recorded for Japanese volumes 4–6, 8–9.", text)
+        # an internal hole is a row of its own; the trailing run stays a sentence
+        self.assertIn("No English edition recorded for Japanese volumes 8–9.", text)
+        self.assertEqual(text.count('class="gap"'), 3)
 
     def test_single_gap_is_singular(self):
         lines = [line("rl_j", "Kantera Minato", "ja", range(1, 4)), line("rl_e", "Lantern Harbor", "en", [1, 2])]
@@ -69,16 +90,81 @@ class WorkBodyTests(unittest.TestCase):
 
     def test_no_legend_without_sources(self):
         lines = [line("rl_e", "Lantern Harbor", "en", [1])]
-        self.assertEqual(B.work_body("w_a", lines, {})["legend"], "")
-        self.assertIn("derived", B.work_body("w_a", lines, {"v_rl_e_1": {"release_date": "dnb"}})["legend"])
+        self.assertEqual(B.work_body("w_a", lines, {}, as_of=AS_OF)["legend"], "")
+        self.assertIn("derived", B.work_body("w_a", lines, {"v_rl_e_1": {"release_date": "dnb"}},
+                                             as_of=AS_OF)["legend"])
 
     def test_each_line_shows_its_own_anilist(self):
         lines = [line("rl_m", "Kantera Minato", "ja", [1], anilist=5),
                  line("rl_n", "Kantera Minato (novel)", "ja", [1], medium="light_novel", anilist=6)]
-        body = B.work_body("w_a", lines, {})
+        body = B.work_body("w_a", lines, {}, as_of=AS_OF)
         self.assertIn("anilist.co/manga/5", body["sections"])
         self.assertIn("anilist.co/manga/6", body["sections"])
-        self.assertNotIn("anilist.co", body["work_meta"])
+        self.assertIn("anilist.co/manga/5", body["work_head"])      # the original line's own id
+        self.assertNotIn("anilist.co/manga/6", body["work_head"])
+
+    def test_line_summary_latest_and_next(self):
+        ln = line("rl_e", "Lantern Harbor", "en", [1, 2, 3], dates={1: "2024-01-02", 2: "2025-05", 3: "2027-03"})
+        s = B.line_summary(ln, None, AS_OF)
+        self.assertEqual((s["recorded"], s["count"], s["of"]), ("1–3", 3, None))
+        self.assertEqual(s["latest"], (2, "2025-05"))
+        self.assertEqual(s["next"], (3, "2027-03"))
+        self.assertEqual(B.line_summary(ln, line("rl_j", "Kantera Minato", "ja", range(1, 6)), AS_OF)["of"], 5)
+
+    def test_poster_prefers_original_volume_one(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1, 2], covers={1: OL % 11})
+        en = line("rl_e", "Lantern Harbor", "en", [1, 2], covers={1: OL % 21, 2: OL % 22})
+        self.assertIn("b/id/11-L.jpg", B.work_body("w_a", [ja, en], {}, as_of=AS_OF)["poster"])
+        ja_bare = line("rl_j", "Kantera Minato", "ja", [1, 2])
+        self.assertIn("b/id/21-L.jpg", B.work_body("w_a", [ja_bare, en], {}, as_of=AS_OF)["poster"])
+        poster = B.work_body("w_a", [ja_bare, line("rl_e", "Lantern Harbor", "en", [1])], {}, as_of=AS_OF)["poster"]
+        self.assertIn('class="title-card"', poster)
+        self.assertIn("Lantern Harbor", poster)
+        self.assertNotIn("<img", poster)
+
+    def test_cover_strip_only_with_covers(self):
+        lines = [line("rl_e", "Lantern Harbor", "en", [1, 2, 3, 4], covers={1: OL % 1, 3: OL % 3}),
+                 line("rl_f", "Lanterne", "fr", [1])]
+        sections = B.work_body("w_a", lines, {}, as_of=AS_OF)["sections"]
+        self.assertEqual(sections.count("<img"), 2)
+        self.assertEqual(sections.count('loading="lazy"'), 2)
+        self.assertIn("2 of 4 volumes have a cover", sections)
+        self.assertEqual(sections.count('class="covers"'), 1)
+
+    def test_internal_gap_row_with_volume_link(self):
+        lines = [line("rl_j", "Kantera Minato", "ja", range(1, 7)), line("rl_e", "Lantern Harbor", "en", [1, 2, 5])]
+        text = body_text("w_a", lines)
+        self.assertEqual(text.count('class="gap"'), 2)
+        self.assertIn("volume_number=3", text)
+        self.assertIn("volume_number=4", text)
+        self.assertIn("No English edition recorded for Japanese volume 6.", text)
+
+    def test_editions_summary_links_sections(self):
+        lines = [line("rl_j", "Kantera Minato", "ja", [1, 2]), line("rl_e", "Lantern Harbor", "en", [1])]
+        body = B.work_body("w_a", lines, {}, as_of=AS_OF)
+        self.assertIn('href="#rl_e"', body["editions"])
+        self.assertIn('id="rl_e"', body["sections"])
+        self.assertIn("1 of 2", body["editions"])
+
+    def test_header_facts_and_also_on(self):
+        lines = [line("rl_j", "Kantera Minato", "ja", [1], anilist=5, mal=7, author="Aki Mori", year=2006,
+                      local_name="カンテラ港", status="completed"),
+                 line("rl_e", "Lantern Harbor", "en", [1])]
+        head = B.work_body("w_a", lines, {}, as_of=AS_OF)["work_head"]
+        for part in ("Aki Mori", "2006", "completed", "myanimelist.net/manga/7", "anilist.co/manga/5", "カンテラ港",
+                     "w_a"):
+            self.assertIn(part, head)
+
+    def test_title_and_sources_on_one_subline(self):
+        lines = [line("rl_e", "Lantern Harbor", "en", [1], titles={1: "Harbor Lights"})]
+        sections = B.work_body("w_a", lines, {"v_rl_e_1": {"release_date": "dnb", "isbn13": "loc"}},
+                               as_of=AS_OF)["sections"]
+        self.assertEqual(sections.count('<tr class="sub">'), 1)
+        self.assertIn("Harbor Lights", sections)
+        self.assertIn("date: dnb · ISBN: loc", sections)
+        same = B.work_body("w_a", lines, {"v_rl_e_1": {"release_date": "dnb", "isbn13": "dnb"}},
+                           as_of=AS_OF)["sections"]
+        self.assertIn("source: dnb", same)
 
     def test_no_gap_for_a_non_main_line(self):
         # a sequel or spin-off line is not the Japanese main line's edition; comparing them invents gaps
@@ -103,17 +189,18 @@ class WorkBodyTests(unittest.TestCase):
     def test_sources_shown_and_dash_without(self):
         lines = [line("rl_e", "Lantern Harbor", "en", [1])]
         with_src = body_text("w_a", lines, {"v_rl_e_1": {"release_date": "dnb", "isbn13": "loc"}})
-        # mobile-first: three columns; each source is a small line under its value
-        self.assertIn('<td>2024-01-02<span class="src">dnb</span></td>', with_src)
-        self.assertIn('<span class="src">loc</span>', with_src)
+        # mobile-first: three columns; the sources sit on one quiet line under the volume
+        self.assertIn("date: dnb · ISBN: loc", with_src)
+        self.assertIn("<td>2024-01-02</td>", with_src)
         self.assertNotIn("Date source", with_src)
         without = body_text("w_a", lines)
         self.assertNotIn('class="src"', without)
+        self.assertNotIn('<tr class="sub">', without)
         self.assertIn("<td>2024-01-02</td>", without)
 
     def test_heading_prefers_english_main(self):
         lines = [line("rl_j", "Kantera Minato", "ja", [1]), line("rl_e", "Lantern Harbor", "en", [1])]
-        self.assertEqual(B.work_body("w_a", lines, {})["work_name"], "Lantern Harbor")
+        self.assertEqual(B.work_body("w_a", lines, {}, as_of=AS_OF)["work_name"], "Lantern Harbor")
 
 
 def make_artifact(path):
@@ -122,9 +209,10 @@ def make_artifact(path):
         CREATE TABLE meta (key TEXT, value TEXT);
         CREATE TABLE series (gcd_series_id INTEGER, name TEXT, language TEXT, medium TEXT, publisher TEXT,
             status TEXT, volume_count INTEGER, dated_count INTEGER, anilist_id INTEGER, tome_id TEXT,
-            tome_work_id TEXT, is_main INTEGER, is_omnibus INTEGER DEFAULT 0);
+            tome_work_id TEXT, is_main INTEGER, is_omnibus INTEGER DEFAULT 0, author TEXT, year_began INTEGER,
+            local_name TEXT, mal_id INTEGER);
         CREATE TABLE volumes (gcd_series_id INTEGER, volume_number INTEGER, release_date TEXT,
-            release_date_raw TEXT, isbn13 TEXT, tome_id TEXT);
+            release_date_raw TEXT, isbn13 TEXT, tome_id TEXT, title TEXT, page_count INTEGER, cover_url TEXT);
     """)
     db.executemany("INSERT INTO meta VALUES (?,?)", [("gcd_dump", "opentome-2026-12-05"),
                                                      ("generated_at", "2026-12-05T00:00:00Z"),
@@ -133,7 +221,8 @@ def make_artifact(path):
                    " dated_count, anilist_id, tome_id, tome_work_id, is_main) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
         (1, "Kantera Minato", "ja", "manga", "P", "ongoing", 3, 3, 5, "rl_j", "w_a", 1),
         (2, "Lantern Harbor", "en", "manga", "P", "ongoing", 1, 1, None, "rl_e", "w_a", 1)])
-    db.executemany("INSERT INTO volumes VALUES (?,?,?,?,?,?)", [
+    db.executemany("INSERT INTO volumes (gcd_series_id, volume_number, release_date, release_date_raw, isbn13,"
+                   " tome_id) VALUES (?,?,?,?,?,?)", [
         (1, 1, "2024-01-05", "2024-01-05", "9780000000002", "v_1"), (1, 2, None, "2024-05", None, "v_2"),
         (1, 3, None, None, None, "v_3"), (2, 1, "2025-02-01", "2025-02-01", "9780000000019", "v_4")])
     db.commit()

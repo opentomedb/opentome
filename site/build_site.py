@@ -11,6 +11,7 @@ The changelog is the list of per-build releases on the mangarr-metadata reposito
 (tags `opentome-YYYY-MM-DD`). If the GitHub API cannot be reached the page is still
 written, with a one-line notice -- a deploy never fails over the changelog.
 """
+import datetime
 import html
 import json
 import os
@@ -435,34 +436,42 @@ def compact_ranges(numbers):
     return ", ".join(runs)
 
 
-def report_url(form, tome_id, language, title):
-    """An issue-form URL with the id, market and title filled in through the form's query parameters."""
+def report_url(form, tome_id, language, title, volume=None):
+    """An issue-form URL with the id, market, volume and title filled in through the form's query parameters."""
     url = ISSUE_FORM.format(form) + "&tome_id=" + urllib.parse.quote(tome_id or "", safe="")
     if language in MARKET_FORM:
         url += "&market=" + MARKET_FORM[language]
+    if volume is not None:
+        url += "&volume_number=%d" % volume
     return url + "&title=" + urllib.parse.quote(title, safe="")
 
 
 def load_works(db_path):
     """tome_work_id -> its lines, each with its volumes (date = release_date_raw, else release_date)."""
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    con.row_factory = sqlite3.Row
     try:
         lines, by_gcd = defaultdict(list), {}
-        for gcd, tid, work, name, lang, medium, pub, status, main, anilist, omnibus in con.execute(
+        for r in con.execute(
                 "SELECT gcd_series_id, tome_id, tome_work_id, name, language, medium, publisher, status, is_main,"
-                " anilist_id, is_omnibus FROM series"):
-            if not work:
+                " anilist_id, is_omnibus, author, year_began, local_name, mal_id FROM series"):
+            if not r["tome_work_id"]:
                 continue
-            ln = {"tome_id": tid, "name": name or "", "language": lang, "medium": medium, "publisher": pub,
-                  "status": status, "is_main": main, "anilist_id": anilist, "gcd_series_id": gcd,
-                  "is_omnibus": omnibus, "volumes": []}
-            lines[work].append(ln)
-            by_gcd[gcd] = ln
-        for gcd, num, date, raw, isbn, tid in con.execute(
-                "SELECT gcd_series_id, volume_number, release_date, release_date_raw, isbn13, tome_id FROM volumes"
-                " ORDER BY gcd_series_id, volume_number"):
-            if gcd in by_gcd:
-                by_gcd[gcd]["volumes"].append({"number": num, "date": raw or date, "isbn": isbn, "tome_id": tid})
+            ln = {"tome_id": r["tome_id"], "name": r["name"] or "", "language": r["language"],
+                  "medium": r["medium"], "publisher": r["publisher"], "status": r["status"],
+                  "is_main": r["is_main"], "anilist_id": r["anilist_id"], "gcd_series_id": r["gcd_series_id"],
+                  "is_omnibus": r["is_omnibus"], "author": r["author"], "year_began": r["year_began"],
+                  "local_name": r["local_name"], "mal_id": r["mal_id"], "volumes": []}
+            lines[r["tome_work_id"]].append(ln)
+            by_gcd[r["gcd_series_id"]] = ln
+        for r in con.execute(
+                "SELECT gcd_series_id, volume_number, release_date, release_date_raw, isbn13, tome_id, title,"
+                " page_count, cover_url FROM volumes ORDER BY gcd_series_id, volume_number"):
+            if r["gcd_series_id"] in by_gcd:
+                by_gcd[r["gcd_series_id"]]["volumes"].append(
+                    {"number": r["volume_number"], "date": r["release_date_raw"] or r["release_date"],
+                     "isbn": r["isbn13"], "tome_id": r["tome_id"], "title": r["title"], "pages": r["page_count"],
+                     "cover": r["cover_url"]})
     finally:
         con.close()
     return lines
@@ -482,37 +491,191 @@ def work_name(lines):
     return sorted(lines, key=_line_order)[0]["name"]
 
 
-def work_body(work_id, lines, sources):
-    """The work page's template values (HTML). sources: {volume tome_id: {release_date, isbn13}} or {}."""
+def is_upcoming(date, as_of):
+    """True unless the date is known to be on or before as_of: a month or a year that covers as_of is upcoming."""
+    if not date:
+        return False
+    today = as_of[:len(date)]
+    return date > today or (date == today and len(date) < 10)
+
+
+_OL_ID = re.compile(r"^(https?://covers\.openlibrary\.org/b/id/\d+)(?:-[SML])?\.jpg$")
+
+
+def cover_size(url, size):
+    """An Open Library id cover at a scaled size (S / M / L); any other host unchanged."""
+    m = _OL_ID.match(url or "")
+    return f"{m.group(1)}-{size}.jpg" if m else url
+
+
+def _numbers(ln):
+    return {v["number"] for v in ln["volumes"] if v["number"] and v["number"] > 0}
+
+
+def original_line(lines):
+    """The Japanese main line that began first (ties in display order), or None."""
+    ja = [ln for ln in lines if ln["language"] == "ja" and ln["is_main"]]
+    return min(ja, key=lambda ln: (ln.get("year_began") or 9999, _line_order(ln))) if ja else None
+
+
+def gap_reference(ln, ja_main):
+    """The Japanese main line this line is compared with, or None. Only a market's main, non-omnibus line,
+    numbered as a subset of the Japanese main line of its medium: a sequel, an omnibus or a line numbered its
+    own way would list volumes it was never meant to have. Volume 0 is a special and never counts."""
+    if ln["language"] == "ja" or not ln["is_main"] or ln.get("is_omnibus"):
+        return None
+    ref = next((r for r in ja_main if r["medium"] == ln["medium"]), None)
+    return ref if ref and _numbers(ln) <= _numbers(ref) else None
+
+
+def line_summary(ln, ref, as_of):
+    """Recorded numbers, count, of (the Japanese count when comparable), latest and next dated volume."""
+    nums = _numbers(ln)
+    dated = [v for v in ln["volumes"] if v["date"] and v["number"] is not None]
+    past = [v for v in dated if not is_upcoming(v["date"], as_of)]
+    future = [v for v in dated if is_upcoming(v["date"], as_of)]
+    latest = max(past, key=lambda v: (v["number"], v["date"])) if past else None
+    nxt = min(future, key=lambda v: (v["date"], v["number"])) if future else None
+    return {"recorded": compact_ranges(nums), "count": len(nums), "of": len(_numbers(ref)) if ref else None,
+            "latest": (latest["number"], latest["date"]) if latest else None,
+            "next": (nxt["number"], nxt["date"]) if nxt else None}
+
+
+def pick_poster(lines):
+    """Volume 1 of the original line if it has a cover, else the lowest-numbered covered volume of the first
+    line (display order) that has one; at the poster size. None when no volume has a cover."""
+    orig = original_line(lines)
+    if orig:
+        one = next((v for v in orig["volumes"] if v["number"] == 1 and v.get("cover")), None)
+        if one:
+            return cover_size(one["cover"], "L")
+    for ln in sorted(lines, key=_line_order):
+        covered = [v for v in ln["volumes"] if v.get("cover")]
+        if covered:
+            first = min(covered, key=lambda v: ((v["number"] or 0) < 1, v["number"] or 0))
+            return cover_size(first["cover"], "L")
+    return None
+
+
+_COVER_HOSTS = (("covers.openlibrary.org", "Open Library", "https://openlibrary.org/"),
+                ("cover.openbd.jp", "openBD", "https://openbd.jp/"))
+
+
+def _sources_text(src):
+    d, i = src.get("release_date"), src.get("isbn13")
+    if d and i and d == i:
+        return f"source: {e(d)}"
+    return " · ".join(x for x in (f"date: {e(d)}" if d else "", f"ISBN: {e(i)}" if i else "") if x)
+
+
+def _line_heading(ln, publisher_slugs):
+    pub = ln["publisher"] or ""
+    slug = (publisher_slugs or {}).get(pub)
+    pub_html = f'<a href="../../publishers/{e(slug)}/">{e(pub)}</a>' if slug else e(pub)
+    return " · ".join(x for x in (e(market_name(ln["language"] or "?")), e(medium_name(ln["medium"])), pub_html)
+                      if x)
+
+
+def _cover_strip(ln):
+    covered = [v for v in ln["volumes"] if v.get("cover")]
+    if not covered:
+        return ""
+    items = "".join(
+        f'<li><img src="{e(cover_size(v["cover"], "M"))}" alt="Volume {e(str(v["number"]))} cover" '
+        f'loading="lazy" decoding="async" width="96" height="144"><span>{e(str(v["number"]))}</span></li>'
+        for v in covered)
+    credits = [f'<a href="{url}">{name}</a>' for host, name, url in _COVER_HOSTS
+               if any(host in (v["cover"] or "") for v in covered)]
+    total = len(ln["volumes"])
+    note = (f'{len(covered)} of {total} volume{"s" if total != 1 else ""} have a cover'
+            + (f" (from {' and '.join(credits)})" if credits else "") + ".")
+    return f'<div class="covers"><ul>{items}</ul></div><p class="source-note">{note}</p>'
+
+
+def _edition_entry(ln, ref, as_of):
+    s = line_summary(ln, ref, as_of)
+    label = " · ".join(x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
+                                   ln["publisher"] or "") if x)
+    if s["count"]:
+        noun = "volume" if (s["of"] or s["count"]) == 1 else "volumes"
+        facts = [f'{s["count"]} of {s["of"]} {noun}: {s["recorded"]}' if s["of"]
+                 else f'{s["count"]} {noun}: {s["recorded"]}']
+    else:
+        facts = ["no numbered volumes recorded"]
+    if s["latest"]:
+        facts.append(f'latest {s["latest"][0]}, {s["latest"][1]}')
+    if s["next"]:
+        facts.append(f'next {s["next"][0]}, {s["next"][1]}')
+    elif (ln["status"] or "") == "ongoing":
+        facts.append("next: none dated")
+    return (f'<li><a href="#{e(ln["tome_id"] or "")}">{e(label)}</a>'
+            f'<span class="ed-facts">{e(" · ".join(facts))}</span></li>')
+
+
+def _work_head(work_id, lines, name):
+    orig = original_line(lines)
+    ordered = ([orig] if orig else []) + [ln for ln in sorted(lines, key=_line_order) if ln is not orig]
+
+    def first(key):
+        return next((ln[key] for ln in ordered if ln.get(key)), None)
+    local = (orig or {}).get("local_name") or ""
+    facts = [x for x in (first("author"), str(first("year_began") or ""),
+                         (orig or ordered[0]).get("status") or "") if x]
+    anilist, mal = first("anilist_id"), first("mal_id")
+    also = [x for x in (f'<a href="https://anilist.co/manga/{int(anilist)}">AniList</a>' if anilist else "",
+                        f'<a href="https://myanimelist.net/manga/{int(mal)}">MyAnimeList</a>' if mal else "") if x]
+    return "".join((
+        f"<h1>{e(name)}</h1>",
+        f'<p class="alt-title" lang="ja">{e(local)}</p>' if local and local != name else "",
+        f'<p class="facts-line">{e(" · ".join(facts))}</p>' if facts else "",
+        f'<p class="also">Also on {" · ".join(also)}</p>' if also else "",
+        f'<p class="work-id">Work <code>{e(work_id)}</code></p>'))
+
+
+def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
+    """The work page's template values (HTML). sources: {volume tome_id: {release_date, isbn13}} or {};
+    as_of: the build's date (YYYY-MM-DD), what "latest" and "next" are measured from."""
+    as_of = as_of or datetime.date.today().isoformat()
     lines = sorted(lines, key=_line_order)
     ja_main = [ln for ln in lines if ln["language"] == "ja" and ln["is_main"]]
-    sections = []
+    name = work_name(lines)
+    poster_url = pick_poster(lines)
+    author = next((ln["author"] for ln in lines if ln.get("author")), "")
+    poster = (f'<img class="poster" src="{e(poster_url)}" alt="Cover of {e(name)}" width="300" height="450" '
+              f'decoding="async">' if poster_url else
+              f'<div class="title-card" aria-hidden="true"><span class="tc-title">{e(name)}</span>'
+              + (f'<span class="tc-author">{e(author)}</span>' if author else "") + "</div>")
+    editions, sections = [], []
     for ln in lines:
+        ref = gap_reference(ln, ja_main)
+        editions.append(_edition_entry(ln, ref, as_of))
+        own = _numbers(ln)
+        missing = (_numbers(ref) - own) if ref else set()
+        top = max(own) if own else 0
+        internal, trailing = {n for n in missing if n < top}, {n for n in missing if n > top}
+        market = market_name(ln["language"] or "")
+        items = [((v["number"] if v["number"] is not None else -1), 0, v) for v in ln["volumes"]]
+        items += [(n, 1, None) for n in internal]
         rows = []
-        for v in ln["volumes"]:
+        for number, is_gap, v in sorted(items, key=lambda t: (t[0], t[1])):
+            if is_gap:
+                url = report_url("missing-volume.yml", ln["tome_id"], ln["language"],
+                                 f"[missing volume] {ln['name']} {number}", volume=number)
+                rows.append(f'<tr class="gap"><td>{number}</td><td colspan="2">No {e(market)} edition recorded · '
+                            f'<a href="{e(url)}">Report a missing volume</a></td></tr>')
+                continue
             src = sources.get(v["tome_id"]) or {}
-
-            def cell(value, label):
-                # mobile-first: the source is a small line under its value, not a column of its own
-                tag = f'<span class="src">{e(label)}</span>' if value and label else ""
-                return f"<td>{e(value or '—')}{tag}</td>"
-            rows.append(f"<tr><td>{v['number']}</td>{cell(v['date'], src.get('release_date'))}"
-                        f"{cell(v['isbn'], src.get('isbn13'))}</tr>")
-        gap = ""
-        # Only a market's main line, numbered like the Japanese main line of its medium, is compared with it: a
-        # sequel or spin-off, an omnibus, or a line numbered its own way would list volumes it was never meant to
-        # have. Volume 0 is a special, not a gap.
-        if ln["language"] != "ja" and ln["is_main"] and not ln.get("is_omnibus"):
-            ref = next((r for r in ja_main if r["medium"] == ln["medium"]), None)
-            ref_numbers = {v["number"] for v in ref["volumes"] if v["number"]} if ref else set()
-            own = {v["number"] for v in ln["volumes"] if v["number"]}
-            if ref and own <= ref_numbers:
-                missing = ref_numbers - own
-                if missing:
-                    gap = (f'<p class="gaps">No {e(market_name(ln["language"] or ""))} edition recorded for '
-                           f"Japanese volume{'s' if len(missing) > 1 else ''} {compact_ranges(missing)}.</p>")
-        heading = " · ".join(x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
-                                         ln["publisher"] or "") if x)
+            sub = [x for x in (e(v.get("title") or ""),
+                               f'{v["pages"]} pages' if v.get("pages") else "",
+                               f'<span class="src">{_sources_text(src)}</span>' if _sources_text(src) else "")
+                   if x]
+            cls = ' class="has-sub"' if sub else ""
+            num = "" if v["number"] is None else v["number"]
+            rows.append(f"<tr{cls}><td>{num}</td><td>{e(v['date'] or '—')}</td><td>{e(v['isbn'] or '—')}</td></tr>")
+            if sub:
+                rows.append(f'<tr class="sub"><td></td><td colspan="2">{" · ".join(sub)}</td></tr>')
+        gap = (f'<p class="gaps">No {e(market)} edition recorded for Japanese volume'
+               f"{'s' if len(trailing) > 1 else ''} {compact_ranges(trailing)}.</p>" if trailing else "")
         anilist = (f'<a href="https://anilist.co/manga/{int(ln["anilist_id"])}">AniList {int(ln["anilist_id"])}</a>'
                    if ln["anilist_id"] else "")
         meta = " · ".join(x for x in (e(ln["name"]), e(ln["status"] or ""),
@@ -523,16 +686,17 @@ def work_body(work_id, lines, sources):
                                  f"[missing volume] {ln['name']}")
         table = (f'<div class="table-wrap"><table class="volumes"><thead><tr><th>Vol</th><th>Date</th>'
                  f"<th>ISBN</th></tr></thead>"
-                 f"<tbody>{''.join(rows)}</tbody></table></div>" if rows else
+                 f"<tbody>{''.join(rows)}</tbody></table></div>" if ln["volumes"] else
                  '<p class="notice">No numbered volumes recorded.</p>')
         sections.append(
-            f'<section class="line"><h2>{e(heading)}</h2><p class="meta">{meta}</p>{table}{gap}'
+            f'<section class="line" id="{e(ln["tome_id"] or "")}"><h2>{_line_heading(ln, publisher_slugs)}</h2>'
+            f'<p class="meta">{meta}</p>{_cover_strip(ln)}{table}{gap}'
             f'<p class="report"><a href="{e(wrong)}">Report a wrong fact</a> · '
             f'<a href="{e(missing_url)}">Report a missing volume</a></p></section>')
-    return {"work_name": e(work_name(lines)),
-            "work_meta": f"Work <code>{e(work_id)}</code>",
-            # no legend without labels: the live build has no pipeline DB to read sources from
+    return {"work_name": e(name), "poster": poster, "work_head": _work_head(work_id, lines, name),
+            "editions": f'<section class="editions"><h2>Editions</h2><ul>{"".join(editions)}</ul></section>',
             "sections": "\n".join(sections),
+            # no legend without labels: the live build has no pipeline DB to read sources from
             "legend": f'<p class="source-note">{SOURCE_LEGEND}</p>' if sources else ""}
 
 
@@ -543,6 +707,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
         sys.exit(f"artifact label {build_label!r} != manifest label {manifest.get('gcd_dump')!r}")
     groups, small_markets = group_markets(lines)
     generated = meta.get("generated_at", "")
+    as_of = generated[:10] or datetime.date.today().isoformat()   # "latest" / "next" measured here
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -639,7 +804,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
     n_work_pages = 0
     for work_id, wlines in works.items():
         page(out_dir, f"w/{work_id}/index.html", "work.html", f"OpenTomeDB — {work_name(wlines)}", "browse",
-             wide=True, **work_body(work_id, wlines, sources or {}), **common)
+             wide=True, **work_body(work_id, wlines, sources or {}, as_of=as_of), **common)
         n_work_pages += 1
 
     for rel, size in written:
