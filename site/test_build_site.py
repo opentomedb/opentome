@@ -46,6 +46,12 @@ class WorkBodyTests(unittest.TestCase):
         text = body_text("w_a", lines)
         self.assertIn("No English edition recorded for Japanese volumes 4–6, 8–9.", text)
 
+    def test_no_gap_for_a_non_main_line(self):
+        # a sequel or spin-off line is not the Japanese main line's edition; comparing them invents gaps
+        lines = [line("rl_j", "Kantera Minato", "ja", range(1, 26)),
+                 line("rl_s", "Kantera Minato (Sequel)", "en", range(1, 13), is_main=0)]
+        self.assertNotIn("edition recorded", body_text("w_a", lines))
+
     def test_no_gap_without_ja_main(self):
         text = body_text("w_a", [line("rl_e", "Lantern Harbor", "en", [1, 2])])
         self.assertNotIn("edition recorded", text)

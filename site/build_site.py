@@ -501,7 +501,7 @@ def work_body(work_id, lines, sources):
             rows.append(f"<tr><td>{v['number']}</td>{cell(v['date'], src.get('release_date'))}"
                         f"{cell(v['isbn'], src.get('isbn13'))}</tr>")
         gap = ""
-        if ln["language"] != "ja":
+        if ln["language"] != "ja" and ln["is_main"]:      # a sequel or spin-off line has no Japanese pair here
             ref = next((r for r in ja_main if r["medium"] == ln["medium"]), None)
             if ref:
                 missing = {v["number"] for v in ref["volumes"]} - {v["number"] for v in ln["volumes"]}
