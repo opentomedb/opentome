@@ -113,17 +113,18 @@ def media_of(media):
                   key=lambda m: (MEDIUM_ORDER.index(m) if m in MEDIUM_ORDER else len(MEDIUM_ORDER), m))
 
 
-def medium_links(counts, current, href, with_all=True):
-    """A row of plain links -- All n · Manga n · Light novels n ... -- with the current one marked; href(medium)
-    (None = all) gives each target. Empty when there are fewer than two media to choose between."""
-    media = [m for m in media_of(counts) if counts[m]]
+def medium_links(counts, current, href, with_all=True, label="Medium"):
+    """A row of plain links -- All n · Manga n · Light novels n ... -- with the current one marked (listed even
+    when it has nothing); href(medium) (None = all) gives each target; label names the row for screen readers.
+    Empty when there are fewer than two media to choose between."""
+    media = media_of([m for m in counts if counts[m]] + [current])
     if len(media) < 2:
         return ""
     entries = ([(None, "All", sum(counts.values()))] if with_all else []) + [
-        (m, medium_plural(m), counts[m]) for m in media]
+        (m, medium_plural(m), counts.get(m, 0)) for m in media]
     cur = ' aria-current="page"'
-    links = [f'<a href="{e(href(m))}"{cur if m == current else ""}>{e(label)} {fmt(n)}</a>' for m, label, n in entries]
-    return f'<nav class="media" aria-label="Medium">{" · ".join(links)}</nav>'
+    links = [f'<a href="{e(href(m))}"{cur if m == current else ""}>{e(text)} {fmt(n)}</a>' for m, text, n in entries]
+    return f'<nav class="media" aria-label="{e(label)}">{" · ".join(links)}</nav>'
 
 
 def human_size(n):
@@ -809,23 +810,26 @@ def publisher_base(name):
     residue such as "Kodansha (" and "Enix (1997–2002)"; the name itself when nothing would be left."""
     s = name.strip()
     while True:
-        t = _TRAILING_NOTE.sub("", s)
+        t = re.sub(r"[\s/=,;:-]+$", "", _TRAILING_NOTE.sub("", s))
         if t == s:
             break
         s = t
-    s = re.sub(r"[\s/=,;:-]+$", "", s)
     return s or name.strip()
 
 
 def publisher_slugs(names):
     """Publisher name -> a URL slug of its base name: ASCII-folded, lowercase, non-alphanumeric runs as '-';
-    no ASCII letters -> p-<sha1 prefix of the base>. Names with one slug are one publisher (one page), so a
-    slug never depends on which other names exist. Empty names are skipped."""
+    p-<sha1 prefix of the base> when that is empty or folding would drop letters (NTTソルマーレ is not "ntt").
+    Names with one slug are one publisher (one page), so a slug never depends on which other names exist. Empty
+    names are skipped."""
     out = {}
     for name in {n for n in names if n}:
         base = publisher_base(name)
-        ascii_ = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode()
+        folded = unicodedata.normalize("NFKD", base)
+        ascii_ = folded.encode("ascii", "ignore").decode()
         slug = re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
+        if any(ord(c) > 127 and unicodedata.category(c).startswith("L") for c in folded):
+            slug = ""
         out[name] = slug or "p-" + hashlib.sha1(base.encode("utf-8")).hexdigest()[:8]
     return out
 
@@ -949,18 +953,18 @@ def publisher_page_html(editions, as_of):
         return _publisher_list(editions, as_of)
     nav = medium_links(Counter({m: len(by[m]) for m in media}), None, lambda m: "#" + medium_slug(m), with_all=False)
     parts = [f'<section class="editions" id="{e(medium_slug(m))}"><h2>{e(medium_plural(m))}</h2>'
-             f'{_publisher_list(by[m], as_of, wrap=False)}</section>' for m in media]
+             f'{_publisher_list(by[m], as_of, wrap=False, show_medium=False)}</section>' for m in media]
     if by[""]:
         parts.append(f'<section class="editions" id="other"><h2>Other</h2>{_publisher_list(by[""], as_of, wrap=False)}'
                      "</section>")
     return nav + "".join(parts)
 
 
-def _publisher_list(editions, as_of, wrap=True):
+def _publisher_list(editions, as_of, wrap=True, show_medium=True):
     rows = []
     for work_id, _name, ln in editions:
         s = line_summary(ln, None, as_of)
-        facts = [x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]),
+        facts = [x for x in (market_name(ln["language"] or "?"), medium_name(ln["medium"]) if show_medium else "",
                              f'{s["count"]} volume{"s" if s["count"] != 1 else ""}' if s["count"] else
                              "no numbered volumes",
                              f'latest dated {s["latest"][0]}, {s["latest"][1]}' if s["latest"] else "",
@@ -1074,7 +1078,8 @@ def build(db_path, manifest_path, out_dir, sources=None):
                 rows=browse_rows(srows, show_market=(code == "other")),
                 **common))
         index_rows.append(
-            f'<tr><td><a href="{e(fname)}">{e(label)}</a>{e(sub)}{medium_links(media, None, href, with_all=False)}'
+            f'<tr><td><a href="{e(fname)}">{e(label)}</a>{e(sub)}'
+            f'{medium_links(media, None, href, with_all=False, label=f"{label} by medium")}'
             f'</td><td>{fmt(len(rows))}</td><td>{fmt(n_vol)}</td><td>{fmt(n_dated)}</td></tr>')
     written.append(page(
         out_dir, "browse/index.html", "browse_index.html", "OpenTomeDB — Browse", "browse",

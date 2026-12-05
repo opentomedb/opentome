@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import re
+import shutil
 import unittest
 from pathlib import Path
 
@@ -29,6 +30,35 @@ def line(tome_id, name, language, numbers, medium="manga", is_main=1, anilist=No
             "volumes": [{"number": n, "date": dates.get(n, "2024-01-0%d" % (n % 9 + 1)),
                          "isbn": "97800000%05d" % n, "tome_id": "v_%s_%d" % (tome_id, n),
                          "title": titles.get(n), "pages": None, "cover": covers.get(n)} for n in numbers]}
+
+
+SEARCH_HARNESS = r"""
+const rows = JSON.parse(process.argv[2]), query = process.argv[3];
+const script = require('fs').readFileSync(0, 'utf8');
+function node() {
+  const n = {children: [], appendChild(c) { this.children.push(c); }, addEventListener() {}, _t: ''};
+  Object.defineProperty(n, 'textContent', {get() { return this._t; }, set(v) { this._t = v; this.children = []; }});
+  return n;
+}
+const els = {};
+global.document = {getElementById: id => els[id] || (els[id] = node()), createElement: node, querySelector: node};
+global.location = {search: '?q=' + encodeURIComponent(query)};
+global.fetch = () => Promise.resolve({json: () => rows});
+eval(script);
+setTimeout(() => console.log(JSON.stringify(els.results.children.map(li => li.children[0].href))), 0);
+"""
+
+
+def run_search(rows, query):
+    """The search page's own script, run under node against rows for ?q=query; the result links in order."""
+    page = (Path(HERE) / "templates" / "search.html").read_text(encoding="utf-8")
+    script = page[page.index("<script>") + len("<script>"):page.index("</script>")]
+    with tempfile.TemporaryDirectory() as tmp:
+        harness = os.path.join(tmp, "harness.js")
+        Path(harness).write_text(SEARCH_HARNESS, encoding="utf-8")
+        r = subprocess.run(["node", harness, json.dumps(rows), query], input=script,
+                           capture_output=True, text=True, check=True)
+    return json.loads(r.stdout)
 
 
 def body_text(work_id, lines, sources=None):
@@ -71,6 +101,19 @@ class SitePageTests(unittest.TestCase):
         self.assertEqual(len({slugs["講談社"], slugs["集英社"], slugs["("]}), 3)
         self.assertNotIn("", slugs)
 
+    def test_publisher_slug_hashes_names_with_non_latin_letters(self):
+        # a Latin prefix alone ("NTT") would hand two different publishers one page
+        slugs = B.publisher_slugs(["NTTソルマーレ (digital)", "NTTドコモ", "Kōdansha"])
+        self.assertTrue(slugs["NTTソルマーレ (digital)"].startswith("p-"))
+        self.assertNotEqual(slugs["NTTソルマーレ (digital)"], slugs["NTTドコモ"])
+        self.assertEqual(slugs["Kōdansha"], "kodansha")
+
+    def test_publisher_base_strips_notes_and_punctuation_in_any_order(self):
+        for name in ("Foo (bar) /", "Foo / (bar)", "Foo (bar) / (baz) ,"):
+            self.assertEqual(B.publisher_base(name), "Foo", name)
+        slugs = B.publisher_slugs(["Foo (bar) /", "Foo"])
+        self.assertEqual(slugs["Foo (bar) /"], slugs["Foo"])
+
     def test_publisher_groups_merge_spellings(self):
         works = {"w_a": [line("rl_a", "Copper Wren", "en", [1], publisher="Kodansha"),
                          line("rl_b", "Copper Wren Deluxe", "en", [1], is_main=0, publisher="Kodansha")],
@@ -102,10 +145,14 @@ class SitePageTests(unittest.TestCase):
         self.assertEqual(B.search_index(works),
                          [["w_a", "Lantern Harbor", "Kantera Minato", "Aki Mori", "manga, light novel"]])
 
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_search_haystack_excludes_media(self):
         # a query "manga" must not match every work: the haystack is name, other names and author only
-        script = (Path(HERE) / "templates" / "search.html").read_text(encoding="utf-8")
-        self.assertIn("fold(w.slice(1, 4).join(' '))", script)
+        rows = [["w_a", "Copper Wren", "Kantera", "Aki Mori", "manga"],
+                ["w_b", "Manga Hearts", "", "", "manga, light novel"]]
+        self.assertEqual(run_search(rows, "manga"), ["../w/w_b/"])
+        self.assertEqual(run_search(rows, "mori"), ["../w/w_a/"])
+        self.assertEqual(run_search(rows, "kantera wren"), ["../w/w_a/"])
 
     def test_medium_links(self):
         from collections import Counter
@@ -118,6 +165,19 @@ class SitePageTests(unittest.TestCase):
         self.assertIn('<a href="light-novel.html" aria-current="page">Light novels 3</a>', html)
         self.assertEqual(B.medium_links(Counter({"manga": 4, None: 1}), None, href), "")
         self.assertNotIn("All", B.medium_links(counts, None, href, with_all=False))
+        self.assertIn('aria-label="Medium"', html)
+        self.assertIn('aria-label="English by medium"',
+                      B.medium_links(counts, None, href, with_all=False, label="English by medium"))
+
+    def test_medium_links_marks_current_medium_with_nothing(self):
+        from collections import Counter
+        href = lambda m: "all.html" if m is None else B.medium_slug(m) + ".html"
+        html = B.medium_links(Counter({"manga": 3, "light_novel": 2}), "artbook", href)
+        self.assertIn('<a href="artbook.html" aria-current="page">Artbooks 0</a>', html)
+        self.assertIn('<a href="all.html">All 5</a>', html)
+        one = B.medium_links(Counter({"manga": 3}), "novel", href)
+        self.assertIn('aria-current="page">Novels 0</a>', one)
+        self.assertNotIn("Artbooks", B.medium_links(Counter({"manga": 3, "light_novel": 2}), None, href))
 
     def test_publisher_page_grouped_by_medium(self):
         mixed = [("w_a", "Copper Wren", line("rl_a", "Copper Wren", "en", [1])),
@@ -127,6 +187,10 @@ class SitePageTests(unittest.TestCase):
         self.assertLess(html.index('id="manga"'), html.index('id="light-novel"'))
         self.assertIn("<h2>Light novels</h2>", html)
         self.assertNotIn("<h2>", B.publisher_page_html(mixed[:1], AS_OF))
+        self.assertIn('<span class="ed-facts">English · 1 volume', html)
+        self.assertNotIn("English · manga", html)
+        self.assertNotIn("English · light novel", html)
+        self.assertIn("English · manga · 1 volume", B.publisher_page_html(mixed[:1], AS_OF))
 
     def test_upcoming_html_grouping(self):
         items = [{"date": d, "work_id": "w_a", "work": "Copper Wren", "line": "rl_a", "number": n, "language": "en",
@@ -460,6 +524,27 @@ class BuildTests(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_browse_index_labels_each_medium_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            index = Path(self._build(tmp), "browse", "index.html").read_text(encoding="utf-8")
+            self.assertIn('<nav class="media" aria-label="English by medium">', index)
+            self.assertNotIn('aria-label="Medium"', index)
+
+    def test_merged_spelling_links_to_one_publisher_page(self):
+        def digital(art):
+            db = sqlite3.connect(art)
+            db.execute("UPDATE series SET publisher='P (digital)' WHERE tome_id='rl_e'")
+            db.commit()
+            db.close()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._build(tmp, tweak=digital)
+            page = Path(out, "w", "w_a", "index.html").read_text(encoding="utf-8")
+            self.assertIn(">P (digital)</a>", page)
+            self.assertNotIn('href="../../publishers/p-', page)
+            self.assertEqual(page.count('href="../../publishers/p/"'), 3)
+            self.assertEqual(sorted(d.name for d in Path(out, "publishers").iterdir() if d.is_dir()), ["p"])
+            self.assertIn("P (digital)", Path(out, "publishers", "p", "index.html").read_text(encoding="utf-8"))
+
     def test_nav_has_search_and_upcoming(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(self._build(tmp), "index.html").read_text(encoding="utf-8")
@@ -467,9 +552,11 @@ class BuildTests(unittest.TestCase):
             self.assertLess(nav.index('browse/"'), nav.index('search/"'))
             self.assertLess(nav.index('search/"'), nav.index('upcoming/"'))
 
-    def _build(self, tmp):
+    def _build(self, tmp, tweak=None):
         art = os.path.join(tmp, "art.sqlite")
         make_artifact(art)
+        if tweak:
+            tweak(art)
         man = os.path.join(tmp, "version.json")
         with open(man, "w") as f:
             json.dump({"gcd_dump": "opentome-2026-12-05", "sha256": "0" * 64, "size": 1}, f)
