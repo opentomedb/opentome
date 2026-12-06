@@ -76,8 +76,8 @@ SOURCE_LEGEND = (
     "<strong>openbd</strong> and <strong>openlibrary</strong> are those open databases; <strong>wikipedia</strong> "
     "is a Wikipedia article, including its citations of publisher pages; <strong>correction</strong> is a reviewed "
     "correction in the repository; <strong>derived</strong> means no source we read gives the value exactly as "
-    "shown, such as a planned month worked out from other values. Where several sources agree, the strongest is "
-    "named.")
+    "shown, such as a day where the source we read gives only the month. Where several sources agree, the "
+    "strongest is named.")
 
 e = html.escape
 

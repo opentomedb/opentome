@@ -240,6 +240,11 @@ class WorkBodyTests(unittest.TestCase):
         lines = [line("rl_j", "Kantera Minato", "ja", range(0, 6)), line("rl_e", "Lantern Harbor", "en", [1, 2, 3])]
         self.assertIn("No English edition recorded for Japanese volumes 4–5.", body_text("w_a", lines))
 
+    def test_legend_does_not_call_a_planned_month_derived(self):
+        # review 2026-12-06: a planned month names the library that announced it (dnb / loc), never "derived"
+        self.assertNotIn("planned month", B.SOURCE_LEGEND)
+        self.assertIn("derived", B.SOURCE_LEGEND)
+
     def test_no_legend_without_sources(self):
         lines = [line("rl_e", "Lantern Harbor", "en", [1])]
         self.assertEqual(B.work_body("w_a", lines, {}, as_of=AS_OF)["legend"], "")
