@@ -154,6 +154,7 @@ suite measure     export/test_measure_fixture.py
 suite line_status export/test_line_status.py
 suite to_mangarr  export/test_to_mangarr.py
 suite "value sources" export/test_value_sources.py
+suite "wikidata anilist" export/test_wikidata_anilist.py
 suite "display names" export/test_display_names.py
 suite dnb         tier0/test_dnb.py
 suite "carried ids" tier0/test_carried_ids.py

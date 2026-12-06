@@ -1,11 +1,20 @@
 """Tests for export/wikidata_anilist.py. Run: python3 export/test_wikidata_anilist.py (no network; invented data)."""
+import csv
+import json
 import os
+import sqlite3
 import sys
+import tempfile
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault("ANILIST_OFFLINE", "1")
-os.environ.setdefault("WIKIDATA_OFFLINE", "1")
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+_CACHES = tempfile.mkdtemp(prefix="opentome-wd-")
+os.environ["ANILIST_OFFLINE"] = "1"
+os.environ["WIKIDATA_OFFLINE"] = "1"
+os.environ["ANILIST_CACHE"] = os.path.join(_CACHES, "anilist")
+os.environ["WIKIDATA_CACHE"] = os.path.join(_CACHES, "wikidata")
 import wikidata_anilist as W  # noqa: E402
 
 WORK = {"id": "w_k", "titles": ["Kuro Files", "クロファイル"], "year": 2015}
@@ -80,6 +89,130 @@ class Judge(unittest.TestCase):
         self.assertEqual(self.j([line("rl_ja", pinned=True), line("rl_fr", "Kuro Files (fr)", vols=8)]),
                          [("rl_fr", 900, "bound"), ("rl_ja", None, "pinned")])
 
+
+
+def statement(value, rank="normal"):
+    return {"mainsnak": {"datavalue": {"value": str(value)}}, "rank": rank}
+
+
+class Parse(unittest.TestCase):
+    def test_entities_keyed_by_the_asked_title(self):
+        resp = {"entities": {
+            "Q1": {"id": "Q1", "sitelinks": {"enwiki": {"title": "Kuro Files"}},
+                   "claims": {"P8731": [statement(900)]}},
+            "Q2": {"id": "Q2", "sitelinks": {"enwiki": {"title": "Kuro Gamble"}},
+                   "claims": {"P8731": [statement(901, "deprecated"), statement(902)]}},
+            "Q3": {"id": "Q3", "sitelinks": {"enwiki": {"title": "Kuro Quest (manga)"}}, "claims": {}},
+            "-1": {"site": "enwiki", "title": "Kuro Sample", "missing": ""}}}
+        got = W.parse_entities(resp, "enwiki", ["Kuro Files", "Kuro Gamble", "Kuro Quest", "Kuro Sample"])
+        self.assertEqual(got["Kuro Files"], {"qid": "Q1", "p8731": [["900", "normal"]]})
+        self.assertEqual(got["Kuro Gamble"]["p8731"], [["901", "deprecated"], ["902", "normal"]])
+        self.assertEqual(got["Kuro Sample"], {"qid": None, "p8731": []})
+        self.assertNotIn("Kuro Quest", got)                 # a redirect we cannot map: never guessed
+
+    def test_live_ids_drop_deprecated_and_non_numbers(self):
+        self.assertEqual(W.live_ids([["901", "deprecated"], ["902", "normal"], ["x", "normal"]]), [902])
+        self.assertEqual(W.live_ids([["5", "preferred"], ["6", "normal"]]), [5, 6])
+
+    def test_article_title_from_url(self):
+        self.assertEqual(W.article("https://en.wikipedia.org/wiki/Kuro_Files_(manga)"), ("enwiki", "Kuro Files (manga)"))
+        self.assertEqual(W.article("https://fr.wikipedia.org/wiki/D%C3%A9tective_Kuro"), ("frwiki", "Détective Kuro"))
+        self.assertIsNone(W.article("https://example.org/x"))
+
+
+def seed_wikidata(site, title, qid, values):
+    W._wd_put(site, title, {"qid": qid, "p8731": values})
+
+
+def seed_media(aid, title, year, fmt="MANGA", volumes=None):
+    W._media_put(aid, {"id": aid, "type": "MANGA", "format": fmt, "title": {"romaji": title, "english": None,
+                 "native": None}, "synonyms": [], "startDate": {"year": year}, "volumes": volumes})
+
+
+class Run(unittest.TestCase):
+    WORKS = [("w_a", "Kuro Files", 2015, "Kuro_Files"), ("w_b", "Kuro Gamble", None, "Kuro_Gamble"),
+             ("w_c", "Kuro Quest", 2015, "Kuro_Quest"), ("w_d", "Kuro Sample", 2015, "Kuro_Sample"),
+             ("w_e", "Kuro Bound", 2015, "Kuro_Bound")]
+    LINES = [  # tome_id, work, name, language, medium, vols, is_main, anilist_id
+        ("rl_a_ja", "w_a", "Kuro Files", "ja", "manga", 10, 1, None),
+        ("rl_a_fr", "w_a", "Kuro Files", "fr", "manga", 6, 1, None),
+        ("rl_a_side", "w_a", "Kuro Files Side", "ja", "manga", 2, 0, None),
+        ("rl_a_pin", "w_a", "Kuro Files", "de", "manga", 4, 1, None),
+        ("rl_b", "w_b", "Kuro Gamble", "ja", "manga", 5, 1, None),
+        ("rl_c", "w_c", "Kuro Quest", "ja", "manga", 5, 1, None),
+        ("rl_d", "w_d", "Kuro Sample", "ja", "manga", 5, 1, None),
+        ("rl_e1", "w_e", "Kuro Bound", "ja", "manga", 5, 1, 700),
+        ("rl_e2", "w_e", "Kuro Bound", "en", "manga", 5, 1, None)]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.art = os.path.join(self.tmp.name, "manga-metadata.sqlite")
+        self.pipe = os.path.join(self.tmp.name, "opentome.db")
+        a = sqlite3.connect(self.art)
+        a.executescript("""CREATE TABLE series (gcd_series_id INTEGER, tome_id TEXT, tome_work_id TEXT, name TEXT,
+                             language TEXT, medium TEXT, volume_count INTEGER, is_main INTEGER, anilist_id INTEGER);
+                           CREATE TABLE volumes (gcd_series_id INTEGER, release_date TEXT, release_date_raw TEXT);
+                           CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);""")
+        for i, (t, w, n, lang, med, v, main, aid) in enumerate(self.LINES):
+            a.execute("INSERT INTO series VALUES (?,?,?,?,?,?,?,?,?)", (i, t, w, n, lang, med, v, main, aid))
+        a.execute("INSERT INTO volumes VALUES (4, NULL, '2019-03')")          # w_b's only date: its start year
+        a.commit(); a.close()
+        p = sqlite3.connect(self.pipe)
+        p.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+        for w, title, year, slug in self.WORKS:
+            p.execute("INSERT INTO work(id,primary_title,year_started,created_at,updated_at) VALUES(?,?,?,'x','x')",
+                      (w, title, year))
+            p.execute("""INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at)
+                         VALUES('work',?,'first','x','wikipedia',?,'facts_only','x')""",
+                      (w, "https://en.wikipedia.org/wiki/" + slug))
+        p.commit(); p.close()
+        seed_wikidata("enwiki", "Kuro Files", "Q1", [["900", "normal"]])
+        seed_wikidata("enwiki", "Kuro Gamble", "Q2", [["901", "deprecated"], ["902", "normal"]])
+        seed_wikidata("enwiki", "Kuro Quest", "Q3", [["903", "normal"]])
+        seed_wikidata("enwiki", "Kuro Sample", "Q4", [["903", "normal"]])
+        seed_media(900, "Kuro Files", 2014)
+        seed_media(902, "Kuro Gamble", 2018)
+        seed_media(903, "Kuro Quest", 2015)
+        self.real_pins, W.unbind_pins = W.unbind_pins, lambda: {"rl_a_pin"}
+
+    def tearDown(self):
+        W.unbind_pins = self.real_pins
+        self.tmp.cleanup()
+
+    def ids(self):
+        a = sqlite3.connect(self.art)
+        try:
+            return dict(a.execute("SELECT tome_id, anilist_id FROM series"))
+        finally:
+            a.close()
+
+    def report(self):
+        with open(os.path.join(self.tmp.name, "wikidata-anilist.tsv"), encoding="utf8") as f:
+            return {r["tome_id"]: r["verdict"] for r in csv.DictReader(f, delimiter="\t")}
+
+    def test_binds_only_passing_null_main_lines_and_records_the_source(self):
+        before = self.ids()
+        counts = W.run(self.art, self.pipe)
+        after = self.ids()
+        self.assertEqual({t for t in after if after[t] != before[t]}, {"rl_a_ja", "rl_a_fr", "rl_b"})
+        self.assertEqual((after["rl_a_ja"], after["rl_a_fr"], after["rl_b"]), (900, 900, 902))
+        self.assertEqual(after["rl_e1"], 700)
+        a = sqlite3.connect(self.art)
+        meta = json.loads(a.execute("SELECT value FROM meta WHERE key='anilist_wikidata'").fetchone()[0])
+        a.close()
+        self.assertEqual(meta, {"rl_a_fr": "Q1", "rl_a_ja": "Q1", "rl_b": "Q2"})
+        self.assertEqual(self.report(), {"rl_a_ja": "bound", "rl_a_fr": "bound", "rl_a_pin": "pinned",
+                                         "rl_b": "bound", "rl_c": "taken", "rl_d": "taken"})
+        self.assertEqual(counts["bound"], 3)
+
+    def test_dry_run_writes_the_report_only(self):
+        before = self.ids()
+        W.run(self.art, self.pipe, dry_run=True)
+        self.assertEqual(self.ids(), before)
+        a = sqlite3.connect(self.art)
+        self.assertIsNone(a.execute("SELECT value FROM meta WHERE key='anilist_wikidata'").fetchone())
+        a.close()
+        self.assertEqual(self.report()["rl_a_ja"], "bound")
 
 if __name__ == "__main__":
     unittest.main()
