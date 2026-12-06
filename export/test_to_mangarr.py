@@ -562,6 +562,13 @@ def run():
        json.loads(sqlite3.connect(mr["path"]).execute(
            "SELECT value FROM meta WHERE key='round_c_merges'").fetchone()[0]),
        [["rl_gone", "rl_mg", "extend", "T", "The Water Magician (Tomes 4-6)"]])
+    rh = rc_export(True, [("w_t", "Kuro Files"), ("w_f", "Kuro Sample (1re partie)")],
+                   [("rl_x", "w_t", "manga", "FR", "Kuro Sample (1re partie)", 2), ("rl_t", "w_t", "manga", "JP", "Kuro Files", 3)],
+                   setup=lambda d: d.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('roundc:rehomed',?)",
+                                             (json.dumps([["rl_x", "w_f", "w_t", "rule"]]),)))
+    eq("round C artifact meta round_c_rehomed: [line, the work it now belongs to] (kind X re-homes, for the carry)",
+       json.loads((sqlite3.connect(rh["path"]).execute(
+           "SELECT value FROM meta WHERE key='round_c_rehomed'").fetchone() or ["null"])[0]), [["rl_x", "w_t"]])
     # build 2: the candidate is gone from the carry's series; its name comes from the carry's round_c_merges
     m2 = rc_export(True, [("w_wm", "The Water Magician (novel series)")],
                    [("rl_mg", "w_wm", "manga", "EN", "The Water Magician (novel series) (Part 1)", 6)],

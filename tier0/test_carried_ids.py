@@ -35,12 +35,12 @@ def catalogue(name, works):
     path = os.path.join(TMP, name + ".db")
     db = sqlite3.connect(path)
     db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
-    for key, title, lines in works:
+    for key, title, lines, *more in works:
         recs = [{"volume": n, "line": line, "medium": med,
                  "markets": {"original": {"market": market, "isbn13": isbn, "date": date,
                                           "date_precision": "day" if date else None}}}
                 for market, med, line, vols in lines for n, isbn, date in vols]
-        load(db, title, recs, work_key=key)
+        load(db, title, recs, work_key=key, titles=more[0] if more else None)
     db.commit()
     db.close()
     return path
@@ -1010,6 +1010,27 @@ eq("round C extend, no ISBNs: the tail's integer resolves through old_series_id"
    (tail_int, A_.execute("SELECT gcd_series_id FROM series WHERE tome_id=?", (g_main,)).fetchone()[0]))
 C_.close(); A_.close()
 eq("round C extend, no ISBNs: the carried-id gate passes", ids_ok(g_art, g_carry), [])
+
+# ---- kind X (tier0/cross_work.py): a French part article's work folds into the work it is a part of -----
+# its Japanese line duplicates the target's and merges; its French line re-homes (same id, no redirect); the
+# fragment work, now without lines, redirects to the work holding its volumes' ISBNs (strict majority)
+FK, TK, PART = "fr:Liste des chapitres de Kuro Sample (1re partie)", "en:List of Kuro Files chapters", "Kuro Sample (1re partie)"
+x_works = [(FK, PART, [("JP", "manga", PART, vols(70, 40)), ("FR", "manga", PART, vols(71, 40))],
+            {"fr": "Liste des chapitres de " + PART}),
+           (TK, "Kuro Files", [("JP", "manga", "Kuro Files", vols(70, 41))], {"en": "Kuro Files", "fr": "Kuro Sample", "ja": "クロ"})]
+x_carry = artifact(catalogue("xk1", x_works))
+x_after = catalogue("xk2", x_works)
+RC.run(x_after)
+db = sqlite3.connect(x_after)
+xrep = K.redirects(db, x_carry, excluded=set())
+red = lambda o: db.execute("SELECT new_id, entity, reason FROM id_redirect WHERE old_id=?", (o,)).fetchone()
+x_jf, x_ff, x_jt = rl(FK, "JP", PART), rl(FK, "FR", PART), rl(TK, "JP", "Kuro Files")
+eq("kind X: the fragment's Japanese line -> the target's (duplicate_merge)", red(x_jf), (x_jt, "release_line", "duplicate_merge"))
+eq("kind X: the re-homed French line keeps its id (no redirect)", red(x_ff), None)
+eq("kind X: the fragment work -> the target work", red(_id("w_", FK))[:2], (_id("w_", TK), "work"))
+eq("kind X: no orphans, nothing ambiguous", (xrep["orphans"], xrep["ambiguous"]), ([], []))
+db.close()
+eq("kind X: the carried-id gate passes", ids_ok(artifact(x_after, x_carry), x_carry), [])
 
 # ---- no carry: nothing to do ---------------------------------------------------------------------
 db = sqlite3.connect(after)

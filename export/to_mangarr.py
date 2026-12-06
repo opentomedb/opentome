@@ -1469,6 +1469,11 @@ def export(src_path, out_path, carry_ids_from=None):
     round_c_merges = json.dumps(sorted([d[0], d[1], d[3], d[2], cand_name(d[0])] for d in json.loads(
         (src.execute("SELECT value FROM meta WHERE key='roundc:merged'").fetchone() or ["[]"])[0])
         if d[3] in ("extend", "duplicate")))
+    # tier0/round_c_merge.py kind X (an edition under two works): [line, the work it now belongs to] for each
+    # line moved onto another work with its id kept, carried so the next build re-homes it by id even when the
+    # titles stop naming the target (tier0/round_c_merge.read_carry_rehomed)
+    round_c_rehomed = json.dumps(sorted([d[0], d[2]] for d in json.loads(
+        (src.execute("SELECT value FROM meta WHERE key='roundc:rehomed'").fetchone() or ["[]"])[0])))
     # carried merges this build refused (verdict carry-conflict): the candidate ships again on purpose, so
     # export/test_artifact.py's re-ship gate exempts exactly these ids -- [candidate, target, reason]
     round_c_conflicts = json.dumps(sorted([d[0], d[1], d[7] if len(d) > 7 else ""] for d in json.loads(
@@ -1561,6 +1566,7 @@ def export(src_path, out_path, carry_ids_from=None):
       + ([("merged_lines", merged_lines)] if merged_lines != "[]" else []) \
       + ([("round_c_merges", round_c_merges)] if round_c_merges != "[]" else []) \
       + ([("round_c_conflicts", round_c_conflicts)] if round_c_conflicts != "[]" else []) \
+      + ([("round_c_rehomed", round_c_rehomed)] if round_c_rehomed != "[]" else []) \
       + ([("round_c_names", round_c_names)] if DISPLAY_NAMES else []) \
       + [("alias_policy", ALIAS_POLICY)]:
         # dnb_degraded / loc_degraded / bnf_degraded: the source failed during this build's refresh --
