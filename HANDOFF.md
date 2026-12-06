@@ -1,5 +1,49 @@
 # HANDOFF — OpenTome
 
+## 2026-12-06 (17) — Catalogue cleanup part B (duplicate works) PUBLISHED (opentome-2026-12-06 re-published, sha d7e87a68)
+
+Nick's go for the cleanup ("go with your pick first") covered part B; the design went through the moderated
+Grok + Gemini debate first (verdict in claude-tools/debate/runs/opentome-duplicate-works/verdict.md).
+**Shipped** (main b6e6c66..9c98600; branch CI 47699579319 green, publish run 47701286468, same gates):
+- Round C kind X (tier0/cross_work.py plans, tier0/round_c_merge.py applies at stage 4c2, before T): an edition
+  listed under two works, with a title witness (shared ISBNs alone never merge). Fragment = a one-language work
+  whose reduced title is a title of exactly one multi-language work: duplicate lines merge, the rest re-home with
+  their ids, all or nothing. Section = a parent-list line naming another work with exactly one same-edition line
+  there: merges, and its same-named other-market twins re-home to the spin-off (held `twins` if it has that
+  market). Emptied works are deleted and redirected; their titles become aliases. Recorded as roundc:merged
+  kind X + roundc:rehomed, carried in artifact meta `round_c_rehomed`, replayed next build.
+- French "(Ne partie)": kind T extends a base line with a part (never duplicates it), kind C chains parts, the
+  display drops only a first-part qualifier.
+- Result: 58 merged, 35 re-homed, 5 held (one `carried`, four `no-duplicate-line`: DBZ, Dogs B&C, Danmachi
+  Sword Oratoria, Gate). 13,348 -> 13,284 lines, 5,085 -> 5,069 works, 16 work redirects (every French part work
+  -> its series). FR Détective Conan one line 1-107, One Piece 1-115, Naruto 1-72 completed (was stalled), Fairy
+  Tail 1-63. Carried ids lost 0, moved 41 of 500; library gate ok; newly stalled 0; all 77 lines bound in Mangarr
+  present, none retired or moved. Release check (shadow) would_hold: code 7, merged 814, rekeyed 225 (expected).
+- ISBNs on 2+ works: 1,289 -> 539; work pairs 165 -> 127 (3+ shared: 75 -> 38; 1-2 shared: 90 -> 89, out of scope).
+- Mangarr MetadataUpdate 500028 (21:13:56Z) on d7e87a68; FlightLog 15:14 CST, backup
+  `mangarr-metadata-dupworks-20261206/` (this morning's 4c9270d7 file).
+**CI history worth keeping:** run 1 failed the audit (emptied works with 0 lines -> now deleted); run 2 failed 8c
+(origin mismatches from section twins pinned into another work -> twins re-home; E1 learned re-homes); run 3
+showed 2 newly stalled FR chains (the carried-pair hold was too blunt -> it now holds only a group that would
+separate a carried same-work pair; tests "pairs: ..." in tier0/test_cross_work.py, each mutation-checked).
+**Rulings (cost if wrong):** adoption rule not built (a future spin-off line re-keys a shipped section id via
+redirect); only a first part is stripped from display (a chain whose lowest part is the 2e keeps "(2e partie)");
+same_edition counts only numbers both lines carry, swaps tolerated (a section with many extra numbers merges,
+guarded by the witness); twins re-home rather than hold (14 FR/EN lines moved to spin-off works, ids kept);
+carried pairs move together or the group holds (AoT JP "Junior High" stays a duplicate in AoT for now); no
+separate build-only run on main (the branch run built the same commit; the publish run re-gates).
+**Deferred minors:** M1 no arc_split refusal on X candidates; M2 a re-home could create two same-named lines in
+a group (export gate fails loudly); M3 read_carry_rehomed lacks read_carry's malformed-meta guard; M4 display
+strips "1ère partie" but round C doesn't parse it; M5 no two-call (--names then --resolved) stage test; M6 X
+re-homes/held only printed (no report rows, held list capped at 10); M7 a carried X merge with a gone target is
+skipped silently.
+**Follow-ups:** build_corpus.work_title reads "Liste des chapitres et épisodes d'Aria" as "et épisodes d'Aria"
+(a work is named that); FR "Attack on Titan (Lost Girls)" lost its status (completed -> none: it is now the main
+line of the Lost Girls work, which has no infobox status); JA rl_331fc22742a3 (held section) no longer carries
+JH's AniList 66535 (the JH work's own JA line does); Dogs B&C held at 4c2 (raw rows differ).
+**Waiting on Nick:** series pages live (recommend yes, after the redirect pages, built on the preview 5768e24)?
+AniList ids with the stricter check (recommend yes, first run reviewed)? Neither started.
+
 ## 2026-12-06 (16) — Catalogue cleanup part A PUBLISHED (opentome-2026-12-06, sha 4c9270d7); part B drafted
 
 Nick: "What's next?" -> I picked the catalogue cleanup -> "go with your pick first".
