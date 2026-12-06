@@ -462,6 +462,10 @@ D = sqlite3.connect(p)
 eq("X fragment: the re-homed French line pairs with the target's Japanese line (origin_line)",
    D.execute("SELECT value FROM claim WHERE entity='release_line' AND entity_id=? AND field='origin_line'", (fr_f,)).fetchone(), (jp_t,))
 eq("X fragment: the fragment work has no lines left", D.execute("SELECT COUNT(*) FROM release_line WHERE work_id=?", (w_f,)).fetchone(), (0,))
+eq("X fragment: the emptied fragment work is removed with its titles (the audit fails a work with no lines)",
+   [D.execute("SELECT COUNT(*) FROM %s WHERE %s=?" % t, (w_f,)).fetchone()[0] for t in (("work", "id"), ("work_title", "work_id"))],
+   [0, 0])
+eq("X fragment: the target work stays", D.execute("SELECT COUNT(*) FROM work WHERE id=?", (w_t,)).fetchone(), (1,))
 D.close()
 eq("X fragment: the re-home is recorded", meta_of(p, "roundc:rehomed"), [[fr_f, w_f, w_t, "rule"]])
 

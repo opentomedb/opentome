@@ -277,13 +277,17 @@ def cross_work_step(c, carried, carry_rehomed):
     line_of = lambda rid: c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (rid,)).fetchone()
     work_exists = lambda w: c.execute("SELECT 1 FROM work WHERE id=?", (w,)).fetchone() is not None
 
+    emptied_from = []
+
     def merge(cand, target, source):
+        emptied_from.append(line_of(cand)[0])
         moved, dropped = merge_line(c, cand, target)
         gone.add(cand)
         recs.append([cand, target, "X", "duplicate", moved, dropped, source])
 
     def rehome(rid, work, source):
         frm = line_of(rid)[0]
+        emptied_from.append(frm)
         c.execute("UPDATE release_line SET work_id=? WHERE id=?", (work, rid))
         rows.append([rid, frm, work, source])
 
@@ -316,6 +320,18 @@ def cross_work_step(c, carried, carry_rehomed):
     for act in actions:
         if act[0] == "rehome" and line_of(act[1]) and line_of(act[1])[0] != act[2]:
             rehome(act[1], act[2], "rule")
+    # a work this step emptied is gone (tier2/audit.py fails a work with no lines; stage 7b's work vote
+    # redirects its id to the work now holding its volumes); fragments carry no chapters, ids or claims
+    left = {w for (w,) in c.execute("SELECT DISTINCT work_id FROM release_line")}
+    for w in sorted(set(emptied_from) - left):
+        for t, col in (("claim", "entity_id"), ("override", "entity_id"), ("external_id", "entity_id")):
+            if _table(c, t):
+                c.execute("DELETE FROM %s WHERE entity='work' AND %s=?" % (t, col), (w,))
+        for t, where in (("work_title", "work_id=?"), ("chapter", "work_id=?"),
+                         ("work_relation", "from_work_id=? OR to_work_id=?")):
+            if _table(c, t):
+                c.execute("DELETE FROM %s WHERE %s" % (t, where), (w,) * where.count("?"))
+        c.execute("DELETE FROM work WHERE id=?", (w,))
     return recs, rows, held
 
 
