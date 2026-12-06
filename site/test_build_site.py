@@ -569,6 +569,35 @@ class BuildTests(unittest.TestCase):
             B.releases = real
         return out
 
+    def test_retired_work_id_gets_a_page_that_redirects_to_its_successor(self):
+        def tweak(art):
+            db = sqlite3.connect(art)
+            db.execute("CREATE TABLE id_redirect (old_tome_id TEXT, new_tome_id TEXT, entity TEXT, reason TEXT)")
+            db.executemany("INSERT INTO id_redirect VALUES (?,?,?,?)", [
+                ("w_old", "w_a", "work", "duplicate_merge"),     # retired into a present work: a page
+                ("w_lost", "w_absent", "work", "correction"),    # its target is not in this build: none
+                ("rl_old", "rl_j", "line", "duplicate_merge"),   # a line has no page of its own
+                ("w_a", "w_old", "work", "correction")])         # stale row: w_a is a live work, untouched
+            db.commit()
+            db.close()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp, tweak))
+            html = (out / "w" / "w_old" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('<meta http-equiv="refresh" content="0; url=../w_a/">', html)
+            self.assertIn('<link rel="canonical" href="https://opentomedb.com/w/w_a/">', html)
+            self.assertIn('<a href="../w_a/">', html)
+            self.assertFalse((out / "w" / "w_lost").exists())
+            self.assertFalse((out / "w" / "rl_old").exists())
+            self.assertNotIn('http-equiv="refresh"', (out / "w" / "w_a" / "index.html").read_text(encoding="utf-8"))
+            check = subprocess.run([sys.executable, os.path.join(HERE, "check_site.py"), str(out)],
+                                   capture_output=True, text=True)
+            self.assertEqual(check.returncode, 0, check.stdout)
+
+    def test_build_without_a_redirect_table_writes_no_redirect_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp))
+            self.assertEqual(sorted(p.name for p in (out / "w").iterdir()), ["w_a"])
+
     def test_build_writes_work_pages_and_links(self):
         with tempfile.TemporaryDirectory() as tmp:
             art = os.path.join(tmp, "art.sqlite")

@@ -521,6 +521,20 @@ def load_works(db_path):
     return lines
 
 
+def retired_works(db_path, present):
+    """{old work id: successor work id} for each work the artifact's id_redirect retired into a work this build
+    has (work pages are keyed by work id, so a merged work's address would otherwise 404). An artifact without
+    the table gives {}; a row whose old id is a live work again is stale and ignored."""
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='id_redirect'").fetchone():
+            return {}
+        rows = con.execute("SELECT old_tome_id, new_tome_id FROM id_redirect WHERE entity='work'").fetchall()
+    finally:
+        con.close()
+    return {old: new for old, new in rows if old not in present and new in present}
+
+
 def _line_order(ln):
     lang = ln["language"] or ""
     return (LANG_ORDER.get(lang, 4), lang, 0 if ln["is_main"] else 1, ln["name"].lower())
@@ -1095,6 +1109,14 @@ def build(db_path, manifest_path, out_dir, sources=None):
         page(out_dir, f"w/{work_id}/index.html", "work.html", f"OpenTomeDB — {work_name(wlines)}", "browse",
              wide=True, **work_body(work_id, wlines, sources or {}, as_of=as_of, publisher_slugs=slugs), **common)
         n_work_pages += 1
+    site_url = "https://" + (SITE_DIR / "CNAME").read_text(encoding="utf-8").split()[0]
+    moved = retired_works(db_path, works)
+    for old, new in sorted(moved.items()):
+        name = work_name(works[new])
+        page(out_dir, f"w/{old}/index.html", "moved.html", f"OpenTomeDB — {name} (moved)", "browse",
+             head=(f'<meta http-equiv="refresh" content="0; url=../{e(new)}/">\n'
+                   f'<link rel="canonical" href="{e(site_url)}/w/{e(new)}/">'),
+             href=f"../{e(new)}/", work=e(name), old_id=e(old), **common)
 
     # search: one page and one JSON index of every work
     (out_dir / "search").mkdir(exist_ok=True)
@@ -1106,7 +1128,6 @@ def build(db_path, manifest_path, out_dir, sources=None):
 
     # upcoming: a page by month and an RSS file
     items = upcoming_items(works, as_of)
-    site_url = "https://" + (SITE_DIR / "CNAME").read_text(encoding="utf-8").split()[0]
     up_counts = Counter(i["medium"] for i in items)
 
     def up_href(m):
@@ -1148,7 +1169,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
 
     for rel, size in written:
         print(f"{size:>10,}  {rel}")
-    print(f"{n_work_pages:,} work pages under w/, {len(pubs):,} publisher pages under publishers/")
+    print(f"{n_work_pages:,} work pages under w/ (+{len(moved):,} moved), {len(pubs):,} publisher pages under publishers/")
     print(f"{len(written) + n_work_pages + len(pubs)} files → {out_dir}  ({build_label})")
 
 
