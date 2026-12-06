@@ -662,6 +662,10 @@ class BuildTests(unittest.TestCase):
                                    capture_output=True, text=True)
             self.assertEqual(check.returncode, 0, check.stdout)
 
+    def test_csv_text_cells_cannot_start_a_spreadsheet_formula(self):
+        self.assertEqual([B.csv_cell(v) for v in ("+Anima", "=HYPERLINK(1)", "-x", "@x", "\tx", "Kuro", "", 3)],
+                         ["'+Anima", "'=HYPERLINK(1)", "'-x", "'@x", "'\tx", "Kuro", "", 3])
+
     def test_artifact_sources_read_from_the_columns_or_empty_without_them(self):
         with tempfile.TemporaryDirectory() as tmp:
             old, new = os.path.join(tmp, "old.sqlite"), os.path.join(tmp, "new.sqlite")

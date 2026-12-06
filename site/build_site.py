@@ -542,6 +542,12 @@ def _line_order(ln):
     return (LANG_ORDER.get(lang, 4), lang, 0 if ln["is_main"] else 1, ln["name"].lower())
 
 
+def csv_cell(v):
+    """A text cell a spreadsheet would read as a formula ("+Anima", "=HYPERLINK(...)") gets a leading "'"; the
+    SQLite file keeps the exact name."""
+    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
 def missing_anilist(works):
     """[(work_id, name, [market], editions)] for the works none of whose lines carries an AniList id, by name."""
     out = []
@@ -1148,7 +1154,8 @@ def build(db_path, manifest_path, out_dir, sources=None):
     buf = io.StringIO()
     out_csv = csv.writer(buf, lineterminator="\n")
     out_csv.writerow(["work_id", "name", "markets", "editions", "url"])
-    out_csv.writerows([w, n, "; ".join(market_name(m) for m in ms), k, f"{site_url}/w/{w}/"] for w, n, ms, k in missing)
+    out_csv.writerows([csv_cell(w), csv_cell(n), csv_cell("; ".join(market_name(m) for m in ms)), k,
+                       f"{site_url}/w/{w}/"] for w, n, ms, k in missing)
     (out_dir / "missing-anilist" / "works.csv").write_text(buf.getvalue(), encoding="utf-8")
     moved = retired_works(db_path, works)
     for old, new in sorted(moved.items()):
