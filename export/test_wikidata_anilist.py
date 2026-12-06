@@ -1,11 +1,15 @@
 """Tests for export/wikidata_anilist.py. Run: python3 export/test_wikidata_anilist.py (no network; invented data)."""
 import csv
+import http.client
+import io
 import json
 import os
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
+import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -144,6 +148,54 @@ def seed_media(aid, title, year, fmt="MANGA", volumes=None):
                  "native": None}, "synonyms": [], "startDate": {"year": year}, "volumes": volumes})
 
 
+class Unreachable(unittest.TestCase):
+    """Review 2026-12-06: every cached answer expires together at 28 days; a refresh that fails must not drop the
+    ids those answers gave, and a network error is retried like a 429."""
+
+    def setUp(self):
+        self.saved = (W.WD_OFFLINE, W._wd_request, W.MIN_INTERVAL, time.sleep, W.urllib.request.urlopen)
+        W.WD_OFFLINE, W.MIN_INTERVAL = False, 0
+        time.sleep = lambda s: None
+
+    def tearDown(self):
+        W.WD_OFFLINE, W._wd_request, W.MIN_INTERVAL, time.sleep, W.urllib.request.urlopen = self.saved
+
+    def test_an_expired_answer_is_used_when_wikidata_cannot_be_reached(self):
+        seed_wikidata("enwiki", "Kuro Old", "Q9", [["990", "normal"]])
+        path = W._wd_path("enwiki", "Kuro Old")
+        c = json.load(open(path, encoding="utf8"))
+        c["fetched"] = time.time() - 40 * 86400
+        json.dump(c, open(path, "w", encoding="utf8"))
+
+        def down(site, titles):
+            raise urllib.error.URLError("down")
+        W._wd_request = down
+        found, unfetched = W.fetch_items([("enwiki", "Kuro Old"), ("enwiki", "Kuro Never")])
+        self.assertEqual(found.get(("enwiki", "Kuro Old")), {"qid": "Q9", "p8731": [["990", "normal"]]})
+        self.assertEqual(unfetched, {("enwiki", "Kuro Never")})
+
+    def test_a_network_error_is_retried(self):
+        calls = []
+
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def flaky(req, timeout=None):
+            calls.append(1)
+            if len(calls) == 1:
+                raise urllib.error.URLError("connection reset")
+            if len(calls) == 2:
+                raise http.client.IncompleteRead(b"{")
+            return Resp(b'{"entities": {}}')
+        W.urllib.request.urlopen = flaky
+        self.assertEqual(W._wd_request("enwiki", ["Kuro Files"]), {"entities": {}})
+        self.assertEqual(len(calls), 3)
+
+
 class Run(unittest.TestCase):
     WORKS = [("w_a", "Kuro Files", 2015, "Kuro_Files"), ("w_b", "Kuro Gamble", None, "Kuro_Gamble"),
              ("w_c", "Kuro Quest", 2015, "Kuro_Quest"), ("w_d", "Kuro Sample", 2015, "Kuro_Sample"),
@@ -219,6 +271,33 @@ class Run(unittest.TestCase):
         self.assertEqual(self.report(), {"rl_a_ja": "bound", "rl_a_fr": "bound", "rl_a_pin": "pinned",
                                          "rl_b": "bound", "rl_c": "taken", "rl_d": "taken"})
         self.assertEqual(counts["bound"], 3)
+
+    def test_while_a_lookup_failed_only_the_last_releases_ids_bind(self):
+        # review 2026-12-06: w_c and w_d both offer 903 (neither binds); with w_d's answer missing, w_c must not
+        # take 903 on partial data. While anything is unanswered, a line binds only the id the last release had.
+        os.remove(W._wd_path("enwiki", "Kuro Sample"))
+        saved = (W.WD_OFFLINE, W._wd_request)
+
+        def down(site, titles):
+            raise urllib.error.URLError("down")
+        W.WD_OFFLINE, W._wd_request = False, down
+        try:
+            before = self.ids()
+            W.run(self.art, self.pipe)
+            self.assertEqual(self.ids(), before)
+            self.assertEqual(self.report(), {"rl_a_ja": "partial", "rl_a_fr": "partial", "rl_a_pin": "pinned",
+                                             "rl_b": "partial", "rl_c": "partial", "rl_d": "unfetched"})
+            carry = os.path.join(self.tmp.name, "carry.sqlite")
+            c = sqlite3.connect(carry)
+            c.execute("CREATE TABLE series (tome_id TEXT, anilist_id INTEGER)")
+            c.executemany("INSERT INTO series VALUES (?,?)", [("rl_c", 903), ("rl_a_ja", 900), ("rl_b", 555)])
+            c.commit(); c.close()
+            W.run(self.art, self.pipe, carry=carry)
+            after = self.ids()
+            self.assertEqual({t for t in after if after[t] != before[t]}, {"rl_a_ja", "rl_c"})
+            self.assertEqual((after["rl_a_ja"], after["rl_c"]), (900, 903))
+        finally:
+            W.WD_OFFLINE, W._wd_request = saved
 
     def test_dry_run_writes_the_report_only(self):
         before = self.ids()

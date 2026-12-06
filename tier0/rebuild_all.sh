@@ -212,7 +212,7 @@ echo "== 8a. anilist ids ==";      python3 export/resolve_anilist.py "$ART.new" 
                                    python3 tier2/corrections.py --anilist "$ART.new"
                                    python3 export/resolve_anilist.py "$ART.new" --krcn-duplicates
                                    python3 export/resolve_anilist.py "$ART.new" --spread
-                                   python3 export/wikidata_anilist.py "$ART.new" "$FINAL"
+                                   python3 export/wikidata_anilist.py "$ART.new" "$FINAL" ${ID_CARRY:+--carry "$ID_CARRY"}
                                    python3 export/resolve_anilist.py "$ART.new" --mal-ids
                                    python3 export/resolve_anilist.py "$ART.new" --display
                                    python3 export/resolve_anilist.py "$ART.new" --covers-only

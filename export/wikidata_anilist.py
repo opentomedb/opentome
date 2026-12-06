@@ -10,6 +10,7 @@ import argparse
 import collections
 import csv
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -145,13 +146,15 @@ def _wd_path(site, title):
     return os.path.join(WD_CACHE, "%s-%s.json" % (site, hashlib.sha1(title.encode("utf8")).hexdigest()[:20]))
 
 
-def _wd_get(site, title):
+def _wd_get(site, title, stale=False):
+    """The cached answer for (site, title), or None; past WD_TTL_DAYS too when stale (a refresh that failed)."""
     try:
         with open(_wd_path(site, title), encoding="utf8") as f:
             c = json.load(f)
     except (OSError, ValueError):
         return None
-    if c.get("title") != title or (not WD_OFFLINE and time.time() - c.get("fetched", 0) > WD_TTL_DAYS * 86400):
+    if c.get("title") != title or (not WD_OFFLINE and not stale
+                                   and time.time() - c.get("fetched", 0) > WD_TTL_DAYS * 86400):
         return None
     return {"qid": c.get("qid"), "p8731": c.get("p8731") or []}
 
@@ -179,6 +182,11 @@ def _wd_request(site, titles, retries=4):
                 time.sleep(delay); delay *= 2
                 continue
             raise
+        except (OSError, http.client.HTTPException):     # a reset, a timeout, a cut-off body: retried like a 429
+            if attempt < retries - 1:
+                time.sleep(delay); delay *= 2
+                continue
+            raise
         if (d.get("error") or {}).get("code") == "maxlag" and attempt < retries - 1:
             time.sleep(delay); delay *= 2
             continue
@@ -190,7 +198,8 @@ def _wd_request(site, titles, retries=4):
 
 def fetch_items(pairs):
     """{(site, title): {"qid", "p8731"}} for each pair, from the cache or Wikidata (WD_BATCH titles per request);
-    -> (found, unfetched pairs). Offline, a miss raises; unreachable, the rest stay unfetched (a warning)."""
+    -> (found, unfetched pairs). Offline, a miss raises. Unreachable, an expired answer is reused (every answer
+    expires together at WD_TTL_DAYS) and only a title never answered stays unfetched (a warning)."""
     found, todo = {}, collections.defaultdict(list)
     for site, title in sorted(set(pairs)):
         c = _wd_get(site, title)
@@ -201,19 +210,26 @@ def fetch_items(pairs):
     missing = [(s, t) for s, ts in todo.items() for t in ts]
     if missing and WD_OFFLINE:
         raise RuntimeError("WIKIDATA_OFFLINE=1 and no cached answer for %s" % missing[:5])
-    unfetched = set()
+    unfetched, down = set(), [None]
+
+    def give_up(site, chunk):
+        for t in chunk:
+            old = _wd_get(site, t, stale=True)
+            if old is None:
+                unfetched.add((site, t))
+            else:
+                found[(site, t)] = old
     for site, titles in sorted(todo.items()):
         for i in range(0, len(titles), WD_BATCH):
             chunk = titles[i:i + WD_BATCH]
-            if unfetched:
-                unfetched |= {(site, t) for t in chunk}
+            if down[0]:
+                give_up(site, chunk)
                 continue
             try:
                 got = parse_entities(_wd_request(site, chunk), site, chunk)
-            except (OSError, RuntimeError, ValueError) as e:
-                print("::warning::Wikidata unreachable (%s): the cached answers only, no new AniList ids for the rest"
-                      % e)
-                unfetched |= {(site, t) for t in chunk}
+            except (OSError, RuntimeError, ValueError, http.client.HTTPException) as e:
+                down[0] = e
+                give_up(site, chunk)
                 continue
             for t in chunk:
                 if t in got:
@@ -221,6 +237,9 @@ def fetch_items(pairs):
                     found[(site, t)] = got[t]
                 else:
                     found[(site, t)] = {"qid": None, "p8731": []}     # a redirect we cannot map: not cached
+    if down[0]:
+        print("::warning::Wikidata unreachable (%s): expired answers reused; %d title(s) never answered, and while any "
+              "is, a line binds only the id the last release gave it" % (down[0], len(unfetched)))
     return found, unfetched
 
 
@@ -258,7 +277,7 @@ def fetch_media(ids):
             data = RA._post({"query": _media_query(), "variables": {"ids": chunk}})
             if data.get("errors") and not data.get("data"):
                 raise RuntimeError(data["errors"][0].get("message"))
-        except (OSError, RuntimeError, ValueError) as e:
+        except (OSError, RuntimeError, ValueError, http.client.HTTPException) as e:
             print("::warning::AniList unreachable (%s): no new AniList ids from Wikidata for %d id(s)" % (e, len(chunk)))
             unfetched |= set(chunk)
             continue
@@ -279,9 +298,11 @@ def _ro(path):
     return sqlite3.connect("file:%s?mode=ro" % urllib.request.pathname2url(os.path.abspath(path)), uri=True)
 
 
-def run(artifact, pipeline_db, dry_run=False):
+def run(artifact, pipeline_db, dry_run=False, carry=None):
     """Bind the strict-check passes (only NULL main lines of works with no id on any line), record each line's item
-    in meta anilist_wikidata, and write <build>/wikidata-anilist.tsv for every offered line. -> counts."""
+    in meta anilist_wikidata, and write <build>/wikidata-anilist.tsv for every offered line. -> counts.
+    carry: the last published artifact. While a Wikidata title stays unanswered the "offered to two works" count is
+    incomplete, so a passing line binds only the id carry has on it (verdict "partial" otherwise)."""
     art = sqlite3.connect(artifact)
     rows = art.execute("""SELECT tome_id, tome_work_id, name, language, medium, volume_count, is_main, anilist_id,
                           gcd_series_id FROM series""").fetchall()
@@ -318,6 +339,11 @@ def run(artifact, pipeline_db, dry_run=False):
     claims = collections.Counter(ids[0] for ids in single.values() if len(ids) == 1)
     taken = carried | {aid for aid, n in claims.items() if n > 1}
     media, md_unfetched = fetch_media([ids[0] for ids in single.values() if len(ids) == 1 and ids[0] not in taken])
+    prev = {}
+    if wd_unfetched and carry and os.path.exists(carry):
+        c = _ro(carry)
+        prev = dict(c.execute("SELECT tome_id, anilist_id FROM series WHERE anilist_id IS NOT NULL"))
+        c.close()
     pins = unbind_pins()
     report, binds, why = [], {}, collections.Counter()
     for w in sorted(arts):
@@ -332,6 +358,8 @@ def run(artifact, pipeline_db, dry_run=False):
         m = media.get(ids[0]) if len(ids) == 1 else None
         line_of = {l["tome_id"]: l for l in lines}
         for tid, aid, verdict in verdicts:
+            if aid is not None and wd_unfetched and prev.get(tid) != aid:
+                aid, verdict = None, "partial"
             why[verdict] += 1
             if aid is not None:
                 binds[tid] = (aid, items[a]["qid"])
@@ -365,8 +393,10 @@ def main(argv):
     ap.add_argument("artifact")
     ap.add_argument("pipeline_db")
     ap.add_argument("--dry-run", action="store_true", help="judge and report, write nothing to the artifact")
+    ap.add_argument("--carry", help="the last published artifact (stage 8's ID_CARRY): while a Wikidata title stays "
+                                    "unanswered, a line binds only the id this gave it")
     a = ap.parse_args(argv)
-    c = run(a.artifact, a.pipeline_db, dry_run=a.dry_run)
+    c = run(a.artifact, a.pipeline_db, dry_run=a.dry_run, carry=a.carry)
     print("anilist: Wikidata P8731 -- %d work(s) without an id, %d with one article, %d with one id: %d line(s) %s; %s"
           % (c["candidate_works"], c["with_article"], c["with_one_id"], c["bound"],
              "would bind (dry run)" if a.dry_run else "bound", c["verdicts"]))
