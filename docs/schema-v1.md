@@ -325,6 +325,7 @@ source that announced it (DNB MARC 263, LoC), read from its `projected_date` cla
 read from a Wikipedia article is Wikipedia's citation of a page we never fetched, so it reads `wikipedia`. NULL
 exactly when the value is NULL (no `release_date` / `release_date_raw`, no `isbn13`). Stage 8c fails a volume
 whose label disagrees with its value or is not one of these names. The series pages on opentomedb.com show them.
+
 ## 2026-12-06 — AniList ids from Wikidata (P8731), meta `anilist_wikidata`
 
 Stage 8a, after `--spread`: for a work with no AniList id on any line, its English or French Wikipedia article's
