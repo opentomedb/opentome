@@ -294,13 +294,13 @@ def cross_work_step(c, carried, carry_rehomed):
             titles.setdefault(wid, []).append(t)
             langs.setdefault(wid, set()).add(lang)
     # a carried merge of another kind between two lines of one work replays by id at its own stage only while
-    # both stay in that work: kind X leaves them where they are (the 12-06 D merge of AoT "(Junior High-School)")
-    keep = set()
+    # both stay in that work: kind X never separates them (the 12-06 D merge of AoT "(Junior High-School)")
+    pairs = []
     for cand, target, _, kind in carried:
         a, b = line_of(cand), line_of(target)
         if kind != "X" and a and b and a == b:
-            keep |= {cand, target}
-    actions, held = cross_work.plan(lines, titles, langs, lambda rid: _vols(c, rid), keep=keep)
+            pairs.append((cand, target))
+    actions, held = cross_work.plan(lines, titles, langs, lambda rid: _vols(c, rid), pairs=pairs)
     names = {l["id"]: (l["name"] or "").strip().casefold() for l in lines}
     one_language = lambda w: len(langs.get(w, ())) == 1
     dest, refused = {}, []          # from work -> {work its lines went to}; (work, name) of refused carried merges

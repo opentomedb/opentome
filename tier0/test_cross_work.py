@@ -124,12 +124,24 @@ eq("held fragment: its lines stay out of the section pass",
        dict(FRAG_V, fr_other=V(1, 40, 500000), jp_side=V(1, 5, 990000), side_own=V(1, 5, 990000))),
    ([], [("w_frag", "two-works")]))
 
-# a line a carried same-work round C merge joins to another (keep) never moves: the replay needs both in one work
-eq("keep: a section the carry folds another line into is held",
-   cw.plan(TW, TW_T, TW_L, lambda r: TW_V.get(r, {}), keep={"p_jp"}), ([], [("p_jp", "carried")]))
-eq("keep: a fragment holding such a line is held whole",
-   cw.plan(FRAG, FRAG_T, FRAG_L, lambda r: FRAG_V.get(r, {}), keep={"fr_frag"}), ([], [("w_frag", "carried")]))
-eq("keep: a twin the carry joins holds its section",
-   cw.plan(TW, TW_T, TW_L, lambda r: TW_V.get(r, {}), keep={"p_fr"}), ([], [("p_jp", "carried")]))
+# a carried round C merge of another kind between two lines of one work (pairs): kind X may move both together,
+# never apart -- the target merged away while the candidate stays, or the two in different works
+REM = TW + [line("p_remix", "w_p", "Kuro Files (Side Story Remix)"), line("p_fr2", "w_p", "Kuro Files (Side Story 2)", "FR")]
+REM_V = dict(TW_V, p_remix=V(1, 6, 300000), p_fr2=V(1, 6, 820000))
+eq("pairs: a section the carry folds another line into is held, with its twins",
+   cw.plan(REM, TW_T, TW_L, lambda r: REM_V.get(r, {}), pairs=[("p_remix", "p_jp")]), ([], [("p_jp", "carried")]))
+eq("pairs: a twin the carry joins to a line that stays holds its section",
+   cw.plan(REM, TW_T, TW_L, lambda r: REM_V.get(r, {}), pairs=[("p_fr2", "p_fr")]), ([], [("p_jp", "carried")]))
+TAIL = FRAG + [line("jp_tail", "w_frag", "Détective Kuro (1re partie) (Tomes 41 à aujourd'hui)"),
+               line("fr_tail", "w_frag", "Détective Kuro (1re partie) (Tomes 41 à aujourd'hui)", "FR")]
+TAIL_V = dict(FRAG_V, jp_tail=V(41, 45, 960000), fr_tail=V(41, 45, 970000))
+eq("pairs: a fragment whose carried tail would stay behind its merged-away line is held whole",
+   cw.plan(TAIL, FRAG_T, FRAG_L, lambda r: TAIL_V.get(r, {}), pairs=[("jp_tail", "jp_frag")]), ([], [("w_frag", "carried")]))
+eq("pairs: a carried tail merged into the same line as its part line (Conan 3e partie) is fine",
+   cw.plan(TAIL, FRAG_T, FRAG_L, lambda r: dict(TAIL_V, jp_tail=V(41, 45)).get(r, {}), pairs=[("jp_tail", "jp_frag")]),
+   ([("merge", "jp_frag", "jp_target", "fragment"), ("merge", "jp_tail", "jp_target", "fragment"),
+     ("rehome", "fr_frag", "w_target", "fragment"), ("rehome", "fr_tail", "w_target", "fragment")], []))
+eq("pairs: a pair moving together (both re-homed, or the candidate merged away) is fine",
+   cw.plan(TAIL, FRAG_T, FRAG_L, lambda r: TAIL_V.get(r, {}), pairs=[("fr_tail", "fr_frag")])[1], [])
 
 print("FAILED: %d" % len(FAILS) if FAILS else "all passed"); sys.exit(1 if FAILS else 0)

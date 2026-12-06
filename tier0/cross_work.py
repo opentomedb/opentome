@@ -56,14 +56,16 @@ def same_edition(a, b):
     return "dup" if same >= D_MIN_SHARED and differ <= 1 else None
 
 
-def plan(lines, titles, langs, vols_of, keep=frozenset()):
+def plan(lines, titles, langs, vols_of, pairs=()):
     """lines: round_c_merge._lines() dicts; titles: {work_id: [title, ...]} (primary included); langs:
     {work_id: {language}}; vols_of(line_id) -> {number: isbn}. -> (actions, held): actions
     ("merge", cand, target, "fragment"|"section") and ("rehome", line, work, "fragment"), sorted; held
     (id, reason), reason "ambiguous" | "no-duplicate-line" | "two-works" | "chain" | "twins" | "carried", sorted.
     A merged section's same-named other-market lines in the parent re-home with it ("rehome", ..., "section").
-    keep: line ids a carried same-work round C merge joins -- none of them moves (its fragment, its section or
-    the section it is a twin of is held "carried"), so that merge can replay."""
+    pairs: (candidate, target) of each carried round C merge of another kind whose two lines share a work now.
+    Kind X may not separate them -- the target merged away while the candidate stays, or the two ending in
+    different works -- or that merge cannot replay and its candidate ships again: the fragment or section
+    (with its twins) that would separate them is held "carried". A pair moving together is fine."""
     by_work = defaultdict(list)
     for l in lines:
         by_work[l["work_id"]].append(l)
@@ -80,6 +82,7 @@ def plan(lines, titles, langs, vols_of, keep=frozenset()):
                 by_isbn[i].add(rid)
     line = {l["id"]: l for l in lines}
     actions, held, done = [], [], set()
+    grp = {}                        # an action's line -> its group: ("f", fragment work) | ("s", section line)
 
     def dups(l, among):
         """Lines in `among` (ids) of l's market and medium that are l's edition."""
@@ -112,13 +115,12 @@ def plan(lines, titles, langs, vols_of, keep=frozenset()):
             acts.append(("merge", l["id"], found[0], "fragment") if found else ("rehome", l["id"], t, "fragment"))
         if why is None and not any(a[0] == "merge" for a in acts):
             why = "no-duplicate-line"
-        if why is None and mine & keep:
-            why = "carried"
         done |= mine                                   # held or acted on, a fragment is all or nothing
         if why:
             held.append((f, why))
             continue
         actions += acts
+        grp.update({a[1]: ("f", f) for a in acts})
 
     # sections
     for l in sorted(lines, key=lambda l: l["id"]):
@@ -133,12 +135,11 @@ def plan(lines, titles, langs, vols_of, keep=frozenset()):
             names |= {norm_title(m.group("q")), norm_title(m.group("b") + " " + m.group("q"))}
         targets = set().union(*(works_of.get(n, set()) for n in names if n)) - {w}
         found = dups(l, {x["id"] for t in targets for x in by_work[t]})
-        if found and l["id"] in keep:
-            held.append((l["id"], "carried"))
-        elif len(found) > 1:
+        if len(found) > 1:
             held.append((l["id"], "ambiguous"))
         elif found:
             actions.append(("merge", l["id"], found[0], "section"))
+            grp[l["id"]] = ("s", l["id"])
 
     # no chains: a merge into a line that is itself merged away is held (with its whole fragment)
     gone = {a[1] for a in actions if a[0] == "merge"}
@@ -164,13 +165,27 @@ def plan(lines, titles, langs, vols_of, keep=frozenset()):
         key = (l["name"] or "").strip().casefold()
         twins = [x for x in by_work[l["work_id"]] if x["id"] not in merging and x["medium"] == l["medium"]
                  and x["market"] != l["market"] and (x["name"] or "").strip().casefold() == key]
-        if any(x["id"] in keep for x in twins):
-            actions.remove(a)
-            held.append((a[1], "carried"))
-            continue
         if any(y["market"] == x["market"] and y["medium"] == x["medium"] for x in twins for y in by_work[t]):
             actions.remove(a)
             held.append((a[1], "twins"))
             continue
         actions += [("rehome", x["id"], t, "section") for x in twins]
+        grp.update({x["id"]: ("s", a[1]) for x in twins})
+
+    # carried pairs: hold every group that would separate one (to a fixed point: a held group's lines stay)
+    changed = True
+    while changed:
+        changed = False
+        merged_to = {a[1] for a in actions if a[0] == "merge"}
+        moved_to = {a[1]: a[2] for a in actions if a[0] == "rehome"}
+        where = lambda x: moved_to.get(x, line[x]["work_id"])
+        for cand, target in pairs:
+            if cand not in line or target not in line or cand in merged_to:
+                continue                    # a candidate X merges away redirects through X
+            if target in merged_to or where(cand) != where(target):
+                for g in {grp.get(cand), grp.get(target)} - {None}:
+                    if any(grp.get(a[1]) == g for a in actions):
+                        actions = [a for a in actions if grp.get(a[1]) != g]
+                        held.append((g[1], "carried"))
+                        changed = True
     return sorted(actions), sorted(set(held))
