@@ -990,7 +990,24 @@ def _publisher_list(editions, as_of, wrap=True, show_medium=True):
     return f'<section class="editions">{ul}</section>' if wrap else ul
 
 
+def artifact_sources(db_path):
+    """{volume tome_id: {"release_date": label, "isbn13": label}} from the artifact's volumes.release_date_source /
+    isbn13_source (2026-12-06, export/value_sources.py); {} for an artifact without them (the pages then show no
+    labels and no legend)."""
+    db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        cols = {r[1] for r in db.execute("PRAGMA table_info(volumes)")}
+        if not {"release_date_source", "isbn13_source"} <= cols:
+            return {}
+        return {t: {"release_date": d, "isbn13": i} for t, d, i in db.execute(
+            "SELECT tome_id, release_date_source, isbn13_source FROM volumes WHERE tome_id IS NOT NULL")}
+    finally:
+        db.close()
+
+
 def build(db_path, manifest_path, out_dir, sources=None):
+    if sources is None:
+        sources = artifact_sources(db_path)
     meta, manifest, lines, volumes, dated, tables = load(db_path, manifest_path)
     build_label = meta.get("gcd_dump", "")
     if build_label != manifest.get("gcd_dump"):

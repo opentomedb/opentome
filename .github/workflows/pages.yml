@@ -43,6 +43,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Site tests
+        run: python3 site/test_build_site.py
       - name: Download the published catalogue
         run: |
           mkdir -p build

@@ -439,7 +439,8 @@ class WorkBodyTests(unittest.TestCase):
         self.assertEqual(B.work_body("w_a", lines, {}, as_of=AS_OF)["work_name"], "Lantern Harbor")
 
 
-def make_artifact(path):
+def make_artifact(path, labelled=False):
+    """labelled: the artifact carries volumes.release_date_source / isbn13_source (2026-12-06), v_4 from DNB."""
     db = sqlite3.connect(path)
     db.executescript("""
         CREATE TABLE meta (key TEXT, value TEXT);
@@ -463,6 +464,10 @@ def make_artifact(path):
         (1, 1, "2024-01-05", "2024-01-05", "9780000000002", "v_1"), (1, 2, None, "2024-05", None, "v_2"),
         (1, 3, None, "2027-01", None, "v_3"), (2, 1, "2025-02-01", "2025-02-01", "9780000000019", "v_4"),
         (3, 1, None, "2027-03", None, "v_5")])
+    if labelled:
+        db.execute("ALTER TABLE volumes ADD COLUMN release_date_source TEXT")
+        db.execute("ALTER TABLE volumes ADD COLUMN isbn13_source TEXT")
+        db.execute("UPDATE volumes SET release_date_source='dnb', isbn13_source='dnb' WHERE tome_id='v_4'")
     db.commit()
     db.close()
 
@@ -620,6 +625,34 @@ class BuildTests(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+
+    def test_artifact_sources_read_from_the_columns_or_empty_without_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = os.path.join(tmp, "old.sqlite"), os.path.join(tmp, "new.sqlite")
+            make_artifact(old)
+            make_artifact(new, labelled=True)
+            self.assertEqual(B.artifact_sources(old), {})
+            got = B.artifact_sources(new)
+            self.assertEqual(got["v_4"], {"release_date": "dnb", "isbn13": "dnb"})
+            self.assertEqual(got["v_1"], {"release_date": None, "isbn13": None})
+
+    def test_live_build_labels_sources_from_the_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            art = os.path.join(tmp, "art.sqlite")
+            make_artifact(art, labelled=True)
+            man = os.path.join(tmp, "version.json")
+            with open(man, "w") as f:
+                json.dump({"gcd_dump": "opentome-2026-12-05", "sha256": "0" * 64, "size": 1}, f)
+            out = os.path.join(tmp, "site")
+            real = B.releases
+            B.releases = lambda label: None
+            try:
+                B.build(art, man, out)                     # no --sources: the pages.yml call
+            finally:
+                B.releases = real
+            page = Path(out, "w", "w_a", "index.html").read_text(encoding="utf-8")
+            self.assertIn("source: dnb", page)
+            self.assertIn('class="source-note"', page)
 
 if __name__ == "__main__":
     unittest.main()
