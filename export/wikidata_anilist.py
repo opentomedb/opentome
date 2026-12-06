@@ -12,6 +12,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -40,10 +41,26 @@ _last = [0.0]
 FORMAT_OF = {"manga": "MANGA", "manhwa": "MANGA", "manhua": "MANGA", "light_novel": "NOVEL", "novel": "NOVEL"}
 
 
+# A Wikipedia article's disambiguator naming a medium ("Clover (Clamp manga)", "Babel (2012 manga)", "X (novel
+# series)") is not part of the title; an edition's own qualifier ("(Anthologies)", "(English release)") is.
+_DISAMBIG = re.compile(r"\s*\((?:[^()]*\s)?(?:manga|novels?|novel series|light novels?|light novel series|comics?|"
+                       r"manhwa|manhua|webtoons?|series)\)\s*$", re.I)
+# Hepburn long vowels: AniList's romaji writes "Shounen", "Gunjuu"; a macron ("Shōnen", "Gunjū") keyed bare
+# would be "shonen". Each title is keyed as written, macrons expanded, and (by key's own fold) plain.
+_LONG = str.maketrans({"ō": "ou", "Ō": "Ou", "ū": "uu", "Ū": "Uu", "ô": "ou", "Ô": "Ou", "û": "uu", "Û": "Uu"})
+
+
+def _keys(title):
+    out = set()
+    for t in {title, _DISAMBIG.sub("", title)}:
+        out |= {key(t), key(t.translate(_LONG))}
+    return {k for k in out if k}
+
+
 def _anilist_titles(m):
     t = m.get("title") or {}
-    return {key(x) for x in [t.get("romaji"), t.get("english"), t.get("native")] + list(m.get("synonyms") or [])
-            if x and key(x)}
+    return set().union(*(_keys(x) for x in [t.get("romaji"), t.get("english"), t.get("native")]
+                         + list(m.get("synonyms") or []) if x))
 
 
 def judge(work, lines, item_ids, media, taken):
@@ -71,7 +88,7 @@ def judge(work, lines, item_ids, media, taken):
         return [(l["tome_id"], None, why) for l in offered]
     aid, fmt, vols = item_ids[0], media.get("format"), media.get("volumes")
     names = _anilist_titles(media)
-    work_keys = {key(t) for t in work["titles"] if t and key(t)}
+    work_keys = set().union(*(_keys(t) for t in work["titles"] if t))
     largest = max((l["volume_count"] or 0 for l in lines if l["is_main"] and FORMAT_OF.get(l["medium"]) == fmt),
                   default=0)
     out = []
@@ -80,7 +97,7 @@ def judge(work, lines, item_ids, media, taken):
             out.append((l["tome_id"], None, "pinned"))
         elif FORMAT_OF.get(l["medium"]) != fmt:
             out.append((l["tome_id"], None, "format"))
-        elif not names & (work_keys | {key(l["name"] or "")}):
+        elif not names & (work_keys | _keys(l["name"] or "")):
             out.append((l["tome_id"], None, "title"))
         elif vols is not None and vols != largest:
             out.append((l["tome_id"], None, "volumes"))

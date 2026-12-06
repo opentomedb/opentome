@@ -66,6 +66,21 @@ class Judge(unittest.TestCase):
                                 m=media(title={"romaji": "Kuro Quest 2", "english": None, "native": None})),
                          [("rl_ja", None, "title")])
 
+    def test_a_wikipedia_disambiguator_is_not_part_of_the_title(self):
+        other = {"id": "w_k", "titles": ["Kuro Files (2012 manga)"], "year": 2015}
+        self.assertEqual(self.j([line("rl_ja", "Kuro Files (Kuro Sample manga)")], work=other), [("rl_ja", 900, "bound")])
+        self.assertEqual(self.j([line("rl_ja", "Kuro Files (novel series)")], work=other), [("rl_ja", 900, "bound")])
+        # an edition's own qualifier is not a disambiguator
+        anth = {"id": "w_k", "titles": ["Kuro Files (Anthologies)"], "year": 2015}
+        self.assertEqual(self.j([line("rl_en", "Kuro Files (Anthologies)")], work=anth), [("rl_en", None, "title")])
+
+    def test_hepburn_long_vowels_match_anilist_romaji(self):
+        other = {"id": "w_k", "titles": ["Kuro Shōnen Gunjū"], "year": 2015}
+        m = media(title={"romaji": "Kuro Shounen Gunjuu", "english": None, "native": None})
+        self.assertEqual(self.j([line("rl_ja", "Kuro Shōnen Gunjū")], work=other, m=m), [("rl_ja", 900, "bound")])
+        m2 = media(title={"romaji": "Kuro Shonen Gunju", "english": None, "native": None})   # a plain-o spelling too
+        self.assertEqual(self.j([line("rl_ja", "Kuro Shōnen Gunjū")], work=other, m=m2), [("rl_ja", 900, "bound")])
+
     def test_the_lines_own_name_is_a_witness(self):
         other = {"id": "w_k", "titles": ["Kuro Gamble"], "year": 2015}
         self.assertEqual(self.j([line("rl_ja", "Kuro Files")], work=other), [("rl_ja", 900, "bound")])
