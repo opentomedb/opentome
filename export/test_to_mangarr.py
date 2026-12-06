@@ -75,6 +75,34 @@ def run():
        pick_origin("manga", {"TW", "KR"}, {}), "KR")
     eq("no candidate markets at all: None", pick_origin("manga", set(), {}), None)
 
+    # ---- shared_cover_ids: a looked-up cover that is not this volume's (2026-12-06) ----
+    # 482 volumes of opentome-2026-12-04 shared a cover URL: a repeated ISBN held from the export kept the cover
+    # it looked up (86), and Open Library answers some different ISBNs with one picture (the rest)
+    from to_mangarr import shared_cover_ids
+    A, B, C = ("https://covers.openlibrary.org/b/id/%d.jpg" % n for n in (5, 6, 7))
+    eq("shared covers: a volume without its ISBN, and one picture for two ISBNs, lose the looked-up cover",
+       shared_cover_ids([("v1", "9781", A, "openlibrary"), ("v2", None, A, "openlibrary"),
+                         ("v3", "9782", B, "openlibrary"), ("v4", "9783", B, "openlibrary"),
+                         ("v5", "9784", A, "correction"), ("v6", "9785", "https://cover.openbd.jp/9785.jpg", "openbd"),
+                         ("v7", "9786", C, "openlibrary"), ("v8", "9786", C, "openlibrary"),
+                         ("v9", None, None, None)]),
+       {"v2", "v3", "v4"})
+
+    def covered(db):
+        for vid, isbn, url, src in (("v_rl_c_1", "9780000000011", A, "openlibrary"), ("v_rl_c_2", None, A, "openlibrary"),
+                                    ("v_rl_c_3", "9780000000028", B, "openlibrary"),
+                                    ("v_rl_c_4", "9780000000035", B, "openlibrary"),
+                                    ("v_rl_c_5", "9780000000042", B, "correction")):
+            db.execute("UPDATE volume SET isbn13=? WHERE id=?", (isbn, vid))
+            db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
+                          VALUES('volume',?,'cover_url',?,?,'x','x')""", (vid, url, src))
+    art = sqlite3.connect(rc_export(True, [("w_c", "Copper Wren")], [("rl_c", "w_c", "manga", "EN", "Copper Wren", 5)],
+                                    setup=covered)["path"])
+    eq("export: only the volume whose own ISBN found the picture keeps it; a picked cover always stays",
+       dict(art.execute("SELECT tome_id, cover_url FROM volumes ORDER BY tome_id")),
+       {"v_rl_c_1": A, "v_rl_c_2": None, "v_rl_c_3": None, "v_rl_c_4": None, "v_rl_c_5": B})
+    art.close()
+
     # ---- pick_cover: a correction picks a cover, or removes a wrong one (2026-10-20) ----
     OL = "https://covers.openlibrary.org/b/id/1-L.jpg"
     PICK = "https://example.org/cover.jpg"
@@ -1415,12 +1443,13 @@ def fixture_heading_alias():
 
 
 def rc_export(display, works, lines, titles=(), dnb_born=(), carry_rows=None, carry_country=True, merged=None,
-              carry_merges=None):
+              carry_merges=None, setup=None):
     """Round C export harness. works: [(wid, primary_title)]; lines: [(rid, wid, medium, market, name, n_vols)];
     titles: [(wid, lang, title, kind)]; dnb_born: rids given a DNB staging row (tier0/build_dnb.py);
     carry_rows: [(name, medium, language, market, tome_work_id)] for a minimal carry artifact (with or without
     series.country; an optional 6th element sets the carry row's tome_id); merged: the roundc:merged meta rows
-    (tier0/round_c_merge.py); carry_merges: the carry's meta round_c_merges rows. Exported with
+    (tier0/round_c_merge.py); carry_merges: the carry's meta round_c_merges rows; setup(db): more pipeline rows,
+    written before the export. Exported with
     to_mangarr.DISPLAY_NAMES = `display`.
     -> {"series": {tome_id: row}, "aliases": {(tome_id, alias): (language, kind)}, "report": [row] | None,
         "meta": dict | None, "path": artifact path}"""
@@ -1449,6 +1478,8 @@ def rc_export(display, works, lines, titles=(), dnb_born=(), carry_rows=None, ca
                        ("dnb:%d" % (1000 + i), rid))
     if merged is not None:
         db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('roundc:merged',?)", (json.dumps(merged),))
+    if setup:
+        setup(db)
     db.commit(); db.close()
     carry = None
     if carry_rows is not None:

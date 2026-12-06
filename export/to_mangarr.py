@@ -185,6 +185,18 @@ def pick_cover(claims, market):
     return original_cover_url(claims[src]), src
 
 
+def shared_cover_ids(rows):
+    """rows: (tome_id, isbn13, cover_url, cover_source) of the exported volumes -> the tome_ids whose looked-up
+    cover is not their own: a volume shipping no ISBN (the ISBN that found the picture was held as another
+    volume's repeat), or a picture more than one ISBN is answered with (an Open Library mix-up; which one is
+    right is unknown). No cover beats a wrong one. A picked cover (correction) always stays."""
+    isbns = collections.defaultdict(set)
+    for _t, isbn, url, src in rows:
+        if url and src != "correction" and isbn:
+            isbns[url].add(isbn)
+    return {t for t, isbn, url, src in rows if url and src != "correction" and (not isbn or len(isbns[url]) > 1)}
+
+
 OL_SIZED = re.compile(r"^(https?://covers\.openlibrary\.org/b/(?:id|isbn|olid)/[^/]+)-[SML]\.jpg$")
 
 
@@ -1601,6 +1613,9 @@ def export(src_path, out_path, carry_ids_from=None):
             fh.write("work_id\tlanguage\tmedium\ttome_ids\n")
             for row in rc_mainless:
                 fh.write("\t".join(row) + "\n")
+    wrong = shared_cover_ids(out.execute("SELECT tome_id, isbn13, cover_url, cover_source FROM volumes").fetchall())
+    out.executemany("UPDATE volumes SET cover_url=NULL, cover_source=NULL WHERE tome_id=?", [(t,) for t in wrong])
+    print("  covers dropped as another volume's picture: %d" % len(wrong))
     out.commit()
     return dict(series=n_series, volumes=n_vol, specials=n_special, aliases=n_alias,
                 omnibus_lines=n_omni)

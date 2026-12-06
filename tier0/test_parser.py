@@ -751,6 +751,15 @@ for raw, want in [
     ("Sun Magazine<br/>Ichijinsha<br>Futabasha", "Sun Magazine"),
     ("{{ubl|[[Shueisha]]|[[Shueisha]] (bunko)}}", "Shueisha"),
     ("", ""),
+    # a link inside a note is part of the entry, not a seam between two (2026-12-06: "Juné (", "Home-sha/")
+    ("Juné ([[Digital Manga]])", "Juné (Digital Manga)"),
+    ("Home-sha/[[Shueisha]]", "Home-sha"),
+    ("Kodansha ([[BookWalker]] Exclusive) (digital)", "Kodansha (BookWalker Exclusive) (digital)"),
+    ("Nocturne Novels ([[Shōsetsuka ni Narō]])", "Nocturne Novels (Shōsetsuka ni Narō)"),
+    ("[[Self-publishing|Self-published]] ([[webcomic]])", "Self-published (webcomic)"),
+    ("Lyr ([[Vega (maison d'édition)|Vega]])", "Lyr (Vega)"),
+    ("Akata/[[Delcourt (maison d'édition)|Delcourt]]", "Akata"),
+    ("Square Enix<ref>{{Cite web|url=https://example.test/a|title=x [y|url-status=live}}</ref>", "Square Enix"),
 ]:
     eq(f"publisher field {raw[:40]!r}", MA._publisher_field(raw), want)
 eq("infobox demographic", mf.get("demographic"), "Seinen")
@@ -786,6 +795,17 @@ eq("relation: plain word continuation is not a relation", REL.parent_of("Bleache
 eq("publisher_en: lower-case, empty template -> none", MA._publisher_en("{{english manga publisher|NA=}}"), None)
 eq("publisher_en: positional (One Piece shape)",
    MA._publisher_en("{{English manga publishers\n| AUS = [[Madman Entertainment]]\n| [[Northern America|NA]]/[[United Kingdom|UK]]|[[Viz Media]]\n}}"), "Viz Media")
+# other names for the same template (2026-12-06: 69 English lines shipped "NA =" / "US =" / "AUS =")
+eq("publisher_en: English anime licensee", MA._publisher_en("{{English anime licensee\n| NA = [[Viz Media]]\n}}"), "Viz Media")
+eq("publisher_en: English anime licensee, US", MA._publisher_en("{{English anime licensee\n| US = [[ADV Manga]]\n}}"), "ADV Manga")
+eq("publisher_en: English anime licensee, unspaced", MA._publisher_en("{{English anime licensee|NA=Futekiya}}"), "Futekiya")
+eq("publisher_en: a cite ref inside the template",
+   MA._publisher_en("{{English manga publisher|NA=Square Enix Manga & Books<ref>{{Cite web|url=https://example.test|title=A [B|url-status=live}}</ref>}}"),
+   "Square Enix Manga & Books")
+eq("publisher_en: a stray '}}' with a cited current publisher after it",
+   MA._publisher_en("{{English manga publisher|NA=Toyspress (former)}} [[Titan Publishing Group#Titan Manga|Titan Publishing Group]] (current)<ref>{{cite web|title=x}}</ref>"),
+   "Titan Manga")
+eq("publisher_en: a bare region label is never a publisher", MA._publisher_en("{{English publisher|NA = }}"), None)
 eq("infobox ongoing when no last", MA.parse_main(IB.replace("| last = September 18, 2014\n", "")).get("status"), "ongoing")
 
 # ---- line corrections ------------------------------------------------

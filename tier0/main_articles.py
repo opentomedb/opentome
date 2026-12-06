@@ -124,6 +124,15 @@ def _first_of_list(v):
     return items[0] if items else ""
 
 
+_REFS = re.compile(r"<!--.*?-->|<ref[^>]*/>|<ref[^>]*>.*?</ref>", re.S | re.I)
+
+
+def _no_refs(v):
+    """A field without its citations and editor comments: a <ref>{{Cite web|...|url-status=live}}</ref> split
+    on its own pipes and braces shipped "url-status=live" as a publisher (2026-12-06)."""
+    return _REFS.sub("", v or "")
+
+
 # Status words an infobox hangs on a publisher; a bare status is dropped from the value.
 _PUB_STATUS = re.compile(r"\(\s*(former(ly)?|current(ly)?|expired|revoked|defunct|original)\s*\)", re.I)
 # A publisher that is no longer the publisher: skipped when a later entry is not.
@@ -137,19 +146,23 @@ def _publisher_field(v):
     'Kadokawa Shoten <small>(vol. 1-2)</small><br />Media Factory <small>(vol. 3-present)</small>'
     -> 'Media Factory (vol. 3-present)'. A single entry keeps its annotation minus a bare
     status word ('Tokyopop <small>(former)</small>' -> 'Tokyopop'). The 113 lines the first
-    public artifact shipped with '<br>' inside the publisher came from here (2026-09-19)."""
-    v = _first_of_list(v or "")
+    public artifact shipped with '<br>' inside the publisher came from here (2026-09-19).
+    A link inside a note stays in its entry ('Juné ([[Digital Manga]])', which the seams below had cut to
+    'Juné (' -- 2026-12-06), and a separator left at an entry's end goes ('Home-sha/[[Shueisha]]')."""
+    v = _first_of_list(_no_refs(v))
     v = re.sub(r"<small>\s*(.*?)\s*</small>", r" \1 ", v, flags=re.S | re.I)
     entries = []          # (value, stale, now) -- judged on the raw entry, before its status word goes
     # a broken infobox glues values with template/link residue ('Toyspress (former)}} [[Titan
     # Publishing Group#Titan Manga'): those seams split like <br>, and an unterminated
     # [[Page#Section keeps the section (the imprint)
+    pieces = []
     for part in re.split(r"<br\s*/?>|\}\}|\[\[|\]\]", v, flags=re.I):
         part = _clean(_unlink(re.sub(r"<[^>]+>", "", part)))
         part = part.replace("{{", "").replace("}}", "")
-        part = re.sub(r"^[^#|]*#", "", part).split("|")[-1]
+        pieces.append(re.sub(r"^[^#|]*#", "", part).split("|")[-1])
+    for part in _close_notes(pieces):
         stale, now = bool(_PUB_STALE.search(part)), bool(_PUB_NOW.search(part))
-        part = re.sub(r"\s+", " ", _PUB_STATUS.sub("", part)).strip(" ,;")
+        part = re.sub(r"\s+", " ", _PUB_STATUS.sub("", part)).strip(" ,;/")
         if part and not (part.startswith("(") and part.endswith(")")):
             entries.append((part, stale, now))
         elif part and entries:
@@ -160,6 +173,26 @@ def _publisher_field(v):
     live = [e for e in entries if not e[1]]
     now = [e for e in live if e[2]]
     return (now or live or entries)[0][0]
+
+
+def _close_notes(pieces):
+    """Pieces split at link seams, rejoined while a '(' is open: 'Juné (', 'Digital Manga', ')' -> 'Juné (Digital
+    Manga)'. A '(' that never closes is dropped from its piece rather than swallowing the entries after it."""
+    out, i = [], 0
+    while i < len(pieces):
+        cur, j = pieces[i], i + 1
+        if cur.count("(") > cur.count(")"):
+            buf = cur
+            while j < len(pieces) and buf.count("(") > buf.count(")"):
+                buf, j = buf + " " + pieces[j], j + 1
+            if buf.count("(") <= buf.count(")"):
+                out.append(re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", buf)))
+                i = j
+                continue
+            cur, j = re.sub(r"\s*\(\s*$", "", cur), i + 1
+        out.append(cur)
+        i = j
+    return out
 
 
 REGION = {"NA", "US", "EN", "UK", "AUS", "NZ", "SEA", "CAN", "CA", "IN", "PH", "SG", "MY"}
@@ -173,11 +206,17 @@ def _publisher_en(v):
     `| [[Northern America|NA]]/[[United Kingdom|UK]] | [[Viz Media]]`.
     """
     v = _first_of_list(v)
-    m = re.search(r"\{\{\s*English manga publishers?\s*\|(.*)\}\}", v or "", re.S | re.I)
+    # the same template under other names: {{English anime licensee|NA=...}} on 69 manga infoboxes,
+    # read as plain text, shipped "NA =" / "US =" as the publisher (2026-12-06)
+    m = re.search(r"\{\{\s*English\s+(?:(?:manga|anime|light novel|novel)\s+)?(?:publisher|licensee)s?\s*\|(.*)\}\}",
+                  v or "", re.S | re.I)
     if not m:
         return _publisher_field(v) or None
+    # citations go from the template's own text only: stripped first, a broken infobox's stray '}}' would
+    # end the match early ('NA=Toyspress (former)}} [[Titan Manga]] (current)<ref>{{cite}}</ref>')
+    body = _no_refs(m.group(1))
     fields, positional = {}, []
-    for part in _split_top(m.group(1)):
+    for part in _split_top(body):
         if "=" in part:
             k, _, val = part.partition("=")
             fields[_clean(_unlink(k)).upper()] = _publisher_field(val)
