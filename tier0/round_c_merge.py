@@ -251,7 +251,75 @@ def read_carry(carry):
         A.close()
 
 
-NAME_KINDS = ("T", "W2")            # stage 4c2: before resolve, on the raw rows (names decide)
+def read_carry_rehomed(carry):
+    """The carried artifact's meta round_c_rehomed: [(line, work)] -- the lines kind X moved onto another
+    work, [] when none."""
+    if not carry or not os.path.exists(carry):
+        return []
+    A = sqlite3.connect(carry)
+    try:
+        row = A.execute("SELECT value FROM meta WHERE key='round_c_rehomed'").fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    finally:
+        A.close()
+    return [(r[0], r[1]) for r in json.loads(row[0])] if row else []
+
+
+def cross_work_step(c, carried, carry_rehomed):
+    """Kind X (tier0/cross_work.py; the duplicate-works round, 2026-12-06): an edition listed under two works.
+    The carry's decisions first, by id (a title change can stop the rule matching; the decision stands when
+    the data still allows it), then the rule's; merges before re-homes (merge_line pins the fragment's other
+    markets to the target's line by name first). -> (roundc:merged records, roundc:rehomed rows
+    [line, from work, to work, source], held [(id, reason)])."""
+    import cross_work
+    recs, rows, gone = [], [], set()
+    line_of = lambda rid: c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (rid,)).fetchone()
+    work_exists = lambda w: c.execute("SELECT 1 FROM work WHERE id=?", (w,)).fetchone() is not None
+
+    def merge(cand, target, source):
+        moved, dropped = merge_line(c, cand, target)
+        gone.add(cand)
+        recs.append([cand, target, "X", "duplicate", moved, dropped, source])
+
+    def rehome(rid, work, source):
+        frm = line_of(rid)[0]
+        c.execute("UPDATE release_line SET work_id=? WHERE id=?", (work, rid))
+        rows.append([rid, frm, work, source])
+
+    for cand, target, _, kind in carried:
+        if kind != "X" or cand in gone:
+            continue
+        a, b = line_of(cand), line_of(target)
+        if not a or not b:
+            continue
+        if a[1:] != b[1:] or not cross_work.same_edition(_vols(c, cand), _vols(c, target)):
+            recs.append([cand, target, "X", "carry-conflict", 0, 0, "carry", "verdict"])
+            continue
+        merge(cand, target, "carry")
+    for rid, work in carry_rehomed:
+        here = line_of(rid)
+        if here and here[0] != work and work_exists(work):
+            rehome(rid, work, "carry")
+    lines = _lines(c)
+    titles, langs = {}, {}
+    for wid, t in c.execute("SELECT id, primary_title FROM work"):
+        titles[wid] = [t]
+    if _table(c, "work_title"):
+        for wid, lang, t in c.execute("SELECT work_id, language, title FROM work_title"):
+            titles.setdefault(wid, []).append(t)
+            langs.setdefault(wid, set()).add(lang)
+    actions, held = cross_work.plan(lines, titles, langs, lambda rid: _vols(c, rid))
+    for act in actions:
+        if act[0] == "merge" and act[1] not in gone and act[2] not in gone and line_of(act[1]) and line_of(act[2]):
+            merge(act[1], act[2], "rule")
+    for act in actions:
+        if act[0] == "rehome" and line_of(act[1]) and line_of(act[1])[0] != act[2]:
+            rehome(act[1], act[2], "rule")
+    return recs, rows, held
+
+
+NAME_KINDS = ("X", "T", "W2")       # stage 4c2: before resolve, on the raw rows (names decide); X first
 RESOLVED_KINDS = ("P", "D", "C")    # stage 6c: after resolve wrote the rows (ISBNs decide)
 
 
@@ -266,6 +334,9 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
     # strings: this assumes the catalogue's volume numbers are canonical (no zero padding) -- counted
     padded = sorted({l for l, n in c.execute("SELECT release_line_id, number FROM volume")
                      if re.match(r"0\d", str(n))})
+    carried = read_carry(carry_path)
+    name_before = {l["id"]: l["name"] for l in _lines(c)}      # a merged-away line's name, for the report
+    x_recs, x_rows, x_held = cross_work_step(c, carried, read_carry_rehomed(carry_path)) if "X" in kinds else ([], [], [])
     lines = _lines(c)
     arc = {l["id"] for l in lines if l["arc_split"]}
     # A carried decision stands: kind D must not reverse a merge the carry made. A name the build now writes
@@ -273,13 +344,13 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
     # "<w> (4-koma", which then read qualified, so the rule alone would keep the "<w> 4koma" the carry merged away).
     # `undo`: a carried target -> the candidates the carry merged into it; `into`: a carried candidate -> its target
     key = lambda rid: c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (rid,)).fetchone()
-    carried = read_carry(carry_path)
     undo, into = {}, {}
     for cand, target, _, _ in carried:
         undo.setdefault(target, set()).add(cand)
         into[cand] = target
     prior = c.execute("SELECT value FROM meta WHERE key='roundc:merged'").fetchone()
     done = json.loads(prior[0]) if prior and kinds != NAME_KINDS + RESOLVED_KINDS and "T" not in kinds else []
+    done += x_recs
     merged = {d[0] for d in done if d[3] in ("extend", "duplicate")}
     kind_of = {}
     for cand, target, kind, why in candidates_all(lines):
@@ -331,6 +402,8 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
         else:
             done.append([cand, target, "C", "kept", 0, 0, "rule", why])
     for cand, target, cv, ckind in carried:
+        if ckind == "X":
+            continue                                # applied by cross_work_step (it spans two works)
         # an earlier build's decision, by id: both ids are here (the ids hash work, medium, market and
         # name, so they are still the same pair) and the rule has not merged it this run. The own-line
         # test is waived (the work's title may have changed); this build's data must still allow it:
@@ -354,9 +427,11 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
         merged.add(cand)
         done.append([cand, target, kind, v, moved, dropped, "carry"])
     c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('roundc:merged',?)", (json.dumps(done),))
+    if "X" in kinds:
+        c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('roundc:rehomed',?)", (json.dumps(x_rows),))
     # each candidate's pipeline name (read before any merge): the export's report and its
     # round_c_merges rows name a merged-away line by it
-    name_of = {l["id"]: l["name"] for l in lines}
+    name_of = dict(name_before, **{l["id"]: l["name"] for l in lines})
     prior_names = c.execute("SELECT value FROM meta WHERE key='roundc:names'").fetchone()
     names = json.loads(prior_names[0]) if prior_names and "T" not in kinds else {}
     names.update({d[0]: name_of[d[0]] for d in done if d[0] in name_of})
@@ -367,6 +442,10 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
     print("round C merge: %d extend, %d duplicate, %d kept, %d re-applied" % (
         n(lambda d: d[6] == "rule" and d[3] == "extend"), n(lambda d: d[6] == "rule" and d[3] == "duplicate"),
         n(lambda d: d[3] == "kept"), n(lambda d: d[6] == "carry" and d[3] in ("extend", "duplicate"))))
+    if "X" in kinds:
+        print("  kind X (an edition under two works): %d merged, %d lines re-homed, %d held%s" % (
+            sum(1 for d in x_recs if d[3] == "duplicate"), len(x_rows), len(x_held),
+            (": " + ", ".join("%s %s" % h for h in x_held[:10])) if x_held else ""))
     conflicts = [d for d in done if d[3] == "carry-conflict"]
     if conflicts:
         print("  carried merges this build refuses (carry-conflict): %d: %s" % (

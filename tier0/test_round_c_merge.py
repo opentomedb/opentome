@@ -65,7 +65,7 @@ def catalogue(name, works):
     path = os.path.join(TMP, name + ".db")
     db = sqlite3.connect(path)
     db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
-    for key, title, lines in works:
+    for key, title, lines, *more in works:
         recs = [dict({"volume": n, "line": ln[2], "medium": ln[1],
                       "markets": {"original": {"market": ln[0], "isbn13": isbn, "date": date,
                                                "date_precision": "day" if date else None}}},
@@ -73,7 +73,7 @@ def catalogue(name, works):
                      **({"wiki": ln[5], "article": ("List of %s chapters" if ln[5] == "en" else "Liste des chapitres de %s") % title}
                         if len(ln) > 5 else {}))
                 for ln in lines for n, isbn, date in ln[3]]
-        load(db, title, recs, work_key=key)
+        load(db, title, recs, work_key=key, titles=more[0] if more else None)
     db.commit()
     db.close()
     return path
@@ -88,11 +88,13 @@ def vols(prefix, n, first=1, date=True):
             for i in range(first, first + n)]
 
 
-def carry_with(merges):
+def carry_with(merges, rehomed=None):
     path = tempfile.mktemp(suffix=".sqlite", dir=TMP)
     A = sqlite3.connect(path)
     A.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
     A.execute("INSERT INTO meta VALUES('round_c_merges', ?)", (json.dumps(merges),))
+    if rehomed is not None:
+        A.execute("INSERT INTO meta VALUES('round_c_rehomed', ?)", (json.dumps(rehomed),))
     A.commit()
     A.close()
     return path
@@ -425,5 +427,63 @@ p = catalogue("partie-chain", [(KS, "Kuro Sample", [("FR", "manga", "Kuro Sample
 m.run(p)
 eq("partie chain: the 1re partie holds 1-107", state(p, k1)[1], list(range(1, 108)))
 eq("partie chain: the other parts are gone", (state(p, k2)[0], state(p, k3)[0]), (False, False))
+
+# ---- kind X: an edition listed under two works (tier0/cross_work.py) --------------------------------------
+FK, TK = "fr:Liste des chapitres de Kuro Sample (1re partie)", "en:List of Kuro Files chapters"
+FRAG_TITLES = {"fr": "Liste des chapitres de Kuro Sample (1re partie)"}
+TARGET_TITLES = {"en": "Kuro Files", "fr": "Kuro Sample", "ja": "クロ"}
+PART = "Kuro Sample (1re partie)"
+jp_f, fr_f, jp_t = rl(FK, "JP", PART), rl(FK, "FR", PART), rl(TK, "JP", "Kuro Files")
+w_f, w_t = _id("w_", FK), _id("w_", TK)
+def fragment_catalogue(name, jp_frag_vols, jp_target_vols, part=PART):
+    return catalogue(name, [(FK, part, [("JP", "manga", part, jp_frag_vols), ("FR", "manga", part, vols(41, 40))],
+                             {"fr": "Liste des chapitres de " + part}),
+                            (TK, "Kuro Files", [("JP", "manga", "Kuro Files", jp_target_vols)], TARGET_TITLES)])
+def work_of(path, line):
+    db = sqlite3.connect(path)
+    try:
+        return (db.execute("SELECT work_id FROM release_line WHERE id=?", (line,)).fetchone() or [None])[0]
+    finally:
+        db.close()
+def meta_of(path, key):
+    db = sqlite3.connect(path)
+    try:
+        return json.loads((db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone() or ["null"])[0])
+    finally:
+        db.close()
+
+p = fragment_catalogue("x-fragment", vols(40, 40), vols(40, 41))
+m.run(p)
+eq("X fragment: its Japanese duplicate merged into the target's line, which holds 1-41",
+   (state(p, jp_f)[0], state(p, jp_t)[1]), (False, list(range(1, 42))))
+eq("X fragment: one X record", [d[:4] + d[6:7] for d in state(p, jp_t)[2] if d[2] == "X"], [[jp_f, jp_t, "X", "duplicate", "rule"]])
+eq("X fragment: its French line re-homed onto the target work, same id", work_of(p, fr_f), w_t)
+D = sqlite3.connect(p)
+eq("X fragment: the re-homed French line pairs with the target's Japanese line (origin_line)",
+   D.execute("SELECT value FROM claim WHERE entity='release_line' AND entity_id=? AND field='origin_line'", (fr_f,)).fetchone(), (jp_t,))
+eq("X fragment: the fragment work has no lines left", D.execute("SELECT COUNT(*) FROM release_line WHERE work_id=?", (w_f,)).fetchone(), (0,))
+D.close()
+eq("X fragment: the re-home is recorded", meta_of(p, "roundc:rehomed"), [[fr_f, w_f, w_t, "rule"]])
+
+p = fragment_catalogue("x-newer", vols(40, 17), vols(40, 16))
+m.run(p)
+eq("X fragment: a number the target lacks moves over (17)", state(p, jp_t)[1], list(range(1, 18)))
+
+# the same fragment once its article was renamed: nothing names the target any more
+OTHER = "Autre Nom (1re partie)"
+jp_o, fr_o = rl(FK, "JP", OTHER), rl(FK, "FR", OTHER)
+p = fragment_catalogue("x-carry", vols(40, 40), vols(40, 41), part=OTHER)
+m.run(p, carry_with([[jp_o, jp_t, "duplicate", "X", OTHER]], rehomed=[[fr_o, w_t]]))
+eq("X carry: the carried merge applies by id though the title no longer names the target",
+   [d[:4] + d[6:7] for d in state(p, jp_t)[2] if d[2] == "X"], [[jp_o, jp_t, "X", "duplicate", "carry"]])
+eq("X carry: the carried re-home applies by id", (work_of(p, fr_o), meta_of(p, "roundc:rehomed")), (w_t, [[fr_o, w_f, w_t, "carry"]]))
+p = fragment_catalogue("x-nocarry", vols(40, 40), vols(40, 41), part=OTHER)
+m.run(p)
+eq("X: without a witness or a carry nothing moves", (state(p, jp_o)[0], work_of(p, fr_o)), (True, w_f))
+p = fragment_catalogue("x-carry-conflict", vols(40, 40), vols(42, 41), part=OTHER)
+m.run(p, carry_with([[jp_o, jp_t, "duplicate", "X", OTHER]]))
+eq("X carry: a carried merge the volumes no longer allow is refused (carry-conflict), both lines stay",
+   ([d[3] for d in meta_of(p, "roundc:merged") if d[2] == "X"], state(p, jp_o)[0], state(p, jp_t)[0]),
+   (["carry-conflict"], True, True))
 
 print("FAILED: %d" % len(FAILS) if FAILS else "all passed"); sys.exit(1 if FAILS else 0)
