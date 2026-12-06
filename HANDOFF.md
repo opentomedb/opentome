@@ -1,5 +1,33 @@
 # HANDOFF — OpenTome
 
+## 2026-12-06 (16) — Catalogue cleanup part A PUBLISHED (opentome-2026-12-06, sha 4c9270d7); part B drafted
+
+Nick: "What's next?" -> I picked the catalogue cleanup -> "go with your pick first".
+**Part A, shipped** (main 3e4b041 + 1306699; build-only 47682007605 + 47684975056 green; publish run 47686151668):
+- Publishers (tier0/main_articles.py): any `{{English ...|NA=...}}` template now read by region (`English anime
+  licensee` / `English anime network` were read as plain text: 71 EN lines shipped "NA =", "US =", "AUS =", "SG =");
+  pieces split at link seams are rejoined while a "(" is open ("Juné (" -> "Juné (Digital Manga)"), a separator
+  left at an entry's end goes ("Home-sha/"); citations stripped (from the matched template's text only, so the
+  broken Five Star Stories infobox still reads Titan Manga). Old vs new parser over all 6,343 cached articles:
+  125 values, every one read (tool: scratchpad, rebuild by importing `git show HEAD~2:tier0/main_articles.py`).
+  Artifact: 116 publishers changed vs 12-04, 0 left matching `=`, trailing `(` or `/`.
+- Covers (export/to_mangarr.py `shared_cover_ids`): a looked-up cover is dropped when the volume ships no ISBN
+  (its lookup ISBN was held as a repeat) or one picture answers 2+ ISBNs (Open Library mix-up); corrections stay.
+  12,365 -> 12,047 covers (326 dropped, 0 added, 0 shared after).
+- Same publish carried the week's German regrouping (45 ids retired/merged, all in id_redirect); library gate ok,
+  no newly stalled lines. Mangarr MetadataUpdate 499774 on 4c9270d7; FlightLog 12:55 CST + backup
+  `mangarr-metadata-cleanup-20261206/`.
+**Shadow release check week 1** (scheduled run 47680066649, GitHub started it 17:35Z, 8.5 h late): would_hold --
+code_changed 5, and data: retired 23, merged 8, line_moves 3 (all German DNB regrouping). Artifact
+`release-check-131-1`; weeks 2-4 still to collect.
+**Part B, NOT built:** duplicate works. Draft design `docs/superpowers/specs/2026-12-06-duplicate-works-design.md`
+(git-ignored). 165 work pairs share ISBNs: A = French list articles with no langlink ("Liste des chapitres de X
+(Ne partie)") as French-only works, 29 pairs / 666 ISBNs (Case Closed's French edition lives only there);
+B = a parent list's spin-off section beside the spin-off's own work, 45 pairs with 3+ shared ISBNs, BUT some
+are wrong ISBNs between unrelated works (She Professed Herself Pupil of the Wise Man / The 8th Son?: 19), so
+an ISBN-only union is out; C = 83 pairs with 1-2 ISBNs, out of scope. Recommended: line-level retire-into with
+a relation signal. Goes to the moderated debate ~12-08 with the series pages, then plan.
+
 ## 2026-12-05 (15) — Preview: the six deferred minors fixed (branch `series-pages-preview` cfcbda8, Forgejo only)
 
 Nick: "Are you able to fix the Leftover stuff?" -- the six deferred minors from (14), all fixed with tests (56):
