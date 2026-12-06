@@ -1,4 +1,6 @@
 """Tests for the work pages in site/build_site.py. Run: python3 site/test_build_site.py (no network; invented data)."""
+import csv
+import io
 import json
 import os
 import sqlite3
@@ -637,6 +639,28 @@ class BuildTests(unittest.TestCase):
             page = (out / "data" / "index.html").read_text(encoding="utf-8")
             self.assertIn("release_date_source", page)
             self.assertNotIn("does not carry that provenance per field", page)
+
+    def test_works_without_an_anilist_id_listed_with_a_csv(self):
+        def tweak(art):
+            db = sqlite3.connect(art)
+            db.executemany("INSERT INTO series (gcd_series_id, name, language, medium, publisher, status, volume_count,"
+                           " dated_count, anilist_id, tome_id, tome_work_id, is_main) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
+                (4, "Kuro Files", "ja", "manga", "P", "ongoing", 1, 0, None, "rl_kj", "w_k", 1),
+                (5, "Kuro Files", "fr", "manga", "P", "ongoing", 1, 0, None, "rl_kf", "w_k", 1)])
+            db.commit(); db.close()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp, tweak))
+            page = (out / "missing-anilist" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('<a href="../w/w_k/">Kuro Files</a>', page)
+            self.assertNotIn("../w/w_a/", page)                      # one of its lines carries an id
+            rows = list(csv.reader(io.StringIO((out / "missing-anilist" / "works.csv").read_text(encoding="utf-8"))))
+            self.assertEqual(rows[0], ["work_id", "name", "markets", "editions", "url"])
+            self.assertEqual(rows[1:], [["w_k", "Kuro Files", "Japanese; French", "2",
+                                         "https://opentomedb.com/w/w_k/"]])
+            self.assertIn('href="../missing-anilist/"', (out / "data" / "index.html").read_text(encoding="utf-8"))
+            check = subprocess.run([sys.executable, os.path.join(HERE, "check_site.py"), str(out)],
+                                   capture_output=True, text=True)
+            self.assertEqual(check.returncode, 0, check.stdout)
 
     def test_artifact_sources_read_from_the_columns_or_empty_without_them(self):
         with tempfile.TemporaryDirectory() as tmp:

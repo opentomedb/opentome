@@ -11,9 +11,11 @@ The changelog is the list of per-build releases on the mangarr-metadata reposito
 (tags `opentome-YYYY-MM-DD`). If the GitHub API cannot be reached the page is still
 written, with a one-line notice -- a deploy never fails over the changelog.
 """
+import csv
 import datetime
 import hashlib
 import html
+import io
 import json
 import os
 import re
@@ -538,6 +540,16 @@ def retired_works(db_path, present):
 def _line_order(ln):
     lang = ln["language"] or ""
     return (LANG_ORDER.get(lang, 4), lang, 0 if ln["is_main"] else 1, ln["name"].lower())
+
+
+def missing_anilist(works):
+    """[(work_id, name, [market], editions)] for the works none of whose lines carries an AniList id, by name."""
+    out = []
+    for w, lines in works.items():
+        if not any(ln["anilist_id"] for ln in lines):
+            ms = sorted({ln["language"] or "?" for ln in lines}, key=lambda m: (LANG_ORDER.get(m, 4), m))
+            out.append((w, work_name(lines), ms, len(lines)))
+    return sorted(out, key=lambda r: (r[1].casefold(), r[0]))
 
 
 def work_name(lines):
@@ -1127,6 +1139,17 @@ def build(db_path, manifest_path, out_dir, sources=None):
              wide=True, **work_body(work_id, wlines, sources or {}, as_of=as_of, publisher_slugs=slugs), **common)
         n_work_pages += 1
     site_url = "https://" + (SITE_DIR / "CNAME").read_text(encoding="utf-8").split()[0]
+    missing = missing_anilist(works)
+    written.append(page(
+        out_dir, "missing-anilist/index.html", "missing_anilist.html", "OpenTomeDB — Works without an AniList id",
+        "data", n_missing=fmt(len(missing)), n_works=fmt(len(works)),
+        rows="".join(f'<tr><td><a href="../w/{e(w)}/">{e(n)}</a></td><td>{e(", ".join(market_name(m) for m in ms))}'
+                     f'</td><td>{fmt(k)}</td></tr>' for w, n, ms, k in missing), **common))
+    buf = io.StringIO()
+    out_csv = csv.writer(buf, lineterminator="\n")
+    out_csv.writerow(["work_id", "name", "markets", "editions", "url"])
+    out_csv.writerows([w, n, "; ".join(market_name(m) for m in ms), k, f"{site_url}/w/{w}/"] for w, n, ms, k in missing)
+    (out_dir / "missing-anilist" / "works.csv").write_text(buf.getvalue(), encoding="utf-8")
     moved = retired_works(db_path, works)
     for old, new in sorted(moved.items()):
         name = work_name(works[new])
