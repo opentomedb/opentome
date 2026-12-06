@@ -626,6 +626,13 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
+    def test_data_page_says_which_fields_carry_their_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp))
+            page = (out / "data" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("release_date_source", page)
+            self.assertNotIn("does not carry that provenance per field", page)
+
     def test_artifact_sources_read_from_the_columns_or_empty_without_them(self):
         with tempfile.TemporaryDirectory() as tmp:
             old, new = os.path.join(tmp, "old.sqlite"), os.path.join(tmp, "new.sqlite")
