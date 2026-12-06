@@ -72,6 +72,9 @@
 #                      AniList-id collisions of works created in this build (build/krcn-duplicates.tsv), then
 #                      the work's id onto its NULL lines by name or main line (--spread,
 #                      build/anilist-spread.tsv; 2026-11-13), then
+#                      Wikidata's AniList manga ID (P8731) for the works still without an id on any line, on
+#                      their NULL main lines that pass the strict check (export/wikidata_anilist.py,
+#                      build/wikidata-anilist.tsv, meta anilist_wikidata; 2026-12-06), then
 #                      series.mal_id, AniList's idMal beside every anilist_id (--mal-ids, cached per id;
 #                      2026-11-28), then
 #                      the DISPLAY-ONLY fallback (display_anilist_id -- never a binding) for lines
@@ -209,6 +212,7 @@ echo "== 8a. anilist ids ==";      python3 export/resolve_anilist.py "$ART.new" 
                                    python3 tier2/corrections.py --anilist "$ART.new"
                                    python3 export/resolve_anilist.py "$ART.new" --krcn-duplicates
                                    python3 export/resolve_anilist.py "$ART.new" --spread
+                                   python3 export/wikidata_anilist.py "$ART.new" "$FINAL"
                                    python3 export/resolve_anilist.py "$ART.new" --mal-ids
                                    python3 export/resolve_anilist.py "$ART.new" --display
                                    python3 export/resolve_anilist.py "$ART.new" --covers-only

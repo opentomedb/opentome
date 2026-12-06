@@ -212,6 +212,7 @@ jobs:
             build/version.json
             build/anilist-resolve-report.tsv
             build/anilist-spread.tsv
+            build/wikidata-anilist.tsv
             build/jp-anilist-bindings.tsv
             build/measure.log
             build/status-transitions.tsv

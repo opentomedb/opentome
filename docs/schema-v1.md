@@ -325,3 +325,16 @@ source that announced it (DNB MARC 263, LoC), read from its `projected_date` cla
 read from a Wikipedia article is Wikipedia's citation of a page we never fetched, so it reads `wikipedia`. NULL
 exactly when the value is NULL (no `release_date` / `release_date_raw`, no `isbn13`). Stage 8c fails a volume
 whose label disagrees with its value or is not one of these names. The series pages on opentomedb.com show them.
+## 2026-12-06 — AniList ids from Wikidata (P8731), meta `anilist_wikidata`
+
+Stage 8a, after `--spread`: for a work with no AniList id on any line, its English or French Wikipedia article's
+Wikidata item (CC0) may name an "AniList manga ID" (P8731). It binds the work's main lines that have no id and no
+unbind pin only under the strict check of the opentome-upkeep-live debate (`export/wikidata_anilist.py`): exactly one
+non-deprecated P8731; AniList's entry for it is type MANGA with format MANGA (manga / manhwa / manhua lines) or NOVEL
+(light novel / novel lines); one of its titles (romaji, English, native, synonyms) equals one of the work's titles or
+the line's name after normalizing (`resolve_anilist.key`, a Wikipedia medium disambiguator dropped, Hepburn macrons
+written out); its start year within 1 of the work's; its volume count, when it has one, equal to the largest main-line
+count of that format; the id on no other work and claimed by no second work. Never replaces an id. Meta
+`anilist_wikidata` maps each line it bound to its item (`{"rl_...": "Q..."}`); build/wikidata-anilist.tsv lists every
+offered line with its verdict. Wikidata answers are cached 28 days, AniList entries per id; unreachable, the cache
+answers and nothing new binds.
