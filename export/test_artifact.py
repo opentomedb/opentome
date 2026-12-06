@@ -94,9 +94,33 @@ def orig_mismatches(db):
         ORDER BY 1""" % (fam, fam))]
 
 
+VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "derived")
+
+
+def value_source_misses(db):
+    """[(tome_id, column)] for every volume whose release_date_source / isbn13_source disagrees with its shipped
+    value: a label exactly when the value is shipped, and only a named one (export/value_sources.py).
+    (None, column) when the artifact lacks the column."""
+    have = {r[1] for r in db.execute("PRAGMA table_info(volumes)")}
+    cols = (("release_date_source", "COALESCE(NULLIF(TRIM(release_date_raw), ''), release_date, '')"),
+            ("isbn13_source", "COALESCE(isbn13, '')"))
+    out = [(None, c) for c, _ in cols if c not in have]
+    if out:
+        return out
+    for col, val in cols:
+        for tid, v, lab in db.execute("SELECT tome_id, TRIM(%s), %s FROM volumes" % (val, col)):
+            if (lab is None) != (v == "") or (lab is not None and lab not in VALUE_SOURCE_LABELS):
+                out.append((tid, col))
+    return out
+
+
 def run(path):
     db = sqlite3.connect(path)
     g = lambda q: db.execute(q).fetchone()[0]
+
+    misses = value_source_misses(db)
+    rule("volumes whose date / ISBN source label disagrees with the shipped value (export/value_sources.py)",
+         len(misses), str(misses[:5]))
 
     rule("meta.gcd_dump missing or not opentome-YYYY-MM-DD",
          0 if re.fullmatch(r"opentome-\d{4}-\d{2}-\d{2}",

@@ -354,6 +354,10 @@ CREATE TABLE IF NOT EXISTS volumes (
     -- 2026-09-24 (DNB): which milestone release_date_raw is -- published | on_sale | projected
     -- (a planned month from an announcement, never a publication) | unknown; NULL when undated
     release_date_type TEXT,
+    -- 2026-12-06 (additive): the strongest source we READ that carries the shipped date / ISBN
+    -- (export/value_sources.py): correction | dnb | bnf | loc | publisher | openbd | openlibrary | wikipedia |
+    -- derived (no single claim gave the value); NULL when the value is NULL
+    release_date_source TEXT, isbn13_source TEXT,
     UNIQUE (gcd_series_id, volume_number));
 CREATE TABLE IF NOT EXISTS series_alias (
     gcd_series_id INTEGER NOT NULL REFERENCES series(gcd_series_id),
@@ -1623,6 +1627,14 @@ def export(src_path, out_path, carry_ids_from=None):
     out.executemany("UPDATE volumes SET cover_url=NULL, cover_source=NULL WHERE tome_id=?", [(t,) for t in wrong])
     print("  covers dropped as another volume's picture: %d" % len(wrong))
     out.commit()
+    import value_sources
+    labels = value_sources.volume_sources(src_path, out_path)
+    out.executemany("UPDATE volumes SET release_date_source=?, isbn13_source=? WHERE tome_id=?",
+                    [(r["release_date"], r["isbn13"], t) for t, r in labels.items()])
+    out.commit()
+    for field in value_sources.FIELDS:
+        print("  value sources, %s: %s" % (field, ", ".join(
+            "%s %s" % (k, format(n, ",")) for k, n in collections.Counter(r[field] for r in labels.values() if r[field]).most_common())))
     return dict(series=n_series, volumes=n_vol, specials=n_special, aliases=n_alias,
                 omnibus_lines=n_omni)
 

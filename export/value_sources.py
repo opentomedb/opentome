@@ -8,7 +8,7 @@ Wikipedia's citation of a publisher page we never fetched, so it is `wikipedia`.
 either (tier2/resolve.py ranks those publisher citations above the national libraries): a later lock may only
 rest on a source we actually read, so among the claims carrying the shipped value the strongest one names it.
 
-Used by the work pages' private preview (site/build_site.py --sources). Read-only.
+Filled into the artifact at the end of stage 8 (export/to_mangarr.py); the site reads the columns.
 """
 import os
 import re

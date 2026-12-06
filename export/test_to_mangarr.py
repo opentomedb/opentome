@@ -103,6 +103,27 @@ def run():
        {"v_rl_c_1": A, "v_rl_c_2": None, "v_rl_c_3": None, "v_rl_c_4": None, "v_rl_c_5": B})
     art.close()
 
+    # ---- value sources: each shipped date and ISBN names the strongest source we read (2026-12-06) ----
+    def sourced(db):
+        rows = (("v_rl_s_1", "2021-04-09", "day", "9780000000011"),     # DNB date, Open Library ISBN
+                ("v_rl_s_2", "2021-08", "month", "9780000000028"),      # a month read from Wikipedia; nobody's ISBN
+                ("v_rl_s_3", None, None, None))                         # nothing shipped -> NULL
+        for vid, date, prec, isbn in rows:
+            db.execute("UPDATE volume SET release_date=?, release_date_precision=?, release_date_type=?, isbn13=? "
+                       "WHERE id=?", (date, prec, "published" if date else None, isbn, vid))
+        for vid, field, value, src, via in (("v_rl_s_1", "release_date", "2021-04-09", "dnb", ""),
+                                            ("v_rl_s_1", "release_date", "2021-04-09", "publisher", "en"),
+                                            ("v_rl_s_1", "isbn13", "978-0-00-000001-1", "openlibrary", ""),
+                                            ("v_rl_s_2", "release_date", "2021-08", "publisher", "en")):
+            db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,via,licence,retrieved_at)
+                          VALUES('volume',?,?,?,?,?,'x','x')""", (vid, field, value, src, via))
+    art = sqlite3.connect(rc_export(True, [("w_s", "Kuro Files")], [("rl_s", "w_s", "manga", "EN", "Kuro Files", 3)],
+                                    setup=sourced)["path"])
+    eq("export: each volume ships its date source and ISBN source (the strongest read; derived; NULL when unshipped)",
+       {t: (d, i) for t, d, i in art.execute("SELECT tome_id, release_date_source, isbn13_source FROM volumes")},
+       {"v_rl_s_1": ("dnb", "openlibrary"), "v_rl_s_2": ("wikipedia", "derived"), "v_rl_s_3": (None, None)})
+    art.close()
+
     # ---- pick_cover: a correction picks a cover, or removes a wrong one (2026-10-20) ----
     OL = "https://covers.openlibrary.org/b/id/1-L.jpg"
     PICK = "https://example.org/cover.jpg"

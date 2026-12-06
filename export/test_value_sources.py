@@ -77,5 +77,38 @@ class SourceTests(Base):
         self.assertEqual(s["v_1"], {"release_date": "derived", "isbn13": None})
 
 
+
+class Contract(unittest.TestCase):
+    """export/test_artifact.value_source_misses: the artifact's two label columns (stage 8c)."""
+
+    def art(self, rows, columns=True):
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE volumes (tome_id TEXT, release_date TEXT, release_date_raw TEXT, isbn13 TEXT%s)"
+                   % (", release_date_source TEXT, isbn13_source TEXT" if columns else ""))
+        db.executemany("INSERT INTO volumes VALUES (%s)" % ",".join("?" * (6 if columns else 4)), rows)
+        return db
+
+    def test_clean_artifact_has_no_misses(self):
+        import test_artifact as TA
+        db = self.art([("v_1", "2021-04-09", "2021-04-09", ISBN, "dnb", "openlibrary"),
+                       ("v_2", None, "2021-08", None, "derived", None), ("v_3", None, None, None, None, None)])
+        self.assertEqual(TA.value_source_misses(db), [])
+
+    def test_each_miss_is_named(self):
+        import test_artifact as TA
+        db = self.art([("v_1", "2021-04-09", "2021-04-09", ISBN, None, "openlibrary"),   # dated, no date source
+                       ("v_2", None, "2021-08", None, "blog", None),                     # a label nobody named
+                       ("v_3", None, None, None, "dnb", None),                           # a source for no date
+                       ("v_4", None, None, ISBN, None, None),                            # an ISBN with no source
+                       ("v_5", None, None, None, None, "loc")])                          # a source for no ISBN
+        self.assertEqual(sorted(TA.value_source_misses(db)),
+                         [("v_1", "release_date_source"), ("v_2", "release_date_source"),
+                          ("v_3", "release_date_source"), ("v_4", "isbn13_source"), ("v_5", "isbn13_source")])
+
+    def test_missing_columns_fail(self):
+        import test_artifact as TA
+        self.assertEqual(TA.value_source_misses(self.art([("v_1", None, None, None)], columns=False)),
+                         [(None, "release_date_source"), (None, "isbn13_source")])
+
 if __name__ == "__main__":
     unittest.main()

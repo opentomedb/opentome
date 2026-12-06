@@ -314,3 +314,13 @@ rows win on a clash), so a date or ISBN only the twin's article carried survives
 
 `volumes.page_count`: a count Open Library alone gave is not exported (TypNull's 12 of 12 wrong English volumes;
 Open Library exact for 14% of 762 French ISBNs against BnF). BnF, DNB, LoC and corrections stay.
+
+## 2026-12-06 — `volumes.release_date_source`, `volumes.isbn13_source` (where each shipped value was read)
+
+Two additive artifact columns (Mangarr names the columns it selects, so it ignores them). Each names the strongest
+source we READ that carries the shipped value (`export/value_sources.py`, filled at the end of stage 8): `correction`,
+`dnb`, `bnf`, `loc`, `publisher`, `openbd`, `openlibrary`, `wikipedia`, or `derived` when no single claim gave the
+value (a projected month, a finer date kept by the write-back). It is not the resolver's winner: a `publisher` claim
+read from a Wikipedia article is Wikipedia's citation of a page we never fetched, so it reads `wikipedia`. NULL
+exactly when the value is NULL (no `release_date` / `release_date_raw`, no `isbn13`). Stage 8c fails a volume
+whose label disagrees with its value or is not one of these names. The series pages on opentomedb.com show them.
