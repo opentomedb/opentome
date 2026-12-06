@@ -24,8 +24,9 @@ eq("same_edition: two ISBNs absent from the other line", cw.same_edition({**V(1,
 eq("same_edition: a newer number than the target is fine", cw.same_edition(V(101, 117), V(1, 116)), "dup")
 eq("same_edition: a longer section is fine (extras move over)", cw.same_edition(V(1, 17), V(1, 14)), "dup")
 eq("same_edition: fewer than 3 shared", cw.same_edition(V(1, 30), V(29, 40)), None)
-eq("same_edition: short line, slack 0", [cw.same_edition(V(1, 2), V(1, 5)), cw.same_edition({1: "x", 2: V(1, 2)[2]}, V(1, 5))],
-   ["short", None])
+eq("same_edition: short line, slack 0, and the other line no longer",
+   [cw.same_edition(V(1, 2), V(1, 2)), cw.same_edition({1: "x", 2: V(1, 2)[2]}, V(1, 2)), cw.same_edition(V(1, 2), V(1, 5))],
+   ["short", None, None])
 eq("same_edition: numbers without ISBNs do not count", cw.same_edition({1: None, 2: None}, V(1, 5)), None)
 
 
@@ -68,7 +69,7 @@ SEC_L = {"w_p": {"en", "ja"}, "w_s": {"en", "ja"}, "w_l": {"en", "ja"}}
 SEC = [line("p_own", "w_p", "Kuro Files", "EN"), line("p_sec", "w_p", "Kuro Files (Side Story)", "EN", wt="Kuro Files"),
        line("s_own", "w_s", "Kuro Files: Side Story", "EN"),
        line("p_lost", "w_p", "Kuro Files (Lost Ones)", "EN", wt="Kuro Files"), line("l_own", "w_l", "Kuro Files: Lost Ones", "EN")]
-SEC_V = {"p_own": V(1, 30), "p_sec": V(1, 17, 300000), "s_own": V(1, 14, 300000), "p_lost": V(1, 2, 400000), "l_own": V(1, 3, 400000)}
+SEC_V = {"p_own": V(1, 30), "p_sec": V(1, 17, 300000), "s_own": V(1, 14, 300000), "p_lost": V(1, 2, 400000), "l_own": V(1, 2, 400000)}
 eq("section: merges into the spin-off's line; a short one at slack 0 too",
    run(SEC, SEC_T, SEC_L, SEC_V),
    ([("merge", "p_lost", "l_own", "section"), ("merge", "p_sec", "s_own", "section")], []))
@@ -89,5 +90,46 @@ eq("section: a target line that is itself merged away is held (no chains)",
        {"w_p": {"en", "ja"}, "w_s": {"en", "ja"}, "w_x": {"en", "ja"}},
        {"p_sec": V(1, 6, 600000), "s_own": V(1, 9, 610000), "s_sec": V(1, 6, 600000), "x_own": V(1, 6, 600000)}),
    ([("merge", "s_sec", "x_own", "section")], [("p_sec", "chain")]))
+
+eq("short: a 1-2 volume section against a longer line is not that edition (it stays)",
+   run(SEC, SEC_T, SEC_L, dict(SEC_V, l_own=V(1, 3, 400000))), ([("merge", "p_sec", "s_own", "section")], []))
+GAI = FRAG + [line("jp_gaiden", "w_frag", "Détective Kuro (1re partie) (Kuro Gaiden)"),
+              line("jp_spin", "w_target", "Kuro Files (Spin-offs)")]
+eq("short: a fragment's 1-volume line against a longer umbrella line re-homes instead of merging",
+   run(GAI, FRAG_T, FRAG_L, dict(FRAG_V, jp_gaiden=V(1, 1, 950000), jp_spin={**V(1, 1, 950000), **{n: None for n in range(2, 8)}})),
+   ([("merge", "jp_frag", "jp_target", "fragment"), ("rehome", "fr_frag", "w_target", "fragment"),
+     ("rehome", "jp_gaiden", "w_target", "fragment")], []))
+
+# a section's other-market twin in the parent (same name; merge_line pins it to the merged-into line): it moves
+# with the section onto the spin-off's work, or the section is held when that work already has the market
+TW_T = {"w_p": ["Kuro Files"], "w_s": ["Kuro Files: Side Story"]}
+TW_L = {"w_p": {"en", "ja"}, "w_s": {"en", "ja"}}
+TW = [line("p_own", "w_p", "Kuro Files"), line("p_jp", "w_p", "Kuro Files (Side Story)", wt="Kuro Files"),
+      line("p_fr", "w_p", "Kuro Files (Side Story)", "FR", wt="Kuro Files"), line("s_jp", "w_s", "Kuro Files: Side Story")]
+TW_V = {"p_own": V(1, 30), "p_jp": V(1, 6, 300000), "p_fr": V(1, 6, 800000), "s_jp": V(1, 6, 300000)}
+eq("twin: the parent's French twin of a merged section moves to the spin-off's work",
+   run(TW, TW_T, TW_L, TW_V), ([("merge", "p_jp", "s_jp", "section"), ("rehome", "p_fr", "w_s", "section")], []))
+eq("twin: the spin-off already has a French line (another edition): the section is held",
+   run(TW + [line("s_fr", "w_s", "Kuro Files: Side Story", "FR")], TW_T, TW_L, dict(TW_V, s_fr=V(1, 6, 810000))),
+   ([], [("p_jp", "twins")]))
+eq("twin: a twin that is itself the spin-off's French edition merges, nothing re-homes",
+   run(TW + [line("s_fr", "w_s", "Kuro Files: Side Story", "FR")], TW_T, TW_L, dict(TW_V, s_fr=V(1, 6, 800000))),
+   ([("merge", "p_fr", "s_fr", "section"), ("merge", "p_jp", "s_jp", "section")], []))
+
+# a held fragment moves nothing, not even a line the section pass would take (all or nothing)
+H = FRAG + [line("fr_other", "w_other", "Other Thing", "FR"), line("jp_side", "w_frag", "Détective Kuro (1re partie) (Kuro Side)"),
+            line("side_own", "w_side", "Kuro Side")]
+eq("held fragment: its lines stay out of the section pass",
+   run(H, dict(FRAG_T, w_other=["Other Thing"], w_side=["Kuro Side"]), dict(FRAG_L, w_other={"en", "ja"}, w_side={"en", "ja"}),
+       dict(FRAG_V, fr_other=V(1, 40, 500000), jp_side=V(1, 5, 990000), side_own=V(1, 5, 990000))),
+   ([], [("w_frag", "two-works")]))
+
+# a line a carried same-work round C merge joins to another (keep) never moves: the replay needs both in one work
+eq("keep: a section the carry folds another line into is held",
+   cw.plan(TW, TW_T, TW_L, lambda r: TW_V.get(r, {}), keep={"p_jp"}), ([], [("p_jp", "carried")]))
+eq("keep: a fragment holding such a line is held whole",
+   cw.plan(FRAG, FRAG_T, FRAG_L, lambda r: FRAG_V.get(r, {}), keep={"fr_frag"}), ([], [("w_frag", "carried")]))
+eq("keep: a twin the carry joins holds its section",
+   cw.plan(TW, TW_T, TW_L, lambda r: TW_V.get(r, {}), keep={"p_fr"}), ([], [("p_jp", "carried")]))
 
 print("FAILED: %d" % len(FAILS) if FAILS else "all passed"); sys.exit(1 if FAILS else 0)

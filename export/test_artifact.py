@@ -1347,7 +1347,7 @@ def run_krcn(path, catalogue, carry=None):
         bad = carried_isbn_moved(db, cat, C, ids, carried_ids)
         rule("carried KR/CN-scope volumes whose carried ISBN now sits on another present volume", len(bad), str(bad[:3]))
         # export fixes E1 / E3 (2026-09-28): every carried line, not only KR/CN ones
-        bad = carried_regressions(db, C, retagged=retagged_lines(cat))
+        bad = carried_regressions(db, C, retagged=retagged_lines(cat), rehomed=rehomed_lines(db))
         rule("carried lines that lost is_main / local_name / alias rows or are parented under a line absent from "
              "the carry (E1; allowances: a carried id redirect, ALIAS_LOSS_OK)", len(bad), str(bad[:4]))
         bad = carried_orig_changes(db, C)
@@ -1549,6 +1549,10 @@ ORIG_CHANGE_OK[("rl_0d5369548353", None, "rl_9d87de331336")] = (
 ORIG_CHANGE_OK[("rl_448068d556ce", "rl_eb1cf7fd3286", None)] = (
     "a German spin-off novel retagged light_novel (corrections/lines.json, 2026-12-01): it leaves its work's manga "
     "group, whose Japanese main line was its origin; the work has no Japanese light-novel line")
+ORIG_CHANGE_OK[("rl_88a03f2f29e3", "rl_6f2da9c443f4", "rl_f1220f732dee")] = (
+    "Peace maker (DE), the German edition of the original Peace Maker: its origin was the JP 'Peacemaker Kurogane' "
+    "section of the Peace Maker work, which round C kind X (2026-12-06) merges into the Peacemaker Kurogane work; it "
+    "now takes its own work's 'Peace Maker (Enix edition)', the original series corrections/lines.json #166 links it to")
 # E2: a bare language name is never an alias or a title (a LoC 880 kept its 240 $l: "멸망 이후의 세계. English",
 # whose normalize() is 'english'). English, French and German forms.
 LANG_NAMES = ("english", "korean", "chinese", "japanese", "french", "german",
@@ -1628,11 +1632,21 @@ def retagged_lines(cat):
         return set()
 
 
-def carried_regressions(db, C, retagged=()):
+def rehomed_lines(db):
+    """Lines round C kind X moved onto another work, ids kept (tier0/round_c_merge.py; artifact meta round_c_rehomed)."""
+    try:
+        return {r[0] for r in json.loads(db.execute("SELECT value FROM meta WHERE key='round_c_rehomed'").fetchone()[0])}
+    except (sqlite3.OperationalError, TypeError, ValueError, IndexError):
+        return set()
+
+
+def carried_regressions(db, C, retagged=(), rehomed=()):
     """E1: carried lines (present in the carry C and in this artifact) that lost is_main, lost local_name or
     alias rows, or whose parent is now a line absent from the carry. -> [(tome_id, what, detail)].
     `retagged`: lines stage 4b2 moved into another medium's group (retagged_lines), where a larger line can be
-    main -- their lost is_main and work aliases are explained (King of Hell DE, ORV's physical EN line)."""
+    main -- their lost is_main and work aliases are explained (King of Hell DE, ORV's physical EN line).
+    `rehomed`: lines round C kind X moved onto another work (rehomed_lines): another work's group, main line,
+    titles and local name -- their lost is_main, local_name and work aliases are explained."""
     A, a_al = _lines(db)
     K, c_al = _lines(C)
     red, final = _redirect(db)
@@ -1695,14 +1709,14 @@ def carried_regressions(db, C, retagged=()):
             continue                # retired / redirected: run_ids' rules own it
         explained = bool(successors[group(c)] & main_now[group(c)]) or \
             (c["is_main"] == 1 and a["is_main"] != 1 and earlier_sibling(t, c)) or t in MAIN_LOSS_OK
-        regrouped = t in retagged
+        regrouped = t in retagged or t in rehomed
         if c["is_main"] == 1 and a["is_main"] != 1 and not (explained or regrouped):
             out.append((t, "is_main lost", ""))
         if a["parent"] and a["parent"] != c["parent"] and a["parent"] not in K and \
                 not (c["parent"] and final(c["parent"]) == a["parent"]) and \
                 (t, c["parent"], a["parent"]) not in PARENT_CHANGE_OK:
             out.append((t, "parent is a line absent from the carry", "%s -> %s" % (c["parent"], a["parent"])))
-        if c["local_name"] and not a["local_name"] and not explained:
+        if c["local_name"] and not a["local_name"] and not (explained or t in rehomed):
             out.append((t, "local_name lost", c["local_name"]))
         # a name the heading-cleaner fix corrected, and the rows derived from it (its normalize() form)
         fixed = {x for x in c_al.get(t, set()) if any(_corrected_heading(x, y) for y in a_al.get(t, set()))}

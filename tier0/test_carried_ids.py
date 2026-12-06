@@ -1017,7 +1017,8 @@ eq("round C extend, no ISBNs: the carried-id gate passes", ids_ok(g_art, g_carry
 FK, TK, PART = "fr:Liste des chapitres de Kuro Sample (1re partie)", "en:List of Kuro Files chapters", "Kuro Sample (1re partie)"
 x_works = [(FK, PART, [("JP", "manga", PART, vols(70, 40)), ("FR", "manga", PART, vols(71, 40))],
             {"fr": "Liste des chapitres de " + PART}),
-           (TK, "Kuro Files", [("JP", "manga", "Kuro Files", vols(70, 41))], {"en": "Kuro Files", "fr": "Kuro Sample", "ja": "クロ"})]
+           (TK, "Kuro Files", [("JP", "manga", "Kuro Files", vols(70, 41)), ("FR", "manga", "Kuro Files", vols(72, 60))],
+            {"en": "Kuro Files", "fr": "Kuro Sample", "ja": "クロ"})]
 x_carry = artifact(catalogue("xk1", x_works))
 x_after = catalogue("xk2", x_works)
 RC.run(x_after)
@@ -1030,7 +1031,14 @@ eq("kind X: the re-homed French line keeps its id (no redirect)", red(x_ff), Non
 eq("kind X: the fragment work -> the target work", red(_id("w_", FK))[:2], (_id("w_", TK), "work"))
 eq("kind X: no orphans, nothing ambiguous", (xrep["orphans"], xrep["ambiguous"]), ([], []))
 db.close()
-eq("kind X: the carried-id gate passes", ids_ok(artifact(x_after, x_carry), x_carry), [])
+x_art = artifact(x_after, x_carry)
+eq("kind X: the carried-id gate passes", ids_ok(x_art, x_carry), [])
+import test_artifact as TA
+A_, C_ = sqlite3.connect(x_art), sqlite3.connect(x_carry)
+eq("kind X, E1: without the re-home list the moved French line's changes are regressions",
+   any(r[0] == x_ff for r in TA.carried_regressions(A_, C_)), True)
+eq("kind X, E1: the artifact's round_c_rehomed explains them", [r for r in TA.carried_regressions(A_, C_, rehomed=TA.rehomed_lines(A_)) if r[0] == x_ff], [])
+A_.close(); C_.close()
 
 # ---- no carry: nothing to do ---------------------------------------------------------------------
 db = sqlite3.connect(after)

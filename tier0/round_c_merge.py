@@ -36,6 +36,12 @@ def partie_number(q):
     return int(m.group(1) or m.group(2)) if m else None
 
 
+def _is_part(name):
+    """True for a line named "<base> (<N>e partie)"."""
+    m = re.search(r"\(([^()]*)\)\s*$", name or "")
+    return bool(m) and partie_number(m.group(1)) is not None
+
+
 def chunk_range(q):
     """(first, last) of a pagination-chunk qualifier, None for anything else (an open end is kind T's). A part
     qualifier gives (N, N): it orders the parts; contiguity is read from the volumes."""
@@ -268,26 +274,50 @@ def read_carry_rehomed(carry):
 
 def cross_work_step(c, carried, carry_rehomed):
     """Kind X (tier0/cross_work.py; the duplicate-works round, 2026-12-06): an edition listed under two works.
-    The carry's decisions first, by id (a title change can stop the rule matching; the decision stands when
-    the data still allows it), then the rule's; merges before re-homes (merge_line pins the fragment's other
-    markets to the target's line by name first). -> (roundc:merged records, roundc:rehomed rows
+    The rule plans on the rows as they come in, before the carry is applied, so a decision the carry already
+    made still brings along what the article gained since. Then: the carry's merges by id (a title change
+    can stop the rule matching; the decision stands when the data still allows it), the rule's merges, the
+    carry's re-homes, the rule's re-homes (merge_line pins a merged line's other-market twins by name first).
+    A carried merge the volumes refuse blocks its group: every line of a one-language work (a fragment is all
+    or nothing), else the refused line's same-named twins. -> (roundc:merged records, roundc:rehomed rows
     [line, from work, to work, source], held [(id, reason)])."""
     import cross_work
     recs, rows, gone = [], [], set()
     line_of = lambda rid: c.execute("SELECT work_id, market, medium FROM release_line WHERE id=?", (rid,)).fetchone()
     work_exists = lambda w: c.execute("SELECT 1 FROM work WHERE id=?", (w,)).fetchone() is not None
+    lines = _lines(c)
+    titles, langs = {}, {}
+    for wid, t in c.execute("SELECT id, primary_title FROM work"):
+        titles[wid] = [t]
+    if _table(c, "work_title"):
+        for wid, lang, t in c.execute("SELECT work_id, language, title FROM work_title"):
+            titles.setdefault(wid, []).append(t)
+            langs.setdefault(wid, set()).add(lang)
+    # a carried merge of another kind between two lines of one work replays by id at its own stage only while
+    # both stay in that work: kind X leaves them where they are (the 12-06 D merge of AoT "(Junior High-School)")
+    keep = set()
+    for cand, target, _, kind in carried:
+        a, b = line_of(cand), line_of(target)
+        if kind != "X" and a and b and a == b:
+            keep |= {cand, target}
+    actions, held = cross_work.plan(lines, titles, langs, lambda rid: _vols(c, rid), keep=keep)
+    names = {l["id"]: (l["name"] or "").strip().casefold() for l in lines}
+    one_language = lambda w: len(langs.get(w, ())) == 1
+    dest, refused = {}, []          # from work -> {work its lines went to}; (work, name) of refused carried merges
 
-    emptied_from = []
+    def blocked(rid):
+        w = line_of(rid)[0]
+        return any(w == fw and (one_language(w) or names.get(rid) == fn) for fw, fn in refused)
 
     def merge(cand, target, source):
-        emptied_from.append(line_of(cand)[0])
+        dest.setdefault(line_of(cand)[0], set()).add(line_of(target)[0])
         moved, dropped = merge_line(c, cand, target)
         gone.add(cand)
         recs.append([cand, target, "X", "duplicate", moved, dropped, source])
 
     def rehome(rid, work, source):
         frm = line_of(rid)[0]
-        emptied_from.append(frm)
+        dest.setdefault(frm, set()).add(work)
         c.execute("UPDATE release_line SET work_id=? WHERE id=?", (work, rid))
         rows.append([rid, frm, work, source])
 
@@ -299,31 +329,31 @@ def cross_work_step(c, carried, carry_rehomed):
             continue
         if a[1:] != b[1:] or not cross_work.same_edition(_vols(c, cand), _vols(c, target)):
             recs.append([cand, target, "X", "carry-conflict", 0, 0, "carry", "verdict"])
+            refused.append((a[0], names.get(cand)))
             continue
         merge(cand, target, "carry")
-    for rid, work in carry_rehomed:
-        here = line_of(rid)
-        if here and here[0] != work and work_exists(work):
-            rehome(rid, work, "carry")
-    lines = _lines(c)
-    titles, langs = {}, {}
-    for wid, t in c.execute("SELECT id, primary_title FROM work"):
-        titles[wid] = [t]
-    if _table(c, "work_title"):
-        for wid, lang, t in c.execute("SELECT work_id, language, title FROM work_title"):
-            titles.setdefault(wid, []).append(t)
-            langs.setdefault(wid, set()).add(lang)
-    actions, held = cross_work.plan(lines, titles, langs, lambda rid: _vols(c, rid))
     for act in actions:
-        if act[0] == "merge" and act[1] not in gone and act[2] not in gone and line_of(act[1]) and line_of(act[2]):
+        if act[0] == "merge" and act[1] not in gone and act[2] not in gone and line_of(act[1]) and line_of(act[2]) \
+                and not blocked(act[1]):
             merge(act[1], act[2], "rule")
-    for act in actions:
-        if act[0] == "rehome" and line_of(act[1]) and line_of(act[1])[0] != act[2]:
-            rehome(act[1], act[2], "rule")
+    for rid, work, source in [(r, w, "carry") for r, w in carry_rehomed] + \
+            [(a[1], a[2], "rule") for a in actions if a[0] == "rehome"]:
+        here = line_of(rid)
+        if here and here[0] != work and work_exists(work) and not blocked(rid):
+            rehome(rid, work, source)
     # a work this step emptied is gone (tier2/audit.py fails a work with no lines; stage 7b's work vote
-    # redirects its id to the work now holding its volumes); fragments carry no chapters, ids or claims
+    # redirects its id to the work now holding its volumes); fragments carry no chapters, ids or claims. A
+    # one-language work whose lines all joined one work that its title names (a fragment) hands that work its
+    # titles as alias titles: the English omnibus line keeps "Gambling Apocalypse: Kaiji" as an alias.
     left = {w for (w,) in c.execute("SELECT DISTINCT work_id FROM release_line")}
-    for w in sorted(set(emptied_from) - left):
+    for w in sorted(set(dest) - left):
+        to = dest[w]
+        if len(to) == 1 and one_language(w):
+            (t,) = to
+            if cross_work.norm_title(titles[w][0]) in {cross_work.norm_title(x) for x in titles.get(t, ())}:
+                for lang, title in c.execute("SELECT language, title FROM work_title WHERE work_id=?", (w,)).fetchall():
+                    c.execute("INSERT OR IGNORE INTO work_title(work_id, language, title, kind) VALUES(?,?,?,'alias')",
+                              (t, lang, cross_work.base_title(title)))
         for t, col in (("claim", "entity_id"), ("override", "entity_id"), ("external_id", "entity_id")):
             if _table(c, t):
                 c.execute("DELETE FROM %s WHERE entity='work' AND %s=?" % (t, col), (w,))
@@ -354,6 +384,7 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
     name_before = {l["id"]: l["name"] for l in _lines(c)}      # a merged-away line's name, for the report
     x_recs, x_rows, x_held = cross_work_step(c, carried, read_carry_rehomed(carry_path)) if "X" in kinds else ([], [], [])
     lines = _lines(c)
+    name_of = dict(name_before, **{l["id"]: l["name"] for l in lines})
     arc = {l["id"] for l in lines if l["arc_split"]}
     # A carried decision stands: kind D must not reverse a merge the carry made. A name the build now writes
     # otherwise can turn the ranking (2026-12-01: the heading-cleaner fix restored the ")" the trim had cut from
@@ -384,6 +415,8 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
         if kind == "P":
             # P folds a duplicate only (a plain qualifier may name a sequel), with one differing ISBN allowed
             v, why = ("duplicate", None) if near_duplicate(_vols(c, cand), _vols(c, target)) else ("kept", "extend" if v == "extend" else "verdict")
+        if kind == "T" and v == "duplicate" and _is_part(name_of.get(cand)):
+            v, why = "kept", "verdict"      # a "(2e partie)" continues its base line, never repeats it (spec (d))
         if v in ("extend", "duplicate"):
             moved, dropped = merge_line(c, cand, target)
             merged.add(cand)
@@ -436,6 +469,8 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
         v, why = verdict_why(_vols(c, cand), _vols(c, target))
         if kind in ("P", "D") and near_duplicate(_vols(c, cand), _vols(c, target)):
             v, why = "duplicate", None
+        if kind == "T" and v == "duplicate" and _is_part(name_of.get(cand)):
+            v = "kept"
         if v not in ("extend", "duplicate"):
             done.append([cand, target, kind, "carry-conflict", 0, 0, "carry", "gap" if why == "gap" else "verdict:" + v])
             continue
@@ -447,7 +482,6 @@ def run(db_path, carry_path=None, kinds=NAME_KINDS + RESOLVED_KINDS):
         c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('roundc:rehomed',?)", (json.dumps(x_rows),))
     # each candidate's pipeline name (read before any merge): the export's report and its
     # round_c_merges rows name a merged-away line by it
-    name_of = dict(name_before, **{l["id"]: l["name"] for l in lines})
     prior_names = c.execute("SELECT value FROM meta WHERE key='roundc:names'").fetchone()
     names = json.loads(prior_names[0]) if prior_names and "T" not in kinds else {}
     names.update({d[0]: name_of[d[0]] for d in done if d[0] in name_of})

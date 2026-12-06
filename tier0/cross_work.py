@@ -20,18 +20,23 @@ import unicodedata
 from collections import defaultdict
 
 from build_corpus import work_title
+from carried_ids import ORIGIN_MARKETS
 from round_c_merge import D_MIN_SHARED, partie_number
 
 _QUAL = re.compile(r"^(?P<b>.*?)\s*\((?P<q>[^()]*)\)\s*$")
 
 
-def norm_title(s):
-    """A title as the witness compares it: list boilerplate reduced (build_corpus.work_title), a trailing part
-    qualifier dropped, accents folded, case folded, punctuation runs -> one space."""
+def base_title(s):
+    """A title with list boilerplate reduced (build_corpus.work_title) and a trailing part qualifier dropped:
+    "Liste des chapitres de Naruto (2e partie)" -> "Naruto"."""
     t = work_title(s or "")
     m = _QUAL.match(t)
-    if m and partie_number(m.group("q")) is not None:
-        t = m.group("b")
+    return m.group("b") if m and partie_number(m.group("q")) is not None else t
+
+
+def norm_title(s):
+    """A title as the witness compares it: base_title, accents folded, case folded, punctuation runs -> one space."""
+    t = base_title(s)
     t = "".join(ch for ch in unicodedata.normalize("NFKD", t) if not unicodedata.combining(ch)).casefold()
     return re.sub(r"[\W_]+", " ", t).strip()
 
@@ -40,10 +45,10 @@ def same_edition(a, b):
     """a, b: {number: isbn or None}. "dup" when the numbers both carry with ISBNs agree on at least D_MIN_SHARED
     and differ on at most one (an ISBN found elsewhere on b is a swap, not a difference; numbers only on a are
     extras the merge moves over); "short" when a has 1-2 ISBN-bearing numbers and each matches b's at that
-    number; else None."""
+    number and b has no number a lacks (a 1-volume line is not a 7-book umbrella line's edition); else None."""
     own = [n for n in a if a[n]]
     if 0 < len(own) < D_MIN_SHARED:
-        return "short" if all(b.get(n) == a[n] for n in own) else None
+        return "short" if all(b.get(n) == a[n] for n in own) and not set(b) - set(a) else None
     elsewhere = {i for i in b.values() if i}
     shared = [n for n in own if b.get(n)]
     same = sum(1 for n in shared if a[n] == b[n])
@@ -51,11 +56,14 @@ def same_edition(a, b):
     return "dup" if same >= D_MIN_SHARED and differ <= 1 else None
 
 
-def plan(lines, titles, langs, vols_of):
+def plan(lines, titles, langs, vols_of, keep=frozenset()):
     """lines: round_c_merge._lines() dicts; titles: {work_id: [title, ...]} (primary included); langs:
     {work_id: {language}}; vols_of(line_id) -> {number: isbn}. -> (actions, held): actions
     ("merge", cand, target, "fragment"|"section") and ("rehome", line, work, "fragment"), sorted; held
-    (id, reason), reason "ambiguous" | "no-duplicate-line" | "two-works" | "chain", sorted."""
+    (id, reason), reason "ambiguous" | "no-duplicate-line" | "two-works" | "chain" | "twins" | "carried", sorted.
+    A merged section's same-named other-market lines in the parent re-home with it ("rehome", ..., "section").
+    keep: line ids a carried same-work round C merge joins -- none of them moves (its fragment, its section or
+    the section it is a twin of is held "carried"), so that merge can replay."""
     by_work = defaultdict(list)
     for l in lines:
         by_work[l["work_id"]].append(l)
@@ -104,11 +112,13 @@ def plan(lines, titles, langs, vols_of):
             acts.append(("merge", l["id"], found[0], "fragment") if found else ("rehome", l["id"], t, "fragment"))
         if why is None and not any(a[0] == "merge" for a in acts):
             why = "no-duplicate-line"
+        if why is None and mine & keep:
+            why = "carried"
+        done |= mine                                   # held or acted on, a fragment is all or nothing
         if why:
             held.append((f, why))
             continue
         actions += acts
-        done |= mine
 
     # sections
     for l in sorted(lines, key=lambda l: l["id"]):
@@ -123,7 +133,9 @@ def plan(lines, titles, langs, vols_of):
             names |= {norm_title(m.group("q")), norm_title(m.group("b") + " " + m.group("q"))}
         targets = set().union(*(works_of.get(n, set()) for n in names if n)) - {w}
         found = dups(l, {x["id"] for t in targets for x in by_work[t]})
-        if len(found) > 1:
+        if found and l["id"] in keep:
+            held.append((l["id"], "carried"))
+        elif len(found) > 1:
             held.append((l["id"], "ambiguous"))
         elif found:
             actions.append(("merge", l["id"], found[0], "section"))
@@ -139,4 +151,26 @@ def plan(lines, titles, langs, vols_of):
         else:
             actions.remove(a)
             held.append((a[1], "chain"))
+
+    # a merged section's other-market twins in the parent (the lines merge_line pins to the merged-into line by
+    # name) move with it onto the spin-off's work, keeping their ids: a pin into another work breaks the
+    # export's origin contract, and the spin-off owns its edition. When the spin-off already has that market
+    # and medium (another edition), the section is held instead.
+    merging = {a[1] for a in actions if a[0] == "merge"}
+    for a in sorted(x for x in actions if x[0] == "merge" and x[3] == "section"):
+        l, t = line[a[1]], line[a[2]]["work_id"]
+        if l["market"] not in ORIGIN_MARKETS:
+            continue
+        key = (l["name"] or "").strip().casefold()
+        twins = [x for x in by_work[l["work_id"]] if x["id"] not in merging and x["medium"] == l["medium"]
+                 and x["market"] != l["market"] and (x["name"] or "").strip().casefold() == key]
+        if any(x["id"] in keep for x in twins):
+            actions.remove(a)
+            held.append((a[1], "carried"))
+            continue
+        if any(y["market"] == x["market"] and y["medium"] == x["medium"] for x in twins for y in by_work[t]):
+            actions.remove(a)
+            held.append((a[1], "twins"))
+            continue
+        actions += [("rehome", x["id"], t, "section") for x in twins]
     return sorted(actions), sorted(set(held))

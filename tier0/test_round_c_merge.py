@@ -490,4 +490,74 @@ eq("X carry: a carried merge the volumes no longer allow is refused (carry-confl
    ([d[3] for d in meta_of(p, "roundc:merged") if d[2] == "X"], state(p, jp_o)[0], state(p, jp_t)[0]),
    (["carry-conflict"], True, True))
 
+# a section's French twin moves with it, so its origin pin stays inside one work (the export's contract rule)
+PK, SK = "en:Kuro Files", "en:Kuro Files: Side Story"
+p_jp, p_fr, s_jp = rl(PK, "JP", "Kuro Files (Side Story)"), rl(PK, "FR", "Kuro Files (Side Story)"), rl(SK, "JP", "Kuro Files: Side Story")
+p = catalogue("x-twin", [(PK, "Kuro Files", [("JP", "manga", "Kuro Files", vols(50, 30)),
+                                             ("JP", "manga", "Kuro Files (Side Story)", vols(51, 6)),
+                                             ("FR", "manga", "Kuro Files (Side Story)", vols(52, 6))], {"en": "Kuro Files", "ja": "クロ"}),
+                         (SK, "Kuro Files: Side Story", [("JP", "manga", "Kuro Files: Side Story", vols(51, 6))],
+                          {"en": "Kuro Files: Side Story", "ja": "クロ外伝"})])
+m.run(p)
+D = sqlite3.connect(p)
+eq("X twin: the section merged; its French twin is on the spin-off's work and pinned to the spin-off's line",
+   (state(p, p_jp)[0], work_of(p, p_fr),
+    D.execute("SELECT value FROM claim WHERE entity='release_line' AND entity_id=? AND field='origin_line'", (p_fr,)).fetchone()),
+   (False, _id("w_", SK), (s_jp,)))
+D.close()
+eq("X twin: recorded as a re-home", meta_of(p, "roundc:rehomed"), [[p_fr, _id("w_", PK), _id("w_", SK), "rule"]])
+
+# a fragment's titles follow its lines (a one-language English article: the omnibus line keeps its English title)
+GK, KK = "en:Kuro Gamble: Files", "en:Kuro Gamble"
+p = catalogue("x-titles", [(GK, "Kuro Gamble: Files", [("JP", "manga", "Kuro Gamble: Files", vols(53, 5)),
+                                                         ("EN", "manga", "Kuro Gamble: Files (Omnibus)", vols(54, 2))],
+                            {"en": "Kuro Gamble: Files"}),
+                           (KK, "Kuro Gamble", [("JP", "manga", "Kuro Gamble", vols(53, 5))],
+                            {"en": "Kuro Gamble Files", "ja": "クロギャンブル"})])
+m.run(p)
+D = sqlite3.connect(p)
+eq("X titles: the emptied fragment's title is an alias title of the work its lines joined",
+   D.execute("SELECT language, kind FROM work_title WHERE work_id=? AND title='Kuro Gamble: Files'", (_id("w_", KK),)).fetchall(),
+   [("en", "alias")])
+D.close()
+
+# next build: the carry already merged and re-homed the fragment, and its article gained a line -- that line
+# follows (the rule plans on the state before the carry is applied)
+p = catalogue("x-newline", [(FK, PART, [("JP", "manga", PART, vols(40, 40)), ("FR", "manga", PART, vols(41, 40)),
+                                         ("FR", "manga", PART + " (Hors-série)", vols(43, 2))], {"fr": "Liste des chapitres de " + PART}),
+                            (TK, "Kuro Files", [("JP", "manga", "Kuro Files", vols(40, 41))], TARGET_TITLES)])
+m.run(p, carry_with([[jp_f, jp_t, "duplicate", "X", PART]], rehomed=[[fr_f, w_t]]))
+eq("X carry + a new line in the fragment: the new line re-homes too, the fragment work is gone",
+   (work_of(p, rl(FK, "FR", PART + " (Hors-série)")), work_of(p, fr_f), meta_of(p, "roundc:rehomed") and len(meta_of(p, "roundc:rehomed"))),
+   (w_t, w_t, 2))
+# a carried X merge the volumes now refuse: the fragment's carried re-home does not apply either (no split)
+p = fragment_catalogue("x-split", vols(44, 40), vols(40, 41))
+m.run(p, carry_with([[jp_f, jp_t, "duplicate", "X", PART]], rehomed=[[fr_f, w_t]]))
+eq("X carry-conflict: the fragment stays whole (its re-home is not applied)",
+   (state(p, jp_f)[0], work_of(p, fr_f), [d[3] for d in meta_of(p, "roundc:merged") if d[2] == "X"]),
+   (True, w_f, ["carry-conflict"]))
+
+# a work's own "(Partie 2)" line renumbered from 1, no ISBNs, beside its base line: kind T extends only
+QK = "fr:Kuro Quest"
+undated = lambda a, b: [(str(i), None, None) for i in range(a, b)]
+p = catalogue("partie-dup", [(QK, "Kuro Quest", [("JP", "manga", "Kuro Quest", undated(1, 11)),
+                                                 ("JP", "manga", "Kuro Quest (Partie 2)", undated(1, 4))])])
+m.run(p)
+eq("partie: a renumbered part is not a duplicate of its base (kind T extends only), it stays",
+   (state(p, rl(QK, "JP", "Kuro Quest (Partie 2)"))[0], [d[3] for d in meta_of(p, "roundc:merged")]), (True, ["kept"]))
+
+# the 12-06 release folded JP "Kuro Files (Side Story Remix)" into the JP section "Kuro Files (Side Story)" (kind
+# D); kind X must not take that section to the spin-off's work first, or the carried merge cannot replay
+remix = rl(PK, "JP", "Kuro Files (Side Story Remix)")
+p = catalogue("x-carried-pair", [(PK, "Kuro Files", [("JP", "manga", "Kuro Files", vols(50, 30)),
+                                                     ("JP", "manga", "Kuro Files (Side Story)", vols(51, 6)),
+                                                     ("JP", "manga", "Kuro Files (Side Story Remix)", vols(51, 6))],
+                                  {"en": "Kuro Files", "ja": "クロ"}),
+                                 (SK, "Kuro Files: Side Story", [("JP", "manga", "Kuro Files: Side Story", vols(51, 6))],
+                                  {"en": "Kuro Files: Side Story", "ja": "クロ外伝"})])
+m.run(p, carry_with([[remix, p_jp, "duplicate", "D", "Kuro Files (Side Story Remix)"]]))
+eq("X keep: the carried D merge still applies, the section stays in its work",
+   ([d[:4] for d in meta_of(p, "roundc:merged") if d[0] == remix], work_of(p, p_jp)),
+   ([[remix, p_jp, "D", "duplicate"]], _id("w_", PK)))
+
 print("FAILED: %d" % len(FAILS) if FAILS else "all passed"); sys.exit(1 if FAILS else 0)
