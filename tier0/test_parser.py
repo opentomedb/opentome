@@ -805,6 +805,7 @@ eq("publisher_en: a cite ref inside the template",
 eq("publisher_en: a stray '}}' with a cited current publisher after it",
    MA._publisher_en("{{English manga publisher|NA=Toyspress (former)}} [[Titan Publishing Group#Titan Manga|Titan Publishing Group]] (current)<ref>{{cite web|title=x}}</ref>"),
    "Titan Manga")
+eq("publisher_en: English anime network", MA._publisher_en("{{English anime network |US=[[Central Park Media|CPM Press]]}}"), "CPM Press")
 eq("publisher_en: a bare region label is never a publisher", MA._publisher_en("{{English publisher|NA = }}"), None)
 eq("infobox ongoing when no last", MA.parse_main(IB.replace("| last = September 18, 2014\n", "")).get("status"), "ongoing")
 

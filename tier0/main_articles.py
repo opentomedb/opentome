@@ -206,10 +206,9 @@ def _publisher_en(v):
     `| [[Northern America|NA]]/[[United Kingdom|UK]] | [[Viz Media]]`.
     """
     v = _first_of_list(v)
-    # the same template under other names: {{English anime licensee|NA=...}} on 69 manga infoboxes,
-    # read as plain text, shipped "NA =" / "US =" as the publisher (2026-12-06)
-    m = re.search(r"\{\{\s*English\s+(?:(?:manga|anime|light novel|novel)\s+)?(?:publisher|licensee)s?\s*\|(.*)\}\}",
-                  v or "", re.S | re.I)
+    # the same template under other names: {{English anime licensee|NA=...}} on 69 manga infoboxes and
+    # {{English anime network|US=...}}, read as plain text, shipped "NA =" / "US =" as the publisher (2026-12-06)
+    m = re.search(r"\{\{\s*English\s+[a-z ]*?\s*\|(.*)\}\}", v or "", re.S | re.I)
     if not m:
         return _publisher_field(v) or None
     # citations go from the template's own text only: stripped first, a broken infobox's stray '}}' would
