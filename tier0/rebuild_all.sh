@@ -160,6 +160,7 @@ suite "cover uploads" tier1/test_cover_uploads.py
 suite "comic medium" tier0/test_comic_medium.py
 suite krcn        tier0/test_krcn.py
 suite "round C merge" tier0/test_round_c_merge.py
+suite "cross-work duplicates" tier0/test_cross_work.py
 suite "work identity" tier0/test_work_identity.py
 suite "wiki refresh" tier0/test_wiki_refresh.py
 suite audit       tier2/test_audit.py
