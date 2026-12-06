@@ -320,7 +320,8 @@ Open Library exact for 14% of 762 French ISBNs against BnF). BnF, DNB, LoC and c
 Two additive artifact columns (Mangarr names the columns it selects, so it ignores them). Each names the strongest
 source we READ that carries the shipped value (`export/value_sources.py`, filled at the end of stage 8): `correction`,
 `dnb`, `bnf`, `loc`, `publisher`, `openbd`, `openlibrary`, `wikipedia`, or `derived` when no single claim gave the
-value (a projected month, a finer date kept by the write-back). It is not the resolver's winner: a `publisher` claim
+value (a day no source carries: 8 in the 12-04 data). A planned month (`release_date_type` `projected`) names the
+source that announced it (DNB MARC 263, LoC), read from its `projected_date` claim. It is not the resolver's winner: a `publisher` claim
 read from a Wikipedia article is Wikipedia's citation of a page we never fetched, so it reads `wikipedia`. NULL
 exactly when the value is NULL (no `release_date` / `release_date_raw`, no `isbn13`). Stage 8c fails a volume
 whose label disagrees with its value or is not one of these names. The series pages on opentomedb.com show them.

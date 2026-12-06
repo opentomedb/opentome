@@ -50,12 +50,15 @@ def volume_sources(pipeline_db, artifact_db):
     """{tome_id: {"release_date": label or None, "isbn13": label or None}} for every artifact volume."""
     art = _open(artifact_db)
     try:
-        shipped = {}
-        for tid, date, raw, isbn in art.execute(
-                "SELECT tome_id, release_date, release_date_raw, isbn13 FROM volumes WHERE tome_id IS NOT NULL"):
+        shipped, projected = {}, set()
+        for tid, date, raw, isbn, kind in art.execute(
+                "SELECT tome_id, release_date, release_date_raw, isbn13, release_date_type FROM volumes "
+                "WHERE tome_id IS NOT NULL"):
             d = (raw or date or "").strip() or None
             i = _digits(isbn) or None
             shipped[tid] = {"release_date": d, "isbn13": i}
+            if kind == "projected":
+                projected.add(tid)
     finally:
         art.close()
     claims = defaultdict(list)
@@ -66,6 +69,11 @@ def volume_sources(pipeline_db, artifact_db):
                 FIELDS):
             if eid in shipped:
                 claims[(eid, field)].append((value, source_label(source, via)))
+        # a planned month (release_date_type 'projected') is a projected_date claim (DNB 263, LoC), never a date
+        for eid, value, source, via in pipe.execute(
+                "SELECT entity_id, value, source, via FROM claim WHERE entity='volume' AND field='projected_date'"):
+            if eid in projected:
+                claims[(eid, "release_date")].append((value, source_label(source, via)))
         for eid, field, value in pipe.execute(
                 "SELECT entity_id, field, value FROM override WHERE entity='volume' AND field IN (?, ?)", FIELDS):
             if eid in shipped:

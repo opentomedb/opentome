@@ -560,6 +560,14 @@ def local_name_for(market, is_main, dnb_line_name, official_titles, bnf_line_nam
     return None
 
 
+def write_value_sources(out, labels):
+    """labels: value_sources.volume_sources() -> volumes.release_date_source / isbn13_source, keyed on the integer
+    primary key (tome_id has no index: an UPDATE by it scans the table once per volume)."""
+    rowid = dict(out.execute("SELECT tome_id, id FROM volumes WHERE tome_id IS NOT NULL"))
+    out.executemany("UPDATE volumes SET release_date_source=?, isbn13_source=? WHERE id=?",
+                    [(r["release_date"], r["isbn13"], rowid[t]) for t, r in labels.items() if t in rowid])
+
+
 def export(src_path, out_path, carry_ids_from=None):
     src = sqlite3.connect(src_path, timeout=60)
     if os.path.exists(out_path):
@@ -1629,8 +1637,7 @@ def export(src_path, out_path, carry_ids_from=None):
     out.commit()
     import value_sources
     labels = value_sources.volume_sources(src_path, out_path)
-    out.executemany("UPDATE volumes SET release_date_source=?, isbn13_source=? WHERE tome_id=?",
-                    [(r["release_date"], r["isbn13"], t) for t, r in labels.items()])
+    write_value_sources(out, labels)
     out.commit()
     for field in value_sources.FIELDS:
         print("  value sources, %s: %s" % (field, ", ".join(

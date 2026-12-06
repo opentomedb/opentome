@@ -124,6 +124,20 @@ def run():
        {"v_rl_s_1": ("dnb", "openlibrary"), "v_rl_s_2": ("wikipedia", "derived"), "v_rl_s_3": (None, None)})
     art.close()
 
+    # ---- write_value_sources keys on the integer id: volumes.tome_id has no index (review 2026-12-06: a scan per
+    # row took 13 minutes on 124,917 volumes) ----
+    import time
+    from to_mangarr import write_value_sources
+    mem = sqlite3.connect(":memory:")
+    mem.execute("CREATE TABLE volumes (id INTEGER PRIMARY KEY, tome_id TEXT, release_date_source TEXT, isbn13_source TEXT)")
+    mem.executemany("INSERT INTO volumes (id, tome_id) VALUES (?, ?)", [(i, "v_%06d" % i) for i in range(1, 30001)])
+    t0 = time.time()
+    write_value_sources(mem, {"v_%06d" % i: {"release_date": "dnb", "isbn13": None} for i in range(1, 30001)})
+    took = time.time() - t0
+    eq("write_value_sources: 30,000 volumes labelled in under 3 s (took %.1f s)" % took,
+       (took < 3, mem.execute("SELECT COUNT(*) FROM volumes WHERE release_date_source='dnb'").fetchone()[0]), (True, 30000))
+    mem.close()
+
     # ---- pick_cover: a correction picks a cover, or removes a wrong one (2026-10-20) ----
     OL = "https://covers.openlibrary.org/b/id/1-L.jpg"
     PICK = "https://example.org/cover.jpg"

@@ -21,8 +21,8 @@ class Base(unittest.TestCase):
         self.tmp.cleanup()
 
     def make(self, volumes, claims=(), overrides=()):
-        """volumes: (tome_id, release_date, release_date_raw, isbn13); claims: (entity_id, field, value, source,
-        via); overrides: (entity_id, field, value)."""
+        """volumes: (tome_id, release_date, release_date_raw, isbn13[, release_date_type]); claims: (entity_id, field,
+        value, source, via); overrides: (entity_id, field, value)."""
         p = sqlite3.connect(self.pipe)
         p.executescript("""CREATE TABLE claim (entity TEXT, entity_id TEXT, field TEXT, value TEXT, source TEXT,
                                               via TEXT NOT NULL DEFAULT '');
@@ -32,8 +32,9 @@ class Base(unittest.TestCase):
         p.commit()
         p.close()
         a = sqlite3.connect(self.art)
-        a.execute("CREATE TABLE volumes (tome_id TEXT, release_date TEXT, release_date_raw TEXT, isbn13 TEXT)")
-        a.executemany("INSERT INTO volumes VALUES (?,?,?,?)", volumes)
+        a.execute("CREATE TABLE volumes (tome_id TEXT, release_date TEXT, release_date_raw TEXT, isbn13 TEXT, "
+                  "release_date_type TEXT)")
+        a.executemany("INSERT INTO volumes VALUES (?,?,?,?,?)", [tuple(v) + (None,) * (5 - len(v)) for v in volumes])
         a.commit()
         a.close()
         return V.volume_sources(self.pipe, self.art)
@@ -71,6 +72,13 @@ class SourceTests(Base):
     def test_isbn_digits_compare(self):
         s = self.make([("v_1", None, None, ISBN)], [("v_1", "isbn13", "978-0-00-000000-2", "loc", "")])
         self.assertEqual(s["v_1"]["isbn13"], "loc")
+
+    def test_a_planned_month_names_the_source_that_announced_it(self):
+        # review 2026-12-06: 196 DNB / LoC planned months were "derived" -- they live in projected_date claims
+        s = self.make([("v_1", None, "2026-10", None, "projected"), ("v_2", None, "2026-10", None, "published")],
+                      [("v_1", "projected_date", "2026-10", "dnb", ""), ("v_2", "projected_date", "2026-10", "loc", "")])
+        self.assertEqual(s["v_1"]["release_date"], "dnb")
+        self.assertEqual(s["v_2"]["release_date"], "derived")      # a plan never names a published date
 
     def test_no_claim_is_derived_and_no_value_is_none(self):
         s = self.make([("v_1", None, "2025-06", None)])
