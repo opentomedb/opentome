@@ -31,7 +31,10 @@ _ROUND_A_RE = re.compile(r"^(?:" + _ROUND_A + r")$", re.I)
 # ("City Hunter (Première édition)" beside "City Hunter (Édition Deluxe)"); a pagination chunk names nothing once
 # stage 4c2 folded its siblings ("Aoashi (= Volumes 1 à 10 =)"); "Act I" with no Act II in its market is the series
 _EDITION = re.compile(r"^(?:premi[èe]re [ée]dition|[ée]dition originale|s[ée]rie originale|[ée]dition simple)$", re.I)
-_CHUNK = re.compile(r"^=?\s*(?:tomes?|volumes?)\s*\d+\s*(?:à|a|to|-|–)\s*\d+\s*=?$", re.I)
+# a pagination chunk, or a French part article's FIRST part "(1re partie)": round C folds the later parts into
+# it (tier0/round_c_merge.chunk_chains), so it reads as the base; a later part left alone keeps its qualifier
+_CHUNK = re.compile(r"^(?:=?\s*(?:tomes?|volumes?)\s*\d+\s*(?:à|a|to|-|–)\s*\d+\s*=?|"
+                    r"1\s*(?:re|er|ère)\s+partie|partie\s+1)$", re.I)
 _ACT_I = re.compile(r"^act i$", re.I)
 _ACT_N = re.compile(r"\bact (?:ii|iii|iv|v|vi|\d)\b", re.I)
 _SEP = (":", " ", "-", "–", "!", "?")

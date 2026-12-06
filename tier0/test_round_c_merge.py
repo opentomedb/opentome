@@ -35,6 +35,13 @@ eq("arc split out of the group -> candidates_all lists it held", m.candidates_al
 eq("candidates_all: a mergeable one has no reason",
    m.candidates_all([L("t", "Black Butler (Mangas)"), L("b", "Black Butler")]), [("t", "b", "W2", None)])
 eq("other market -> none", m.candidates([L("t", "Black Butler (Tomes 31 à aujourd'hui)"), L("b", "Black Butler", market="JP")]), [])
+eq("partie_number", [m.partie_number(q) for q in ("1re partie", "2e partie", "3ème partie", "partie 4", "1er partie",
+                                                   "Saison 1", "Tomes 1 à 10", "")], [1, 2, 3, 4, 1, None, None, None])
+eq("partie with a base line -> T",
+   m.candidates([L("p", "Black Butler (2e partie)"), L("b", "Black Butler")]), [("p", "b", "T")])
+eq("partie chunks with no base line chain into the lowest part",
+   m.chunk_chains([L("a", "Kuro (2e partie)"), L("b", "Kuro (1re partie)"), L("c", "Kuro (3e partie)")]),
+   [("a", "b"), ("c", "b")])
 eq("nested parens: last ' (' splits", m.candidates([L("t", "X (Y) (Mangas)", wt="X (Y)"), L("b", "X (Y)", wt="X (Y)")]), [("t", "b", "W2")])
 
 
@@ -408,5 +415,15 @@ eq("moved claims: the kept volume now carries the twin's date claim",
    D.execute("SELECT value FROM claim WHERE entity='volume' AND entity_id=? AND field='release_date'", (kept_v,)).fetchone(), ("2011-02-03",))
 eq("moved claims: the twin is gone", state(p, ktwin)[0], False)
 D.close()
+
+# French part articles of one edition, no base line: the parts chain into the 1re partie (kind C, extend)
+KS = "fr:Kuro Sample"
+k1, k2, k3 = (rl(KS, "FR", "Kuro Sample (%s partie)" % o) for o in ("1re", "2e", "3e"))
+p = catalogue("partie-chain", [(KS, "Kuro Sample", [("FR", "manga", "Kuro Sample (1re partie)", vols(30, 40)),
+                                                    ("FR", "manga", "Kuro Sample (2e partie)", vols(31, 40, 41)),
+                                                    ("FR", "manga", "Kuro Sample (3e partie)", vols(32, 27, 81))])])
+m.run(p)
+eq("partie chain: the 1re partie holds 1-107", state(p, k1)[1], list(range(1, 108)))
+eq("partie chain: the other parts are gone", (state(p, k2)[0], state(p, k3)[0]), (False, False))
 
 print("FAILED: %d" % len(FAILS) if FAILS else "all passed"); sys.exit(1 if FAILS else 0)

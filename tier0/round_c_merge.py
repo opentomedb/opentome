@@ -25,10 +25,25 @@ _CHUNK = re.compile(r"^=?\s*(?:tomes?|volumes?)\s*(\d+)\s*(?:à|a|to|-|–)\s*(\
 D_MIN_SHARED = 3        # shared numbers carrying the same ISBN before two lines are one edition
 
 
+# a French part article's qualifier: "Liste des chapitres de X (1re partie)", "(2e partie)", "(3ème partie)",
+# "(partie 4)" -- one edition cut into articles (the duplicate-works round, 2026-12-06)
+_PARTIE = re.compile(r"^(?:(\d+)\s*(?:re|er|e|ème|eme)\s+partie|partie\s+(\d+))$", re.I)
+
+
+def partie_number(q):
+    """N of a French part qualifier ("2e partie" -> 2), None for anything else."""
+    m = _PARTIE.match((q or "").strip())
+    return int(m.group(1) or m.group(2)) if m else None
+
+
 def chunk_range(q):
-    """(first, last) of a pagination-chunk qualifier, None for anything else (an open end is kind T's)."""
+    """(first, last) of a pagination-chunk qualifier, None for anything else (an open end is kind T's). A part
+    qualifier gives (N, N): it orders the parts; contiguity is read from the volumes."""
     m = _CHUNK.match((q or "").strip())
-    return (int(m.group(1)), int(m.group(2))) if m else None
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    n = partie_number(q)
+    return (n, n) if n is not None else None
 
 
 def _num(n):
@@ -102,8 +117,8 @@ def candidates_all(lines):
         if not name.endswith(")") or " (" not in name:
             continue
         target, q = name[:-1].rsplit(" (", 1)
-        if re.match(_OPEN_END, q, re.I):
-            kind = "T"
+        if re.match(_OPEN_END, q, re.I) or partie_number(q) is not None:
+            kind = "T"                  # an open end, or a later part continuing its base line
         elif re.match(_W2, q, re.I):
             kind = "W2"
         else:

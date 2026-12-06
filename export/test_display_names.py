@@ -140,6 +140,11 @@ def run_e():
     eq("E: a second edition is a real qualifier", dn.strip_edition_word("City Hunter (Seconde édition)"), ("City Hunter (Seconde édition)", None))
     eq("C: '= Volumes 1 à 10 ='", dn.strip_chunk("Aoashi (= Volumes 1 à 10 =)"), ("Aoashi", "C"))
     eq("C: 'Tomes 21 à 30'", dn.strip_chunk("Aoashi (Tomes 21 à 30)"), ("Aoashi", "C"))
+    eq("C: a French part", dn.strip_chunk("Kuro Sample (1re partie)"), ("Kuro Sample", "C"))
+    eq("C: a later part keeps its qualifier (only a chain's survivor, the first part, reads as the base)",
+       dn.strip_chunk("Kuro Sample (2e partie)"), ("Kuro Sample (2e partie)", None))
+    eq("C: 'partie 1'", dn.strip_chunk("Kuro Sample (partie 1)"), ("Kuro Sample", "C"))
+    eq("C: a season is not a part", dn.strip_chunk("Kuro Sample (Saison 1)"), ("Kuro Sample (Saison 1)", None))
     eq("C: an open end is T's", dn.strip_chunk("Black Butler (Tomes 31 à aujourd'hui)"), ("Black Butler (Tomes 31 à aujourd'hui)", None))
     eq("display: E", dn.display("City Hunter (Première édition)", "City Hunter", "manga"), ("City Hunter", "manga", ["E"]))
     eq("display: C", dn.display("Aoashi (= Volumes 1 à 10 =)", "Aoashi", "manga"), ("Aoashi", "manga", ["C"]))
