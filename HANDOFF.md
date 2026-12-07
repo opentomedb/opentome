@@ -1,5 +1,47 @@
 # HANDOFF — OpenTome
 
+## 2026-12-06 (18) — Series pages LIVE on opentomedb.com; AniList ids from Wikidata PUBLISHED (opentome-2026-12-07, sha e38e1f3c)
+
+Nick: "Go ahead with both" (the series pages going live; AniList ids from Wikidata under the debate's strict check).
+**Shipped, in order:**
+- Catalogue: `volumes.release_date_source` / `isbn13_source` (export/value_sources.py, filled at the end of stage 8,
+  8c rule "date / ISBN source label disagrees"; docs/schema-v1.md). Published d61a7bef (run 47717031815, main
+  b512039): dates wikipedia 99,458 / dnb 14,457 / openlibrary 5,493 / openbd 2,829 / bnf 1,009 / correction 41 /
+  loc 12 / derived 8. Review fixes: the label write keys on the integer id (tome_id has no index: 13 min -> 0.3 s);
+  a planned month names its announcing library from its projected_date claim (derived 204 -> 8).
+- Site go-live (main c08c8ad, pages run 47718539227): work pages /w/<work id>/, redirect pages for retired work
+  ids, search, upcoming + RSS, publisher pages, browse by medium; sources read from the artifact
+  (build_site.artifact_sources; an older artifact shows no labels); a source shared by every row of a line is named
+  once under its table; pages.yml runs the site tests first. Branches series-pages-preview / pages-live /
+  source-columns deleted.
+- AniList from Wikidata (export/wikidata_anilist.py, stage 8a after --spread, before --mal-ids; meta
+  anilist_wikidata; build/wikidata-anilist.tsv uploaded): 158 lines of 110 works bound (CI = the reviewed dry run,
+  row for row). Review fixes: an expired Wikidata answer is reused when a refresh fails; while a title stays
+  unanswered a line binds only the id the last release gave it (`--carry`, verdict `partial`); no `maxlag` on
+  reads (CI 47718580124: the query service's lag refused every read; the partial-data guard held, 0 bound).
+  Site: missing-anilist/ + works.csv (formula-guarded cells), linked from Data, which now names Wikidata (CC0).
+- DNB: 245$n "N (YYYY)" read like "N.YYYY" (tier0/dnb_marc.py). The release check of the AniList CI caught two
+  published German volumes (Color of happiness 8, Atelier of witch hat 8, Egmont) retiring: carried, recovery
+  fetched their print records, read as unnumbered, which pushed out the e-books that numbered them -- in and out on
+  alternate publishes. Published with the AniList change: opentome-2026-12-07 e38e1f3c (run 47723498464, main
+  7a49254), 0 retired, one year corrected (Color of happiness 8: 2022 -> 2021, the print record's year).
+- Mangarr: MetadataUpdate 500314 (d61a7bef) and 500428 (e38e1f3c); FlightLog 17:52 + 18:52, backups
+  mangarr-metadata-sourcecols-20261206/ and mangarr-metadata-wdanilist-20261206/.
+**Next / follow-ups:** 7 French/German duplicate works the "taken" verdict shows (Enfer et Paradis/Tenjho Tenge,
+Kashimashi, NGE Shinji Ikari Raising Project, AoT Harsh Mistress, Babe My Love/Aishiteruze Baby, Les Brigades
+immunitaires/Cells at Work!, Narutaru/Shadow Star); 8 day dates no source carries (day 26/27 over an openBD
+month, e.g. v_1f2a30957ed9); Data page "DNB ... not yet wired in" is stale; shadow release check weeks 2-4.
+**Deferred minors (pages review):** the Data page names the columns even when built from an older artifact;
+WIKI_VIAS hard-codes en/fr/de/ja; report links pre-fill the line id, not the volume id; stale "private preview"
+comments in build_site.py; the legend's label order is not the rank; a medium count can wrap alone at 390 px;
+the legend shows on 2 work pages with no labels. **(AniList review):** a partly-error AniList answer is cached as
+"no entry" for good; a dormant 8c stop (non-EN line bound while the EN line stays empty); a work whose item
+lists two ids is no claimant; a redirected Wikidata title is never cached; docs/legal-position.md lacks Wikidata;
+no test of the AniList fetch path; works.csv has no BOM.
+**Gotchas:** `gh run watch` can exit 0 while a run is still going -- check `status` before reading a publish.
+Wikidata's maxlag counts the query service's lag. A `catalogue` branch run's release check prints two lines of
+its own self-tests before the real verdict.
+
 ## 2026-12-06 (17) — Catalogue cleanup part B (duplicate works) PUBLISHED (opentome-2026-12-06 re-published, sha d7e87a68)
 
 Nick's go for the cleanup ("go with your pick first") covered part B; the design went through the moderated
