@@ -13,6 +13,7 @@ written, with a one-line notice -- a deploy never fails over the changelog.
 """
 import csv
 import datetime
+import functools
 import hashlib
 import html
 import io
@@ -168,6 +169,7 @@ SITE_DESCRIPTION = ("OpenTome — a multi-market volume catalogue for manga, lig
 _LISTED = []      # this build's pages that are their own canonical address, in the order written (sitemap.xml)
 
 
+@functools.lru_cache(maxsize=None)
 def site_base():
     return "https://" + (SITE_DIR / "CNAME").read_text(encoding="utf-8").split()[0]
 
@@ -926,7 +928,8 @@ def other_names(lines, name):
 
 def work_description(lines, name):
     """One sentence of catalogue facts for a search result or a link preview: the original edition and its
-    translations with their volume counts, how many other editions the page lists, and the English gap."""
+    translations with their volume counts (one per language), how many editions the page lists that the
+    sentence gave no count, and the English gap."""
     editions = _editions_of_original(lines) or sorted(lines, key=_line_order)[:1]
     author = work_author(lines)
     counts, seen = [], set()
@@ -934,26 +937,29 @@ def work_description(lines, name):
         if ln["language"] and ln["language"] not in seen and _numbers(ln):
             seen.add(ln["language"])
             counts.append(f"{market_name(ln['language'])} {fmt(len(_numbers(ln)))}")
-    text = (f"{name}{' by ' + author if author else ''}: {medium_name(editions[0]['medium'])} volume release "
+    medium = (editions[0]["medium"] or "").replace("_", " ")
+    text = (f"{name}{' by ' + author if author else ''}: {medium + ' ' if medium else ''}volume release "
             f"dates and ISBNs{' — ' + ', '.join(counts) if counts else ''}.")
-    rest = len(lines) - len(editions)
+    rest = len(lines) - len(counts)          # every edition on the page that the sentence gave no count
     if rest:
-        text += f" Plus {fmt(rest)} other edition{'s' if rest != 1 else ''}."
+        text += (f" Plus {fmt(rest)} other edition{'s' if rest != 1 else ''}." if counts else
+                 f" {fmt(rest)} edition{'s' if rest != 1 else ''}.")
     if not any(ln["language"] == "en" for ln in lines):
         text += " No English edition recorded."
     return text
 
 
 def work_json_ld(work_id, lines, name, url):
-    """The work's facts as schema.org structured data: names, author, languages and the ids it is known by
-    elsewhere -- the header's facts, from the original edition and its translations."""
+    """The work's facts as schema.org structured data. Names and the ids it is known by elsewhere are the
+    header's facts, from the original edition and its translations (a spin-off's name or a line label is not
+    another name of the work); the author is the work's; the languages are those of every edition listed."""
     editions = _editions_of_original(lines) or sorted(lines, key=_line_order)[:1]
 
     def first(key):
         return next((ln[key] for ln in editions if ln.get(key)), None)
     data = {"@context": "https://schema.org", "@type": "BookSeries", "name": name, "url": url,
             "identifier": work_id}
-    others, author = other_names(lines, name), work_author(lines)
+    others, author = other_names(editions, name), work_author(lines)
     if others:
         data["alternateName"] = others
     if author:
@@ -966,9 +972,10 @@ def work_json_ld(work_id, lines, name, url):
                         f"https://myanimelist.net/manga/{int(mal)}" if mal else "") if x]
     if same:
         data["sameAs"] = same
-    # "</" would end the script element inside a name; "<\/" is the same JSON string
+    # a "<" inside a name could end the script element ("</script>") or keep it open past its end tag
+    # ("<!--" then "<script"); "\u003c" is the same JSON string
     return ('<script type="application/ld+json">'
-            + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/") + "</script>")
+            + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>")
 
 
 def search_index(works):
@@ -1190,7 +1197,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
     written.append(page(
         out_dir, "contribute/index.html", "contribute.html", "OpenTomeDB — Contribute", "contribute",
         description="How to report a wrong or missing fact in the OpenTome catalogue: the issue forms, the "
-                    "corrections files, and the one rule -- name the source you checked.",
+                    "corrections files, and the one rule: name the source you checked.",
         issue_forms=forms, issues_url=ISSUES_URL, discord_url=DISCORD_URL, wrong_fact_url=ISSUE_FORM.format("wrong-fact.yml"),
         pr_template_url=BLOB_URL.format(".github/PULL_REQUEST_TEMPLATE.md"),
         contributing_url=BLOB_URL.format("CONTRIBUTING.md"),
