@@ -208,7 +208,7 @@ French Wikipedia article, never a search by name -- and stores on the work, as c
 | `wikidata_names` | the item's German label, German aliases and German Wikipedia article title |
 | `creator_gnd` | the GND ids (P227) of the item's authors and illustrators (P50 / P110) |
 
-4,385 works with an article -> 4,265 with an item, 1,496 with a German name, 1,268 with a creator's GND id. About 95
+4,386 works with an article -> 4,266 with an item, 1,496 with a German name, 1,268 with a creator's GND id. About 95
 requests on a cold cache (50 titles each, >= 1.1 s apart), none for 28 days after; unreachable, the cache is reused
 and the build goes on with a warning. A title or a person never answered is counted (pipeline meta
 `wikidata_names:unfetched`), and while that count is not 0 the linker reads no Wikidata name at all: with one work's
