@@ -217,6 +217,40 @@ eq("no-run line untouched", [(r["markets"]["licensed"].get("number"), r["markets
 # JP-only duplicate ISBNs never collapse (different dates => attribution error, not omnibus)
 jp = [rec(1, "A", "2020-01-01", 1), rec(2, "A", "2021-01-01", 2)]
 eq("different dates: no collapse", [r["markets"]["licensed"].get("contains") for r in collapse_licensed(jp)], [None, None])
+# a French line's only repeated pair is the article's copy-paste, not a double volume (2026-12-07: all 8 such
+# lines, checked against BnF's volume numbers). The first row keeps the book, the repeated row keeps its number
+# with no data, and the rows after it keep their own numbers.
+def lic_of(recs):
+    return [(r["volume"], dict(r["markets"]["licensed"]) if "licensed" in r["markets"] else None) for r in recs]
+def pair_line(market, tail=("D", "E")):
+    rows = [rec(1, "A", "2017-01-04", 10), rec(2, "B", "2017-03-01", 20), rec(3, "C", "2017-05-03", 30),
+            rec(4, "C", "2017-05-03", 40)]
+    rows += [rec(5 + i, isbn, "2018-0%d-07" % (ord(isbn) - 60), 50 + 10 * i) for i, isbn in enumerate(tail)]
+    for r in rows:
+        r["markets"]["licensed"]["market"] = market
+    return rows
+got = lic_of(collapse_licensed(pair_line("FR")))
+eq("lone French pair: the repeated row keeps its number, no data, and says whose row it repeats",
+   got[3], ("4", {"market": "FR", "held": "repeated-row:3"}))
+eq("lone French pair: nothing is renumbered or composed",
+   [(v, m.get("isbn13"), m.get("number"), m.get("contains")) for v, m in got if v != "4"],
+   [("1", "A", None, None), ("2", "B", None, None), ("3", "C", None, None), ("5", "D", None, None), ("6", "E", None, None)])
+got = lic_of(collapse_licensed(pair_line("EN")))
+eq("a lone English pair is still one double volume (Haruhi Suzumiya 10-11)",
+   [(v, m and m.get("number"), m and m.get("contains")) for v, m in got],
+   [("1", "1", [1]), ("2", "2", [2]), ("3", "3", [3, 4]), ("4", None, None), ("5", "4", [5]), ("6", "5", [6])])
+doubles = pair_line("FR", tail=("D", "D"))
+eq("a French line of several doubles still collapses",
+   [m and m.get("contains") for _, m in lic_of(collapse_licensed(doubles))], [[1], [2], [3, 4], None, [5, 6], None])
+eq("a lone French pair in a short line still collapses (too few rows to tell)",
+   [m and m.get("contains") for _, m in lic_of(collapse_licensed(pair_line("FR", tail=("D",))))],
+   [[1], [2], [3, 4], None, [5]])
+last = [rec(1, "A", "2017-01-04", 10), rec(2, "B", "2017-03-01", 20), rec(3, "C", "2017-05-03", 30),
+        rec(4, "D", "2017-07-05", 40), rec(5, "E", "2018-02-07", 50), rec(6, "E", "2018-02-07", 60)]
+for r in last:
+    r["markets"]["licensed"]["market"] = "FR"
+eq("a lone French pair on the last two rows still collapses (no later row to shift)",
+   [m and m.get("contains") for _, m in lic_of(collapse_licensed(last))], [[1], [2], [3], [4], [5, 6], None])
 
 # ---- arc split ------------------------------------------------------
 def arc(n, title, pos):

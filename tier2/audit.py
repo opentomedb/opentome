@@ -42,6 +42,21 @@ def duplicate_titles(db):
     return out
 
 
+def library_number_mismatches(db):
+    """[(line id, volume number, the library's number)] where BnF's record for the volume's ISBN (200$h, the
+    `volume_number` claim) numbers the book differently: first integer against first integer, rows without one
+    on either side left out. The ISBN sits on another row, or the line is numbered its own way (seasons, parts)."""
+    first = lambda t: (re.search(r"\d+", t or "") or [None])[0]
+    out = []
+    for rid, num, lib in db.execute("""SELECT v.release_line_id, v.number, c.value FROM claim c
+            JOIN volume v ON v.id=c.entity_id WHERE c.entity='volume' AND c.field='volume_number' AND c.source='bnf'
+            ORDER BY v.release_line_id, CAST(v.number AS INTEGER), v.number"""):
+        a, b = first(num), first(lib)
+        if a and b and int(a) != int(b):
+            out.append((rid, num, lib))
+    return out
+
+
 def run(path):
     db = sqlite3.connect(path, timeout=60)
     g = lambda q, *a: db.execute(q, a).fetchone()[0]
@@ -187,6 +202,8 @@ def run(path):
                WHERE rl.market<>'JP' AND v.isbn13 IS NOT NULL
                GROUP BY 1,2 HAVING COUNT(*)>1)"""),
           "upstream errors / per-issue rows; not collapsible without inventing data", "info")
+    check("FR volumes the library numbers differently", len(library_number_mismatches(db)),
+          "BnF's volume number for the ISBN: an ISBN on another row, or a line numbered its own way", "info")
     check("same ISBN repeated within a JP line",
           g("""SELECT COUNT(*) FROM (SELECT v.release_line_id, v.isbn13 FROM volume v
                JOIN release_line rl ON rl.id=v.release_line_id

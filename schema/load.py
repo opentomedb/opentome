@@ -181,6 +181,13 @@ def load(db, series_title, records, medium="manga", work_key=None, titles=None):
                  m.get("date_precision"), "unknown",
                  "omnibus" if contains and len(contains) > 1 else None, NOW, NOW))
             nvol += 1
+            if m.get("held"):
+                # the article filled this row by repeating another (tier0/collapse.py): the volume keeps its
+                # number with no data, and the reason is on record the way a stage 6b hold is (tier2/sanity.py)
+                c.execute("""INSERT OR REPLACE INTO claim
+                    (entity,entity_id,field,value,source,source_url,licence,retrieved_at,via)
+                    VALUES('volume',?,'isbn_held',?,'opentome',NULL,?,?,'')""",
+                    (vid, m["held"], LICENCE["opentome"], NOW))
             if contains:
                 c.execute("""INSERT OR IGNORE INTO composition
                     (volume_id,contains,ref_list,ref_line_id) VALUES(?,'volume',?,?)""",

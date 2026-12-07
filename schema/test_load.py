@@ -105,4 +105,20 @@ eq("url_isbn: hyphenated shueisha", L.url_isbn("http://books.shueisha.co.jp/item
 eq("url_isbn: a bad check digit is ignored", L.url_isbn("https://yenpress.com/9781975372584/x"), None)
 eq("url_isbn: no ISBN", L.url_isbn("https://kc.kodansha.co.jp/product?item=0000016776"), None)
 
+# --- a row the article filled by repeating the row above (tier0/collapse.py, 2026-12-07): the volume keeps its
+#     number with no data, and the hold is on record the way a stage 6b hold is ------------------------------
+db = fresh()
+held = {"article": "Sample Saga", "wiki": "fr", "volume": "18", "markets": {"licensed": {"market": "FR", "held": "repeated-row:17"}}}
+L.load(db, "Sample Saga", [rec("fr", "Sample Saga", "17", "2017-08-23", "9782344021903", market="FR", role="licensed"), held])
+eq("a held row is a volume with its number and no data",
+   db.execute("SELECT number, isbn13, release_date FROM volume ORDER BY number").fetchall(),
+   [("17", "9782344021903", "2017-08-23"), ("18", None, None)])
+eq("the hold is an opentome claim naming the row it repeated",
+   db.execute("""SELECT v.number, c.field, c.value, c.source, c.licence FROM claim c JOIN volume v ON v.id=c.entity_id
+                 WHERE c.entity='volume' AND c.field='isbn_held'""").fetchall(),
+   [("18", "isbn_held", "repeated-row:17", "opentome", "open")])
+eq("a held row writes no date or ISBN claim",
+   db.execute("""SELECT COUNT(*) FROM claim c JOIN volume v ON v.id=c.entity_id WHERE v.number='18'
+                 AND c.field IN ('release_date', 'isbn13')""").fetchone(), (0,))
+
 print("\n%d failure(s)" % len(FAILS)); sys.exit(1 if FAILS else 0)

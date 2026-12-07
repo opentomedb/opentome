@@ -340,6 +340,20 @@ Two things the live refresh then showed, fixed in the same session:
   spin-off line exports NULL and Mangarr's own fallback (AniList knows the arc)
   decides, as before.
 
+One more, found on 2026-12-07 by checking French volumes against the French national library's own volume
+numbers (BnF `200$h`, a claim since the first enrichment):
+
+- **A French article's lone repeated row is not a double volume.** The French Altair article repeats volume 17's
+  date and ISBN on row 18. The collapse read that as "French 17 = Japanese 17-18" and renumbered the rest, so
+  French 18 to 26 each carried the next volume's ISBN and date, and the last volume had no row. All 8 French
+  lines with exactly one two-row run were this (BnF numbers the later books by the article's rows: 53
+  volumes); English lone pairs are mostly real (Haruhi Suzumiya 10-11 is one book), so they still collapse.
+  A French line's only run, of two rows, with at least four one-book rows and one of them after it, is left
+  uncollapsed now: the first row keeps the book (BnF agrees on 7 of the 8), the repeated row keeps its number
+  with no data and an `isbn_held` claim `repeated-row:<n>` (the same footing as a stage 6b hold), and nothing
+  is renumbered. The audit counts French volumes whose library record numbers the book differently (info), so
+  a shift of this kind shows as a jump.
+
 ## An edition no source carries
 
 `corrections/lines.json` adds a whole release line from a hand-checked volume

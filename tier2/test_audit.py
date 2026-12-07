@@ -56,6 +56,22 @@ db.execute("UPDATE work SET native_title='노블레스' WHERE id='w_1'")
 db.execute("UPDATE work SET native_title='ノブレス' WHERE id='w_2'")
 eq("different native titles, no Japanese rows: not a duplicate", audit.duplicate_titles(db), [])
 
+# The library's own volume number for a volume's ISBN (BnF 200$h, stored as a claim since the first enrichment):
+# where it differs, the ISBN sits on another row or the line is numbered its own way. An info count, so a shift
+# like the repeated-row one (2026-12-07: 53 French volumes carried the next volume's ISBN) shows as a jump.
+db = catalogue([("w_1", "Kuro Files", None)])
+db.execute("INSERT INTO release_line (id, work_id, medium, market, language, created_at, updated_at) "
+           "VALUES ('rl_f', 'w_1', 'manga', 'FR', 'fr', 't', 't')")
+for num, bnf in (("17", "17"), ("18", "19"), ("19", "Tome 19"), ("20", "04"), ("SP", "1"), ("21", "2e partie"), ("22", None)):
+    db.execute("INSERT INTO volume (id, release_line_id, number, created_at, updated_at) VALUES (?, 'rl_f', ?, 't', 't')",
+               ("v_" + num, num))
+    if bnf:
+        db.execute("""INSERT INTO claim (entity, entity_id, field, value, source, licence, retrieved_at, via)
+                      VALUES ('volume', ?, 'volume_number', ?, 'bnf', 'open', 't', '')""", ("v_" + num, bnf))
+db.commit()
+eq("library numbers: the first integers differ on three rows; a volume label and a row without a claim are not judged",
+   audit.library_number_mismatches(db), [("rl_f", "18", "19"), ("rl_f", "20", "04"), ("rl_f", "21", "2e partie")])
+
 if FAILS:
     print("FAILED:", FAILS)
     sys.exit(1)

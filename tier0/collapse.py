@@ -24,11 +24,23 @@ Guards, each answering a real false positive found in the data:
     are attribution errors, not composition;
   * numbers must be consecutive integers -- a label row ('9 RE:', 'SP')
     never joins a run;
-  * a line with no run at all is left exactly as it was.
+  * a line with no run at all is left exactly as it was;
+  * a French edition's ONLY run, of two rows, with rows after it, is the article's
+    copy-paste and not a double volume (2026-12-07): the French article of Altair
+    repeats volume 17's date and ISBN on row 18, the collapse made that one
+    "volume 17 = 17-18" and renumbered the rest, so French 18..26 each carried the
+    next volume's ISBN and date. All 8 such French lines in the 12-04 corpus were
+    this (BnF numbers the later books by the article's rows: 53 volumes), while
+    English lone pairs are mostly real (Haruhi Suzumiya 10-11 is one book). The
+    first row keeps the book (BnF agrees on 7 of the 8), the repeated row keeps
+    its number with no data and a `held` reason (the volume exists, its facts
+    are unknown; the loader writes the hold like stage 6b's), and nothing is
+    renumbered.
 """
 
 
 ROLES = ("licensed", "original")
+LONE_PAIR_MIN_SINGLES = 4     # fewer one-book rows than this and a lone French pair is left to the old rule
 
 
 def _lic(rec, role="licensed"):
@@ -89,6 +101,17 @@ def _collapse_role(out, idxs, role):
         runs.append(cur)
     if not runs:
         return
+    if role == "licensed" and len(runs) == 1 and len(runs[0]) == 2:
+        first, second = runs[0]
+        if _lic(out[first], role).get("market") == "FR":
+            singles = [i for i in idxs if i not in runs[0] and _lic(out[i], role)
+                       and _lic(out[i], role).get("isbn13") and not out[i].get("special")
+                       and str(out[i].get("volume", "")).isdigit()]
+            if len(singles) >= LONE_PAIR_MIN_SINGLES and any(idxs.index(i) > idxs.index(second) for i in singles):
+                # the repeated row: the volume exists (later ones do), its date and ISBN are the row above's.
+                # schema/load.py records the hold, so the audit reads it as held and not as a phantom
+                out[second]["markets"][role] = {"market": "FR", "held": "repeated-row:%s" % out[first]["volume"]}
+                return
 
     # collapse: first row of each run keeps the entry + composition
     for run in runs:
