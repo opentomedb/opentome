@@ -277,6 +277,14 @@ because one of its lines is bad -- *Arrietty (Comics)*, a real Japanese
 Studio Ghibli film comic that also came in through a list-of-volumes page,
 stays.
 
+An exclusion strands every other correction keyed on the work. An entry in
+`aliases.json`, `anilist.json`, `volumes.json` or `lines.json` that names the
+excluded work, one of its lines or one of its volumes (by id or ISBN) can
+never apply again, and the build stops on it -- an alias removal that matches
+nothing raises at the export. `--check` refuses such an entry: remove it in
+the same pull request as the exclusion. Ids that redirected INTO a line of the
+work stop resolving with it.
+
 `check()` accepts a `work` that resolves against the published artifact's
 `series.tome_work_id` as usual, OR one recorded in the artifact's
 `meta.excluded_works` (a JSON array the exporter writes for every exclusion it
