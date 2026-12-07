@@ -282,8 +282,14 @@ def fetch_media(ids):
             continue
         got = {m["id"]: m for m in (((data.get("data") or {}).get("Page") or {}).get("media") or [])}
         for aid in chunk:
+            if aid not in got and data.get("errors"):
+                unfetched.add(aid)      # left out of a partly failed answer: unknown, so not cached "no entry"
+                continue
             _media_put(aid, got.get(aid))
             found[aid] = got.get(aid)
+        if data.get("errors") and set(chunk) - set(got):
+            print("::warning::AniList answered with errors (%s): %d id(s) left for the next build"
+                  % (data["errors"][0].get("message"), len(set(chunk) - set(got))))
     return found, unfetched
 
 

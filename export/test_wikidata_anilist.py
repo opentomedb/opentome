@@ -213,8 +213,48 @@ class Unreachable(unittest.TestCase):
         self.assertEqual(len(calls), 3)
 
 
+class Fetch(unittest.TestCase):
+    """Review 2026-12-06: AniList's answer for a batch of ids. An id a clean answer leaves out has no MANGA entry and
+    is cached as such for good; one left out of an answer that carries errors is unknown: not cached, not bound."""
+
+    def setUp(self):
+        self.saved = (W.RA.OFFLINE, W.RA._post)
+        W.RA.OFFLINE = False
+
+    def tearDown(self):
+        W.RA.OFFLINE, W.RA._post = self.saved
+
+    def answer(self, returned, errors=None, page=True):
+        body = {"data": {"Page": {"media": [media(id=i) for i in returned]}} if page else None}
+        if errors:
+            body["errors"] = errors
+        W.RA._post = lambda b, retries=4: body
+
+    def test_a_clean_answer_caches_every_asked_id(self):
+        self.answer([910])
+        found, unfetched = W.fetch_media([910, 911])
+        self.assertEqual((found[910]["id"], found[911], unfetched), (910, None, set()))
+        self.assertEqual(W._media_get(911), {"media": None})
+
+    def test_a_partly_failed_answer_caches_only_what_it_returned(self):
+        self.answer([920], errors=[{"message": "Internal Server Error"}])
+        found, unfetched = W.fetch_media([920, 921])
+        self.assertEqual((list(found), unfetched), ([920], {921}))
+        self.assertIsNone(W._media_get(921))
+        W.RA.OFFLINE = True
+        self.assertEqual(W.fetch_media([920])[0][920]["id"], 920)
+        with self.assertRaises(W.RA.OfflineMiss):
+            W.fetch_media([920, 921])
+
+    def test_an_error_only_answer_caches_nothing(self):
+        self.answer([], errors=[{"message": "Too Many Requests"}], page=False)
+        found, unfetched = W.fetch_media([930, 931])
+        self.assertEqual((found, unfetched), ({}, {930, 931}))
+        self.assertIsNone(W._media_get(930))
+
+
 class Run(unittest.TestCase):
-    WORKS = [("w_a", "Kuro Files", 2015, "Kuro_Files"), ("w_b", "Kuro Gamble", None, "Kuro_Gamble"),
+    WORKS =[("w_a", "Kuro Files", 2015, "Kuro_Files"), ("w_b", "Kuro Gamble", None, "Kuro_Gamble"),
              ("w_c", "Kuro Quest", 2015, "Kuro_Quest"), ("w_d", "Kuro Sample", 2015, "Kuro_Sample"),
              ("w_e", "Kuro Bound", 2015, "Kuro_Bound")]
     LINES = [  # tome_id, work, name, language, medium, vols, is_main, anilist_id
