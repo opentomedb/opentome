@@ -48,6 +48,13 @@ class SourceTests(Base):
         self.assertEqual(V.source_label("override", None), "correction")
         self.assertEqual(V.source_label("dnb", ""), "dnb")
 
+    def test_an_unknown_wikipedia_language_is_an_error(self):
+        # review 2026-12-06: a publisher claim reached through a Wikipedia not in WIKI_VIAS would be labelled
+        # "publisher", overstating it; the build stops instead, naming the language
+        with self.assertRaisesRegex(ValueError, "'ko'"):
+            V.source_label("publisher", "ko")
+        self.assertEqual(V.source_label("bnf", "ko"), "bnf")
+
     def test_strongest_carrying_source_wins(self):
         s = self.make([("v_1", "2024-03-05", "2024-03-05", None)],
                       [("v_1", "release_date", "2024-03-05", "wikipedia", "en"),

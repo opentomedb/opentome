@@ -26,7 +26,9 @@ FIELDS = ("release_date", "isbn13")
 def source_label(source, via):
     if source in ("override", "correction"):
         return "correction"
-    if source == "publisher" and (via or "") in WIKI_VIAS:
+    if source == "publisher" and via:
+        if via not in WIKI_VIAS:     # else a new Wikipedia's citations would pass as read from the publisher
+            raise ValueError("publisher claim via %r: not a Wikipedia language in WIKI_VIAS; add it if it is one" % via)
         return "wikipedia"
     return source
 
