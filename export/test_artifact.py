@@ -1283,7 +1283,14 @@ def run_krcn(path, catalogue, carry=None):
             red = {r[0] for r in db.execute("SELECT old_tome_id FROM id_redirect")}
         except sqlite3.OperationalError:
             red = set()
-        gone = sorted(t for t in carried_ids.get("lines", {}) if t not in art_ids and t not in red)
+        # a work corrections/excluded.json removes takes its lines with it, on purpose (run_ids' rule; the three
+        # German library records of 2026-12-07 that are not comics were the first excluded works of this stage)
+        try:
+            excluded = set(json.loads(_meta(db, "excluded_works") or "[]"))
+            retired = {t for t, w in C.execute("SELECT tome_id, tome_work_id FROM series") if w in excluded}
+        except (sqlite3.OperationalError, TypeError, ValueError):
+            retired = set()
+        gone = sorted(t for t in carried_ids.get("lines", {}) if t not in art_ids and t not in red and t not in retired)
         rule("published KR/CN lines absent from the artifact (never demoted to held)", len(gone), str(gone[:5]))
         new = sorted(set(created) - set(carried_ids.get("works", [])) - hand_made)     # a new_work entry is no flood
         if lift is not None:            # the lift build: a work keyed on a held line is not a flood (its anchor is one)
@@ -1563,6 +1570,12 @@ ALIAS_LOSS_OK.update({
          "the German title's normalize() form is the row for this spelling now; case only"),
         ("rl_5608a4b1ffdd", "Mermaid Melody Pichi Pichi Pitch",
          "the German title's normalize() form is the row for this spelling now; case only"))})
+# 4 Cut Hero (2026-12-07, corrections/aliases.json): the work was built from the English article about its publisher,
+# the webtoon portal Lezhin Comics, and the portal's names were the line's aliases. Removed by hand; the line's
+# former name "Lezhin Comics (4 Cut Hero)" stays an alias.
+ALIAS_LOSS_OK.update({
+    ("rl_2d5afbe36c9c", a): "4 Cut Hero: a name of the publisher's article, not of the series (corrections/aliases.json)"
+    for a in ("Lezhin", "Lezhin Comics", "レジンコミックス")})
 # (tome_id, old parent, new parent): a carried line newly parented under a line absent from the carry
 PARENT_CHANGE_OK = {
     ("rl_4227d785071a", None, "rl_cd0da80837c7"): "Wikipedia refresh (2026-12-04): the OniAi main line was renamed "

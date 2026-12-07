@@ -3626,6 +3626,13 @@ eq("a must_create work missing fails", has(krcn_fails(fx=krcn_fx(new_works=dict(
 refresh = carry_file("cflood", [("rl_old", "w_old", "Old", "manhwa", "en", [])], works=["w_old"], krcn_lines={"rl_old": "loc"})
 eq("refresh build: an unlabelled new work is reported, not failed (P21)", krcn_fails(fx=krcn_fx(), carry=refresh),
    ["published KR/CN lines absent from the artifact (never demoted to held)"])
+# 2026-12-07: three German library records that are not comics were excluded by hand (corrections/excluded.json);
+# their lines are gone on purpose, like every other id of an excluded work (run_ids' rule)
+_GONE = "published KR/CN lines absent from the artifact (never demoted to held)"
+eq("a carried KR/CN line of a work excluded.json removes is not absent: it was retired on purpose", has(krcn_fails(
+    mutate_art=["INSERT INTO meta VALUES('excluded_works','[\"w_old\"]');"], fx=krcn_fx(), carry=refresh), _GONE), False)
+eq("... the exclusion of another work exempts nothing", has(krcn_fails(
+    mutate_art=["INSERT INTO meta VALUES('excluded_works','[\"w_other\"]');"], fx=krcn_fx(), carry=refresh), _GONE), True)
 many = {"works": ["w_%02d" % i for i in range(21)], "created": ["w_%02d" % i for i in range(21)], "lines": {}}
 eq("flood gate: 21 new library works in a refresh build fail", has(krcn_fails(
     mutate_art=["UPDATE meta SET value='%s' WHERE key='krcn_ids';" % json.dumps(many)], fx=krcn_fx(), carry=refresh),

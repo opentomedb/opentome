@@ -788,6 +788,39 @@ class CheckTests(unittest.TestCase):
         code, out = self.check(d)
         self.assertEqual(code, 0, out)
 
+    def test_an_entry_on_an_excluded_work_fails(self):
+        # 2026-12-07: excluded.json listed a work whose line an alias removal still named. The check passed (the
+        # published artifact still carries the line), the build stopped 13 minutes in: exclusions run first, the
+        # line is gone, and the export refuses a correction whose line is gone. Every key the build reads the same way
+        x = {"work": "w_aaaaaaaaaaaa", "source_url": "https://example.org/excluded", "checked": "2026-12-07"}
+        src = {"source_url": "https://example.org/x", "checked": "2026-12-07"}
+        cases = (
+            ("an alias", "aliases.json", [dict(ALIAS)], "rl_aaaaaaaaaaaa"),
+            ("an alias removal", "aliases.json", [dict(ALIAS, alias="Remove Me", remove=True)], "rl_aaaaaaaaaaaa"),
+            ("a volume value by id", "volumes.json", [dict(VOL)], "v_111111111111"),
+            ("a volume value by ISBN", "volumes.json", [dict(VOL, volume="978-1-234-56789-0")], "9781234567890"),
+            ("a special's value by its ISBN", "volumes.json", [dict(VOL, volume="978-1-234-56799-9")], "9781234567999"),
+            ("an AniList pin", "anilist.json", [dict(self.PIN)], "rl_aaaaaaaaaaaa"),
+            ("an added line", "lines.json", [dict(LINE)], "w_aaaaaaaaaaaa"),
+            ("a line override", "lines.json", [dict(src, line="rl_bbbbbbbbbbbb", medium="manhwa")], "rl_bbbbbbbbbbbb"),
+            ("a line named", "lines.json", [dict(src, line="rl_eeeeeeeeeeee", name="Example Renamed")], "rl_eeeeeeeeeeee"),
+        )
+        for what, name, entries, key in cases:
+            with self.subTest(what=what):
+                d = self.corrections()
+                for fn, data in (("excluded.json", [x]), (name, entries)):
+                    with open(os.path.join(d, fn), "w", encoding="utf8") as f:
+                        json.dump(data, f)
+                code, out = self.check(d)
+                self.assertEqual(code, 1, out)
+                self.assertIn("%s[0]: %s belongs to a work excluded.json removes" % (name, key), out)
+        # an entry on another work is not touched by the exclusion
+        d = self.corrections(aliases=[dict(ALIAS, line="rl_cccccccccccc")])
+        with open(os.path.join(d, "excluded.json"), "w", encoding="utf8") as f:
+            json.dump([x], f)
+        code, out = self.check(d)
+        self.assertEqual(code, 0, out)
+
     # -- anilist.json (2026-09-24, the Worst wrong bind): a hand-checked AniList id per line
     def anilist(self, *pins):
         d = self.corrections()

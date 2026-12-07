@@ -1592,6 +1592,39 @@ def check(directory=DIR, artifact=None):
                 if k and (k in frag_ids or k in frag_vols):
                     problems.append("%s[%d]: %s belongs to a join fragment (lines.json folds it into its survivor) -- key "
                                     "the entry on the survivor's line or volume" % (name, i, k))
+    # An entry keyed on the work, a line or a volume of a work excluded.json removes never applies: exclusions run
+    # first at 5b, and the build stops on a correction whose target is gone. 2026-12-07: an alias removal named a
+    # line of a work excluded in the same change; this check passed (the published artifact still carries the line)
+    # and the build stopped at the export, 13 minutes in.
+    try:
+        gone_works = {str(e.get("work", "")).strip() for e in _read("excluded.json", directory) if isinstance(e, dict)}
+    except ValueError:
+        gone_works = set()
+    gone = {}                                            # key an entry may carry -> the excluded work it belongs to
+    for wid in sorted(gone_works - {""}):
+        gone[wid] = wid
+        for line, in db.execute("SELECT tome_id FROM series WHERE tome_work_id=?", (wid,)).fetchall():
+            gone[line] = wid
+        for table in ("volumes", "volumes_special"):
+            cols = "v.isbn13" if table == "volumes_special" else "v.tome_id, v.isbn13"
+            for row in db.execute("SELECT %s FROM %s v JOIN series s USING(gcd_series_id) WHERE s.tome_work_id=?"
+                                  % (cols, table), (wid,)).fetchall():
+                gone.update((k, wid) for k in row if k)
+    if gone:
+        for name, keys in (("aliases.json", ("line",)), ("anilist.json", ("line",)), ("volumes.json", ("volume",)),
+                           ("lines.json", ("line", "work"))):
+            try:
+                data = _read(name, directory)
+            except ValueError:
+                continue
+            for i, e in enumerate(data):
+                for key in keys:
+                    k = str(e.get(key, "")).strip() if isinstance(e, dict) else ""
+                    if k and not k.startswith(("w_", "rl_", "v_")):
+                        k = re.sub(r"[^0-9Xx]", "", k)             # a volume keyed on its ISBN, as the apply path strips it
+                    if k in gone:
+                        problems.append("%s[%d]: %s belongs to a work excluded.json removes (%s) -- the entry can never "
+                                        "apply and the build stops on it: remove it" % (name, i, k, gone[k]))
     for reason in problems:
         print("  %s" % reason)
     for name, i, what in stale:

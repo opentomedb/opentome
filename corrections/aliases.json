@@ -56,14 +56,6 @@
     "checked": "2026-09-23"
   },
   {
-    "line": "rl_a8bfc763a840",
-    "alias": "Spotlight: Blaster",
-    "remove": true,
-    "source_url": "https://en.wikipedia.org/wiki/The_Transformers:_Spotlight",
-    "reason": "one issue's own title in an anthology one-shot line (\"The Transformers: Spotlight\"); not the line's own name (curated review 2026-09-23, \"Good (31)\")",
-    "checked": "2026-09-23"
-  },
-  {
     "line": "rl_07c470b2a0ea",
     "alias": "Rascal Does Not Dream of a Dear Friend",
     "remove": true,
@@ -117,14 +109,6 @@
     "remove": true,
     "source_url": "https://en.wikipedia.org/wiki/Rumic_Theater",
     "reason": "one anthology story's own title within \"Rumic Theater\"; not the line's own name (curated review 2026-09-23, \"Good (31)\")",
-    "checked": "2026-09-23"
-  },
-  {
-    "line": "rl_3ecd9f22ef05",
-    "alias": "Club Con",
-    "remove": true,
-    "source_url": "https://en.wikipedia.org/wiki/The_Transformers_(Marvel_Comics)",
-    "reason": "one issue arc's own title within \"The Transformers (Marvel Comics)\"; not the line's own name (curated review 2026-09-23, \"Good (31)\")",
     "checked": "2026-09-23"
   },
   {
@@ -218,5 +202,29 @@
     "source_url": "https://en.wikipedia.org/wiki/S%C5%8Dten_K%C5%8Dro",
     "reason": "the long-vowel (wapuro) romanization of 蒼天航路; published as an alias from the former 'List of Sōten Kōro chapters' until it was merged into the main article (Wikipedia refresh, 2026-12-04)",
     "checked": "2026-12-04"
+  },
+  {
+    "line": "rl_2d5afbe36c9c",
+    "alias": "Lezhin Comics",
+    "remove": true,
+    "source_url": "https://en.wikipedia.org/wiki/Lezhin_Comics",
+    "reason": "the English article 'Lezhin Comics' is about the webtoon portal ('Lezhin Comics is a webtoon portal that was founded by South Korean blogger Han Hee-sung in 2013'); 4 Cut Hero is one manhwa serialised on it, listed there under its own heading. The work was built from that article, so the portal's names reached the line as aliases: this one is the article's title. Not a name of the series",
+    "checked": "2026-12-07"
+  },
+  {
+    "line": "rl_2d5afbe36c9c",
+    "alias": "Lezhin",
+    "remove": true,
+    "source_url": "https://en.wikipedia.org/wiki/Lezhin_Comics",
+    "reason": "the English article 'Lezhin Comics' is about the webtoon portal ('Lezhin Comics is a webtoon portal that was founded by South Korean blogger Han Hee-sung in 2013'); 4 Cut Hero is one manhwa serialised on it, listed there under its own heading. The work was built from that article, so the portal's names reached the line as aliases: this one is a redirect to the article. Not a name of the series",
+    "checked": "2026-12-07"
+  },
+  {
+    "line": "rl_2d5afbe36c9c",
+    "alias": "レジンコミックス",
+    "remove": true,
+    "source_url": "https://en.wikipedia.org/wiki/Lezhin_Comics",
+    "reason": "the English article 'Lezhin Comics' is about the webtoon portal ('Lezhin Comics is a webtoon portal that was founded by South Korean blogger Han Hee-sung in 2013'); 4 Cut Hero is one manhwa serialised on it, listed there under its own heading. The work was built from that article, so the portal's names reached the line as aliases: this one is the article's Japanese-language title. Not a name of the series",
+    "checked": "2026-12-07"
   }
 ]
