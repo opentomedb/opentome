@@ -25,6 +25,7 @@ Having actually read the terms, the honest numbers are:
 | **DNB** | (few) | **CC0** — public domain, no conditions. | ✅ |
 | **Library of Congress (LoC)** | (new) | **US government work (17 USC §105)** — public domain in the US. **Nick's inference, not a stated LoC licence**: MDSConnect says only "research and development usage". Kept only from records LoC itself created (`040 $a DLC`); `520`/`856` never read. | ✅ US; ⚠️ EU database right outside it |
 | **Wikipedia** | 194,668 | Facts are not copyrightable (*Feist*). We extract facts only, never prose. | ⚠️ US yes; **EU open question** |
+| **Wikidata** | 158 ids (2026-12-07) | **CC0** for all structured data (main, Property, Lexeme and EntitySchema namespaces), checked on Wikidata:Licensing 2026-12-06. We store only the AniList id (P8731) of the item a work's Wikipedia article links to, after a strict check against AniList's entry; answers cached 28 days; each bound line's item is in `meta.anilist_wikidata`. | ✅ |
 | **"publisher"** | 50,926 | Wikipedia-derived values whose `<ref>` cites a publisher page. We never fetched the publisher. Provenance is Wikipedia; attribution points onward. | ⚠️ same as Wikipedia |
 | **openBD** | 58,929 | Rights granted for **"book promotion and introduction"**; data must not be altered. | ❌ **purpose-limited** |
 | **Open Library** | 34,563 | Internet Archive terms: access for **"scholarship and research purposes only"**, use certified **"noncommercial"**. API explicitly *not* intended as a bulk backend — use the monthly dumps. | ❌ **noncommercial** |

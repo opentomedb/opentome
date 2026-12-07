@@ -341,3 +341,10 @@ offered line with its verdict. Wikidata answers are cached 28 days, AniList entr
 (network errors and 429/503 are retried first; no maxlag, which on Wikidata counts the query service lag): an expired answer is reused, and while any title stays
 unanswered a passing line binds only the id the last published artifact gave it (verdict `partial` otherwise),
 since the "offered to two works" count is incomplete.
+
+Review minors (2026-12-06): every live id of every item counts toward "claimed by a second work", so an id on a
+two-id item (which binds nothing) is not free for another work. A non-English line keeps its id only if its work has
+no English line of that medium family or one ends the run with that id (verdict `english` otherwise): the contract's
+"non-EN line whose anilist_id is not its work's" would fail the build. An AniList answer that carries errors caches
+only the ids it returned; the others stay unfetched for that build. A title Wikidata answers under another name is
+cached as no item, like a missing page.
