@@ -861,23 +861,35 @@ def run():
     RC.close()
 
     # ---- the author field is a name: a trailing note that is not one goes (2026-12-07) --------------------
-    # opentome-2026-12-07 showed 25 works under "Sei Ito (author)", "Sei Ito ( 1-41)", "Sei Ito (Mori Aki" ...
+    # opentome-2026-12-07 showed works under "Sei Ito (author)", "Sei Ito ( 1-41)", "Sei Ito (Mori Aki" ...
     from to_mangarr import _first_author
     fa = lambda *names: _first_author(json.dumps(list(names)))
-    for note in ("author", "story", "collaboration", "cooperation", "original concept", "concept works",
-                 "composition", "supervision", "storyboards", "Story & Art", "original story",
+    # what the person did as a creator of the work, which volumes or years, which series -- the forms the author
+    # claims of that day carry
+    for note in ("author", "story", "original story", "composition", "storyboards",
                  " 1\u201341", "1\u2013130", " 1", "vol. 1\u20136", "1968\u20132021", "131\u2013present", "vol. 42\u2013",
-                 "1 & 2", "vol. 5, 7\u2013", "2021\u2013present", "File and Case series", "other series"):
+                 "1 & 2", "2\u20134", "vol. 5, 7\u2013", "2021\u2013present", "File and Case series", "other series",
+                 "1-41", "Story", "Vol. 3"):
         eq("author: a trailing '(%s)' is not part of the name" % note, fa("Sei Ito (%s)" % note, "Mori Aki"), "Sei Ito")
+    # review 2026-12-07: a note that says the person is NOT the work's creator stays -- four works list one name
+    # only, "(collaboration)" or "(cooperation)", the artist being in another field, and the note is all that says so
+    for note in ("collaboration", "cooperation", "supervision", "original concept", "concept works"):
+        eq("author: '(%s)' says the name is not the creator's and stays" % note,
+           fa("Sei Ito (%s)" % note, "Mori Aki"), "Sei Ito (%s)" % note)
     for name in ("Sei Ito (Mori Aki)", "Lamp (Paper Lantern-P)", "Sei Ito (as Mori Aki)", "Lamp500", "Code:000",
-                 "Sei Ito", "Sei (Mori) Ito"):
+                 "Sei Ito", "Sei (Mori) Ito", "Sei Ito (Story Teller)", "Sei Ito (Author Lamp)", "Sei Ito (2nd Lamp)",
+                 "Lamp (Kuroseries)"):
         eq("author: '%s' is kept as it is" % name, fa(name), name)
     eq("author: an unbalanced tail is cut", fa("Sei Ito (Mori Aki"), "Sei Ito")
+    eq("author: ... and the note before it goes too", fa("Sei Ito (story) (Mori Aki"), "Sei Ito")
+    eq("author: ... however deep it was cut", fa("Sei Ito (Mori Aki (Lamp)"), "Sei Ito")
     eq("author: two notes in a row both go", fa("Sei Ito (story) (1\u20136)"), "Sei Ito")
     eq("author: a note after a second name keeps the name", fa("Sei Ito (Mori Aki) (story)"), "Sei Ito (Mori Aki)")
-    eq("author: an entry that is only a note is not a name", fa("(story)", "(1994-1998)", "Mori Aki (art)"), "Mori Aki")
+    eq("author: an entry that is only a note is not a name", fa("(story)", "(1994-1998)", "Mori Aki (story)"), "Mori Aki")
     eq("author: a nested template's leftovers still go", fa("Sei Ito ({{nowrap| 1-41}})"), "Sei Ito")
     eq("author: nothing but notes is no author", fa("(story)", "(vol. 1)"), None)
+    eq("author: an entry that is only a bracket is not a name, whatever is in it", fa("(Mori Aki)", "(collaboration)", "Sei Ito"),
+       "Sei Ito")
 
     if FAILS:
         print("FAILED: " + ", ".join(FAILS))
