@@ -76,6 +76,19 @@ wrong, 4 German editions with no matching series).
 - Housekeeping: docs/dnb-design.md carries CI's Wikidata figures (df216de); worktree build/wt-german removed, local
   branches german-links and last-volume-year-typo deleted (both stay on the remotes, merged).
 **Next / follow-ups:**
+- FIRST, before 2027-01-05: the newest-volume hold lapses when the typed date is a year old, and for a plain year
+  slip that is the day the book comes out. Grok and Gemini both put this first (asked 12-07, the rule described
+  without titles); both also say withholding beats writing date + 1 year. Blue Lock ja 42 and Touring ja 10 are
+  covered in practice: openBD will carry 2027-01 by then, and a Wikipedia day far from the library's month does
+  not stand. Beet the Vandel Buster fr 19 is not: from 2027-01-05 its 2026-01-05 ships again unless the French
+  row is fixed (its French ISBN sits in the Japanese slot) or the rule learns to keep a hold. Their ideas, none
+  built: keep a hold until the source's date changes (the hold would have to travel in the carry); a library
+  dating the volume in the NEXT year as a reason to hold; an expected-slot test from the line's usual gap (an
+  annual series typed a year early never shows an out-of-order pair); seed minus-one-year typos to measure
+  recall; tell the maintainer about each new hold. Declined: pinning the three by hand corrections (Grok) -- a
+  pin on an announced date goes stale when the publisher moves it; a hand list of lines numbered against release
+  order (Gemini) -- a recurring hand step. Gemini's "a later volume un-holds the typo" is the rule's older half
+  (a date between two neighbours), which the question did not describe.
 - 7 German sets are identified and wait in build/dnb-review.tsv ("name taken"), 30 volumes: Detektiv Conan short
   stories (dnb:975017683, 18) and film comics (dnb:1075212618, 2), Cheeky vampire special printing of vol 1
   (dnb:1010708333), An deiner Seite regular edition (dnb:998103063, 5; the published 1-volume line dnb:1142939065
