@@ -13,6 +13,7 @@ written, with a one-line notice -- a deploy never fails over the changelog.
 """
 import csv
 import datetime
+import functools
 import hashlib
 import html
 import io
@@ -162,13 +163,51 @@ def render(name, **ctx):
     return _PLACEHOLDER.sub(sub, text)
 
 
-def page(out_dir, rel_path, template, title, nav, build_label, wide=False, head="", **ctx):
+SITE_NAME = "OpenTomeDB"
+SITE_DESCRIPTION = ("OpenTome — a multi-market volume catalogue for manga, light novels, manhwa and webtoons: "
+                    "per-volume release dates, ISBNs and stable ids, as one SQLite file.")
+_LISTED = []      # this build's pages that are their own canonical address, in the order written (sitemap.xml)
+
+
+@functools.lru_cache(maxsize=None)
+def site_base():
+    return "https://" + (SITE_DIR / "CNAME").read_text(encoding="utf-8").split()[0]
+
+
+def page_url(rel_path):
+    """The address a page is served at: a directory's index.html is the directory."""
+    if rel_path == "index.html" or rel_path.endswith("/index.html"):
+        rel_path = rel_path[:-len("index.html")]
+    return f"{site_base()}/{rel_path}"
+
+
+def page_meta(title, description, url, image=None):
+    """What a search result and a link preview read: the page's own description and address, and the card."""
+    return "\n".join(x for x in (
+        f'<meta name="description" content="{e(description)}">',
+        f'<link rel="canonical" href="{e(url)}">',
+        f'<meta property="og:site_name" content="{e(SITE_NAME)}">',
+        '<meta property="og:type" content="website">',
+        f'<meta property="og:title" content="{e(title)}">',
+        f'<meta property="og:description" content="{e(description)}">',
+        f'<meta property="og:url" content="{e(url)}">',
+        f'<meta property="og:image" content="{e(image)}">' if image else "",
+        '<meta name="twitter:card" content="summary">') if x)
+
+
+def page(out_dir, rel_path, template, title, nav, build_label, wide=False, head="", description=None,
+         image=None, canonical=None, **ctx):
     """Render one page inside the base layout and write it. Links are relative to
-    the page, so `root` is the prefix back to the site root ("" or "../")."""
+    the page, so `root` is the prefix back to the site root ("" or "../"). A page that names another
+    address as `canonical` is a redirect and stays out of the sitemap."""
     depth = rel_path.count("/")
     root = "../" * depth
     body = render(template, root=root, build_label=e(build_label), **ctx)
+    if canonical is None:
+        canonical = page_url(rel_path)
+        _LISTED.append(canonical)
     doc = render("base.html", root=root, home=root or "./", title=e(title), body=body, head=head,
+                 meta=page_meta(title, description or SITE_DESCRIPTION, canonical, image),
                  main_class=' class="wide"' if wide else "",
                  build_label=e(build_label), code_url=CODE_URL, discord_url=DISCORD_URL,
                  **{f"cur_{n}": (' aria-current="page"' if n == nav else "")
@@ -877,18 +916,75 @@ def publisher_slugs(names):
     return out
 
 
+def other_names(lines, name):
+    """Every line's name and its title in its own language, in display order, without `name` or repeats."""
+    others = []
+    for ln in sorted(lines, key=_line_order):
+        for n in (ln["name"], ln.get("local_name")):
+            if n and n != name and n not in others:
+                others.append(n)
+    return others
+
+
+def work_description(lines, name):
+    """One sentence of catalogue facts for a search result or a link preview: the original edition and its
+    translations with their volume counts (one per language), how many editions the page lists that the
+    sentence gave no count, and the English gap."""
+    editions = _editions_of_original(lines) or sorted(lines, key=_line_order)[:1]
+    author = work_author(lines)
+    counts, seen = [], set()
+    for ln in editions:
+        if ln["language"] and ln["language"] not in seen and _numbers(ln):
+            seen.add(ln["language"])
+            counts.append(f"{market_name(ln['language'])} {fmt(len(_numbers(ln)))}")
+    medium = (editions[0]["medium"] or "").replace("_", " ")
+    text = (f"{name}{' by ' + author if author else ''}: {medium + ' ' if medium else ''}volume release "
+            f"dates and ISBNs{' — ' + ', '.join(counts) if counts else ''}.")
+    rest = len(lines) - len(counts)          # every edition on the page that the sentence gave no count
+    if rest:
+        text += (f" Plus {fmt(rest)} other edition{'s' if rest != 1 else ''}." if counts else
+                 f" {fmt(rest)} edition{'s' if rest != 1 else ''}.")
+    if not any(ln["language"] == "en" for ln in lines):
+        text += " No English edition recorded."
+    return text
+
+
+def work_json_ld(work_id, lines, name, url):
+    """The work's facts as schema.org structured data. Names and the ids it is known by elsewhere are the
+    header's facts, from the original edition and its translations (a spin-off's name or a line label is not
+    another name of the work); the author is the work's; the languages are those of every edition listed."""
+    editions = _editions_of_original(lines) or sorted(lines, key=_line_order)[:1]
+
+    def first(key):
+        return next((ln[key] for ln in editions if ln.get(key)), None)
+    data = {"@context": "https://schema.org", "@type": "BookSeries", "name": name, "url": url,
+            "identifier": work_id}
+    others, author = other_names(editions, name), work_author(lines)
+    if others:
+        data["alternateName"] = others
+    if author:
+        data["author"] = {"@type": "Person", "name": author}
+    langs = sorted({ln["language"] for ln in lines if ln["language"]}, key=lambda m: (LANG_ORDER.get(m, 4), m))
+    if langs:
+        data["inLanguage"] = langs
+    anilist, mal = first("anilist_id"), first("mal_id")
+    same = [x for x in (f"https://anilist.co/manga/{int(anilist)}" if anilist else "",
+                        f"https://myanimelist.net/manga/{int(mal)}" if mal else "") if x]
+    if same:
+        data["sameAs"] = same
+    # a "<" inside a name could end the script element ("</script>") or keep it open past its end tag
+    # ("<!--" then "<script"); "\u003c" is the same JSON string
+    return ('<script type="application/ld+json">'
+            + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>")
+
+
 def search_index(works):
     """[[work_id, display name, other names " / ", author, media ", "]] sorted by display name: every line's
     name and the Japanese title are searchable; the media are shown, not searched."""
     rows = []
     for work_id, lines in works.items():
         name = work_name(lines)
-        others = []
-        for ln in sorted(lines, key=_line_order):
-            for n in (ln["name"], ln.get("local_name")):
-                if n and n != name and n not in others:
-                    others.append(n)
-        rows.append([work_id, name, " / ".join(others), work_author(lines),
+        rows.append([work_id, name, " / ".join(other_names(lines, name)), work_author(lines),
                      ", ".join(medium_name(m) for m in media_of(ln["medium"] for ln in lines))])
     return sorted(rows, key=lambda r: (r[1].casefold(), r[0]))
 
@@ -1057,6 +1153,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "static").mkdir(exist_ok=True)
     written = []
+    del _LISTED[:]
 
     for asset in ("style.css",):
         data = (SITE_DIR / "static" / asset).read_bytes()
@@ -1084,6 +1181,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
     # data
     written.append(page(
         out_dir, "data/index.html", "data.html", "OpenTomeDB — Data", "data",
+        description="The OpenTome catalogue file: its tables and columns, the id scheme, sources and licence.",
         tables=tables_html(tables), meta_table=meta_html(meta), provenance=PROVENANCE[has_source_columns(db_path)],
         attribution=e(meta.get("attribution", "")), licence_text=e(meta.get("licence", "")),
         id_scheme=doc_html("docs/id-scheme.md"), schema_notes=doc_html("docs/schema-v1.md"),
@@ -1098,6 +1196,8 @@ def build(db_path, manifest_path, out_dir, sources=None):
         for name, f, when in ISSUE_FORMS)
     written.append(page(
         out_dir, "contribute/index.html", "contribute.html", "OpenTomeDB — Contribute", "contribute",
+        description="How to report a wrong or missing fact in the OpenTome catalogue: the issue forms, the "
+                    "corrections files, and the one rule: name the source you checked.",
         issue_forms=forms, issues_url=ISSUES_URL, discord_url=DISCORD_URL, wrong_fact_url=ISSUE_FORM.format("wrong-fact.yml"),
         pr_template_url=BLOB_URL.format(".github/PULL_REQUEST_TEMPLATE.md"),
         contributing_url=BLOB_URL.format("CONTRIBUTING.md"),
@@ -1114,6 +1214,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
     entries = releases(build_label)
     written.append(page(
         out_dir, "changelog/index.html", "changelog.html", "OpenTomeDB — Changelog", "changelog",
+        description="Every published build of the OpenTome catalogue, newest first.",
         entries=changelog_html(entries), **common))
 
     # browse
@@ -1141,6 +1242,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
                     f"{fmt(len(srows))} release line{'s' if len(srows) != 1 else ''}.")
             written.append(page(
                 out_dir, f"browse/{href(m)}", "browse.html", f"OpenTomeDB — Browse {heading}", "browse",
+                description=f"{heading} in the OpenTome catalogue: {lede[0].lower()}{lede[1:]}",
                 wide=True, market=e(heading), lede=e(lede), media_nav=medium_links(media, m, href),
                 market_head="<th><button type=\"button\">Market</button></th>" if code == "other" else "",
                 rows=browse_rows(srows, show_market=(code == "other")),
@@ -1151,6 +1253,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
             f'</td><td>{fmt(len(rows))}</td><td>{fmt(n_vol)}</td><td>{fmt(n_dated)}</td></tr>')
     written.append(page(
         out_dir, "browse/index.html", "browse_index.html", "OpenTomeDB — Browse", "browse",
+        description=f"Browse the OpenTome catalogue by market and medium: {fmt(len(lines))} release lines.",
         market_rows="".join(index_rows), n_lines=fmt(len(lines)), n_markets=str(len(groups)),
         **common))
 
@@ -1160,14 +1263,19 @@ def build(db_path, manifest_path, out_dir, sources=None):
     slugs = publisher_slugs(n for g in pubs.values() for n in [g["name"]] + g["spellings"])
     n_work_pages = 0
     for work_id, wlines in works.items():
-        page(out_dir, f"w/{work_id}/index.html", "work.html", f"OpenTomeDB — {work_name(wlines)}", "browse",
-             wide=True, **work_body(work_id, wlines, sources or {}, as_of=as_of, publisher_slugs=slugs), **common)
+        rel, name = f"w/{work_id}/index.html", work_name(wlines)
+        page(out_dir, rel, "work.html", f"{name} — volume release dates and ISBNs | {SITE_NAME}", "browse",
+             wide=True, description=work_description(wlines, name), image=pick_poster(wlines),
+             head=work_json_ld(work_id, wlines, name, page_url(rel)),
+             **work_body(work_id, wlines, sources or {}, as_of=as_of, publisher_slugs=slugs), **common)
         n_work_pages += 1
-    site_url = "https://" + (SITE_DIR / "CNAME").read_text(encoding="utf-8").split()[0]
+    site_url = site_base()
     missing = missing_anilist(works)
     written.append(page(
         out_dir, "missing-anilist/index.html", "missing_anilist.html", "OpenTomeDB — Works without an AniList id",
         "data", n_missing=fmt(len(missing)), n_works=fmt(len(works)),
+        description=f"{fmt(len(missing))} of the {fmt(len(works))} works in the OpenTome catalogue have no AniList "
+                    "id on any edition: the list, and a CSV of it.",
         rows="".join(f'<tr><td><a href="../w/{e(w)}/">{e(n)}</a></td><td>{e(", ".join(market_name(m) for m in ms))}'
                      f'</td><td>{fmt(k)}</td></tr>' for w, n, ms, k in missing), **common))
     buf = io.StringIO()
@@ -1180,8 +1288,8 @@ def build(db_path, manifest_path, out_dir, sources=None):
     for old, new in sorted(moved.items()):
         name = work_name(works[new])
         page(out_dir, f"w/{old}/index.html", "moved.html", f"OpenTomeDB — {name} (moved)", "browse",
-             head=(f'<meta http-equiv="refresh" content="0; url=../{e(new)}/">\n'
-                   f'<link rel="canonical" href="{e(site_url)}/w/{e(new)}/">'),
+             head=f'<meta http-equiv="refresh" content="0; url=../{e(new)}/">',
+             canonical=f"{site_url}/w/{new}/", description=f"{name}: this work id was merged; its page has moved.",
              href=f"../{e(new)}/", work=e(name), old_id=e(old), **common)
 
     # search: one page and one JSON index of every work
@@ -1190,6 +1298,8 @@ def build(db_path, manifest_path, out_dir, sources=None):
     (out_dir / "search" / "works.json").write_text(index_json, encoding="utf-8")
     written.append(("search/works.json", len(index_json.encode("utf-8"))))
     written.append(page(out_dir, "search/index.html", "search.html", "OpenTomeDB — Search", "search",
+                        description=f"Search the {fmt(len(works))} works of the OpenTome catalogue by title, "
+                                    "original title or author.",
                         n_works=fmt(len(works)), **common))
 
     # upcoming: a page by month and an RSS file
@@ -1210,6 +1320,8 @@ def build(db_path, manifest_path, out_dir, sources=None):
         feed_title = f"OpenTome — upcoming {medium_name(m) + ' ' if m else ''}volumes"
         written.append(page(
             out_dir, f"upcoming/{page_path or 'index.html'}", "upcoming.html", f"OpenTomeDB — {heading}", "upcoming",
+            description=f"{fmt(len(sel))} upcoming {medium_name(m) + ' ' if m else ''}volumes with a release date "
+                        f"in the OpenTome catalogue, by month, as of {as_of}; also as an RSS feed.",
             head=f'<link rel="alternate" type="application/rss+xml" title="{e(feed_title)}" href="../{e(feed)}">',
             heading=e(heading), n_items=fmt(len(sel)), what=e(f"{medium_name(m)} volumes" if m else "volumes"),
             as_of=e(as_of), feed=e(feed), media_nav=medium_links(up_counts, m, up_href), groups=upcoming_html(sel),
@@ -1228,10 +1340,23 @@ def build(db_path, manifest_path, out_dir, sources=None):
         spellings = (f'<p class="source-note">Also recorded as: {e(", ".join(g["spellings"]))}.</p>'
                      if g["spellings"] else "")
         page(out_dir, f"publishers/{slug}/index.html", "publisher.html", f"OpenTomeDB — {name}", "browse",
+             description=f"{name}: {fmt(len(eds))} edition{'s' if len(eds) != 1 else ''} and {fmt(n_vol)} "
+                         f"volume{'s' if n_vol != 1 else ''} in the OpenTome catalogue "
+                         f"({', '.join(market_name(m) for m in markets)}).",
              publisher=e(name), n_editions=fmt(len(eds)), spellings=spellings,
              editions=publisher_page_html(eds, as_of), **common)
     written.append(page(out_dir, "publishers/index.html", "publishers.html", "OpenTomeDB — Publishers", "browse",
+                        description=f"The {fmt(len(pubs))} publishers in the OpenTome catalogue, with their "
+                                    "editions, volumes and markets.",
                         n_publishers=fmt(len(pubs)), rows="".join(pub_rows), **common))
+
+    # for search engines: every page that is its own address, and where the list is
+    sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+               + "".join(f"<url><loc>{e(u)}</loc></url>\n" for u in _LISTED) + "</urlset>\n")
+    robots = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}/sitemap.xml\n"
+    for rel, text in (("sitemap.xml", sitemap), ("robots.txt", robots)):
+        (out_dir / rel).write_text(text, encoding="utf-8")
+        written.append((rel, len(text.encode("utf-8"))))
 
     for rel, size in written:
         print(f"{size:>10,}  {rel}")

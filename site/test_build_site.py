@@ -637,7 +637,7 @@ class BuildTests(unittest.TestCase):
                 B.releases = real
             page = Path(out, "w", "w_a", "index.html").read_text(encoding="utf-8")
             self.assertIn("No English edition recorded for Japanese volumes 2–3.", page)
-            self.assertIn("<title>OpenTomeDB — Lantern Harbor</title>", page)
+            self.assertIn("<title>Lantern Harbor — volume release dates and ISBNs | OpenTomeDB</title>", page)
             self.assertIn('href="../w/w_a/"', Path(out, "browse", "en.html").read_text(encoding="utf-8"))
             r = subprocess.run([sys.executable, os.path.join(HERE, "check_site.py"), out],
                                capture_output=True, text=True)
@@ -719,6 +719,186 @@ class BuildTests(unittest.TestCase):
             page = Path(out, "w", "w_a", "index.html").read_text(encoding="utf-8")
             self.assertIn("source: dnb", page)
             self.assertIn('class="source-note"', page)
+
+
+REDIRECT = """CREATE TABLE id_redirect (old_tome_id TEXT, new_tome_id TEXT, entity TEXT, reason TEXT);
+              INSERT INTO id_redirect VALUES ('w_old', 'w_a', 'work', 'duplicate_merge');"""
+SITE = "https://opentomedb.com/"
+
+
+class FindabilityTests(unittest.TestCase):
+    """2026-12-07: what a search engine and a link preview read -- sitemap.xml, robots.txt, and on every page
+    its own description, its address, and the card tags."""
+    _build = BuildTests._build
+
+    def _site(self, tmp):
+        def tweak(art):
+            db = sqlite3.connect(art)
+            db.executescript(REDIRECT)
+            db.execute("UPDATE series SET author='Mori Aki' WHERE tome_id='rl_j'")
+            db.execute("UPDATE volumes SET cover_url=? WHERE tome_id='v_1'", (OL % 7,))
+            db.commit()
+            db.close()
+        return Path(self._build(tmp, tweak))
+
+    def test_sitemap_lists_every_page_once_and_no_redirect_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._site(tmp)
+            text = (out / "sitemap.xml").read_text(encoding="utf-8")
+            self.assertTrue(text.startswith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns='
+                                            '"http://www.sitemaps.org/schemas/sitemap/0.9">\n'), text[:120])
+            import xml.dom.minidom
+            xml.dom.minidom.parseString(text)                      # well-formed
+            locs = re.findall(r"<url><loc>([^<]+)</loc></url>", text)
+            self.assertEqual(len(locs), len(set(locs)))
+            for want in ("", "w/w_a/", "browse/", "browse/en.html", "publishers/", "publishers/p/", "upcoming/",
+                         "search/", "data/", "contribute/", "changelog/", "missing-anilist/"):
+                self.assertIn(SITE + want, locs)
+            self.assertNotIn(SITE + "w/w_old/", locs)               # a redirect page is not an address of its own
+            pages = set()
+            for f in out.rglob("*.html"):
+                rel = f.relative_to(out).as_posix()
+                pages.add(SITE + (rel[:-len("index.html")] if rel.endswith("index.html") else rel))
+            self.assertEqual(set(locs), pages - {SITE + "w/w_old/"})
+
+    def test_robots_allows_everything_and_names_the_sitemap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual((self._site(tmp) / "robots.txt").read_text(encoding="utf-8"),
+                             "User-agent: *\nAllow: /\n\nSitemap: https://opentomedb.com/sitemap.xml\n")
+
+    def test_every_page_has_one_description_one_address_and_the_card_tags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._site(tmp)
+            for f in sorted(out.rglob("*.html")):
+                html = f.read_text(encoding="utf-8")
+                rel = f.relative_to(out).as_posix()
+                desc = re.findall(r'<meta name="description" content="([^"]*)">', html)
+                self.assertEqual(len(desc), 1, rel)
+                self.assertTrue(desc[0].strip(), rel)
+                self.assertNotIn(" -- ", desc[0], rel)
+                canon = re.findall(r'<link rel="canonical" href="([^"]+)">', html)
+                want = SITE + ("w/w_a/" if rel == "w/w_old/index.html" else
+                               rel[:-len("index.html")] if rel.endswith("index.html") else rel)
+                self.assertEqual(canon, [want], rel)
+                title = re.findall(r"<title>([^<]*)</title>", html)[0]
+                self.assertIn('<meta property="og:title" content="%s">' % title, html, rel)
+                self.assertIn('<meta property="og:description" content="%s">' % desc[0], html, rel)
+                self.assertIn('<meta property="og:url" content="%s">' % want, html, rel)
+                self.assertIn('<meta property="og:site_name" content="OpenTomeDB">', html, rel)
+                self.assertIn('<meta name="twitter:card" content="summary">', html, rel)
+
+    def test_work_page_describes_the_work_from_catalogue_facts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._site(tmp)
+            html = (out / "w" / "w_a" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('<meta name="description" content="Lantern Harbor by Mori Aki: manga volume release dates '
+                          'and ISBNs — Japanese 3, English 1. Plus 1 other edition.">', html)
+            self.assertIn('<meta property="og:image" content="%s">' % B.cover_size(OL % 7, "L"), html)
+            home = (out / "index.html").read_text(encoding="utf-8")
+            self.assertIn('<meta name="description" content="%s">' % B.SITE_DESCRIPTION, home)
+            self.assertNotIn("og:image", home)
+            pub = (out / "publishers" / "p" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('<meta name="description" content="P: 3 editions and 5 volumes in the OpenTome catalogue '
+                          '(Japanese, English).">', pub)
+
+    def test_work_description_wording(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1, 2, 3])
+        self.assertEqual(B.work_description([ja], "Kantera Minato"),
+                         "Kantera Minato: manga volume release dates and ISBNs — Japanese 3. "
+                         "No English edition recorded.")
+        fr = line("rl_f", "Le Port", "fr", [1, 2])
+        box = line("rl_b", "Kantera Minato (box)", "ja", [1], is_main=0)
+        nov = line("rl_n", "Kantera Minato (novel)", "ja", [1, 2], medium="light_novel")
+        self.assertEqual(B.work_description([ja, fr, box, nov], "Kantera Minato"),
+                         "Kantera Minato: manga volume release dates and ISBNs — Japanese 3, French 2. "
+                         "Plus 2 other editions. No English edition recorded.")
+        only = line("rl_k", "Dal", "ko", [1], medium="manhwa", is_main=0)      # no main line at all
+        self.assertEqual(B.work_description([only], "Dal"),
+                         "Dal: manhwa volume release dates and ISBNs — Korean 1. No English edition recorded.")
+
+    def test_work_page_carries_its_facts_as_structured_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            html = (self._site(tmp) / "w" / "w_a" / "index.html").read_text(encoding="utf-8")
+            blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+            self.assertEqual(len(blocks), 1)
+            data = json.loads(blocks[0])
+            self.assertEqual(data, {"@context": "https://schema.org", "@type": "BookSeries", "name": "Lantern Harbor",
+                                    "url": SITE + "w/w_a/", "identifier": "w_a",
+                                    "alternateName": ["Kantera Minato"],     # not the novel line's label
+                                    "author": {"@type": "Person", "name": "Mori Aki"},
+                                    "inLanguage": ["ja", "en"], "sameAs": ["https://anilist.co/manga/5"]})
+
+    def test_structured_data_cannot_close_its_script(self):
+        ln = line("rl_e", "A </script><b>", "en", [1])
+        block = B.work_json_ld("w_a", [ln], "A </script><b>", SITE + "w/w_a/")
+        self.assertEqual(block.count("</script>"), 1)
+        self.assertTrue(block.endswith("</script>"))
+        self.assertEqual(json.loads(block[len('<script type="application/ld+json">'):-len("</script>")])["name"],
+                         "A </script><b>")
+        # "<!--" followed by "<script" would keep the element open past its own end tag
+        name = "A <!--<script>"
+        block = B.work_json_ld("w_a", [line("rl_e", name, "en", [1])], name, SITE + "w/w_a/")
+        inner = block[len('<script type="application/ld+json">'):-len("</script>")]
+        self.assertNotIn("<", inner)
+        self.assertEqual(json.loads(inner)["name"], name)
+
+    def test_work_description_counts_every_edition_it_gives_no_number(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1, 2, 3])
+        fr = line("rl_f", "Le Port", "fr", [])                       # a translation with no numbered volume
+        de = line("rl_d", "Der Hafen", "de", [1])
+        box = line("rl_b", "Kantera Minato (box)", "ja", [1], is_main=0)
+        self.assertEqual(B.work_description([ja, fr, de, box], "Kantera Minato"),
+                         "Kantera Minato: manga volume release dates and ISBNs — Japanese 3, German 1. "
+                         "Plus 2 other editions. No English edition recorded.")
+        ja0 = line("rl_j0", "Kantera Minato", "ja", [])              # the original itself has none
+        de2 = line("rl_d2", "Der Hafen", "de", [1, 2])
+        self.assertEqual(B.work_description([ja0, de2], "Kantera Minato"),
+                         "Kantera Minato: manga volume release dates and ISBNs — German 2. "
+                         "Plus 1 other edition. No English edition recorded.")
+        self.assertEqual(B.work_description([ja0, fr], "Kantera Minato"),
+                         "Kantera Minato: manga volume release dates and ISBNs. 2 editions. "
+                         "No English edition recorded.")
+        en0 = line("rl_e0", "Lantern Harbor", "en", [])
+        self.assertEqual(B.work_description([en0], "Lantern Harbor"),
+                         "Lantern Harbor: manga volume release dates and ISBNs. 1 edition.")
+
+    def test_work_description_one_count_per_language_and_english_anywhere(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1, 2, 3])
+        fr = line("rl_f", "Le Port", "fr", [1, 2])
+        fr2 = line("rl_g", "Le Port (autre éditeur)", "fr", [1])     # a second main line of that language
+        self.assertEqual(B.work_description([ja, fr, fr2], "Kantera Minato"),
+                         "Kantera Minato: manga volume release dates and ISBNs — Japanese 3, French 2. "
+                         "Plus 1 other edition. No English edition recorded.")
+        omni = line("rl_o", "Lantern Harbor (omnibus)", "en", [1], is_main=0, is_omnibus=1)
+        self.assertEqual(B.work_description([ja, omni], "Kantera Minato"),      # English exists, off the header
+                         "Kantera Minato: manga volume release dates and ISBNs — Japanese 3. "
+                         "Plus 1 other edition.")
+
+    def test_work_description_without_a_medium(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1, 2], medium=None)
+        self.assertEqual(B.work_description([ja], "Kantera Minato"),
+                         "Kantera Minato: volume release dates and ISBNs — Japanese 2. "
+                         "No English edition recorded.")
+
+    def test_head_values_are_escaped(self):
+        meta = B.page_meta('A & "B" <1>', 'D & "E" <2>', SITE + "w/w_a/?x=1&y=2", image="https://c.example/?a=1&b=2")
+        self.assertIn('<meta name="description" content="D &amp; &quot;E&quot; &lt;2&gt;">', meta)
+        self.assertIn('<meta property="og:description" content="D &amp; &quot;E&quot; &lt;2&gt;">', meta)
+        self.assertIn('<meta property="og:title" content="A &amp; &quot;B&quot; &lt;1&gt;">', meta)
+        self.assertIn('<link rel="canonical" href="%sw/w_a/?x=1&amp;y=2">' % SITE, meta)
+        self.assertIn('<meta property="og:url" content="%sw/w_a/?x=1&amp;y=2">' % SITE, meta)
+        self.assertIn('<meta property="og:image" content="https://c.example/?a=1&amp;b=2">', meta)
+
+    def test_structured_data_names_and_ids_come_from_the_original_and_its_translations(self):
+        ja = line("rl_j", "Kantera Minato", "ja", [1, 2], anilist=5, mal=50, local_name="カンテラ港")
+        en = line("rl_e", "Lantern Harbor", "en", [1])
+        side = line("rl_s", "Lantern Harbor: Copper Wren", "en", [1], is_main=0, anilist=9, mal=90)
+        ko = line("rl_k", "Lantern Harbor (novel)", "ko", [1], medium="light_novel")
+        block = B.work_json_ld("w_a", [ja, en, side, ko], "Lantern Harbor", SITE + "w/w_a/")
+        data = json.loads(block[len('<script type="application/ld+json">'):-len("</script>")])
+        self.assertEqual(data["alternateName"], ["Kantera Minato", "カンテラ港"])    # no spin-off, no line label
+        self.assertEqual(data["sameAs"], ["https://anilist.co/manga/5", "https://myanimelist.net/manga/50"])
+        self.assertEqual(data["inLanguage"], ["ja", "en", "ko"])                   # every language with an edition
 
 if __name__ == "__main__":
     unittest.main()
