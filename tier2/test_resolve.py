@@ -268,8 +268,10 @@ ORDER_CASES = [
 
 
 # ---- two articles give one volume different days: the line's own order between them (2026-12-07) -----------
-# On the pipeline db that day 8 volumes had a pick the line refuted while another article's day fitted, each one
-# right when looked up (Touring After the Apocalypse ja 10, Yu-Gi-Oh! GX en 9, Ace of Diamond ja 11 ...).
+# On the pipeline db that day 12 volumes had a pick the line refuted while another article's day fitted and nothing
+# spoke against it, each read against the article it comes from (Touring After the Apocalypse ja 10, Yu-Gi-Oh! GX
+# en 9, Ace of Diamond ja 11 ...); two more had the day of their own ISBN in a line that carries a later edition's
+# days (Finder en 3, Ranma 1/2 en 5) and keep it -- the review's cases below.
 _SWAPPED = [("1", [("wikipedia", "en", "2006-12-12"), ("wikipedia", "fr", "2006-04-12")]),
             ("2", [("wikipedia", "en", "2006-04-12"), ("wikipedia", "fr", "2006-12-12")]),
             ("3", [("wikipedia", "en", "2007-08-11")])]
@@ -313,12 +315,145 @@ ORDER_CASES += [
     ("a special is not put in order",
      [("9", [("wikipedia", "en", "2026-06-26")]),
       ("9.5", [("wikipedia", "en", "2026-01-27"), ("wikipedia", "fr", "2027-01-27")])], "9.5", ("2026-01-27", "conflict")),
-    # 2 fits between 1 and the day 3 had, 3 between the day 2 had and 4 -- but not next to each other
+    # 2 fits between 1 and the day 3 had, 3 between the day 2 had and 4 -- but not next to each other. Neither
+    # moves: beside each of them the line has another pair out of order (3 and 4, 1 and 2), and is no witness
     ("two neighbours whose new days would be out of order with each other: the first keeps its pick",
      _CROSSED, "2", ("2020-05-01", "conflict")),
     ("two neighbours whose new days would be out of order with each other: so does the second",
      _CROSSED, "3", ("2020-10-01", "semantic_variance")),
 ]
+
+
+# ---- review 2026-12-07: when the line's order is no witness, and what the rule may not overrule ---------------
+_SWAPPED = [("1", [("wikipedia", "en", "2006-12-12"), ("wikipedia", "fr", "2006-04-12")]),
+            ("2", [("wikipedia", "en", "2006-04-12"), ("wikipedia", "fr", "2006-12-12")]),
+            ("3", [("wikipedia", "en", "2007-08-11")])]
+_ASIDE = [("wikipedia", "fr", "2006-02-02"), ("openbd", "", "2006-03")]         # the day next to the library month
+ORDER_CASES += [
+    # Finder en 3, Ranma 1/2 (1993 English release) en 5: the neighbours carry a later edition's days, the pick is
+    # the day of the volume's own ISBN -- and both lines have another pair out of order
+    ("another pair of the line is out of order: its order is no witness, the pick stands",
+     [("2", [("wikipedia", "en", "2017-08-08")]),
+      ("3", [("wikipedia", "en", "2017-10-10"), ("openlibrary", "", "2007-04-03")]),
+      ("4", [("wikipedia", "en", "2017-12-12")]),
+      ("7", [("wikipedia", "en", "2019-04-09")]),
+      ("8", [("wikipedia", "en", "2012-05-08")])], "3", ("2007-04-03", "first_printing")),
+    ("a library's 'first printing' years before its neighbours, the line otherwise in order: the article's day fits",
+     [("25", [("wikipedia", "en", "2011-06-07")]),
+      ("26", [("wikipedia", "en", "2011-09-20"), ("openlibrary", "", "2005-07-05")]),
+      ("27", [("wikipedia", "en", "2011-12-20")])], "26", ("2011-09-20", "line_order")),
+    ("volume 0 came out after volume 1 (a prequel): it is not put in order",
+     [("0", [("wikipedia", "en", "2018-03-02"), ("wikipedia", "fr", "2016-03-02")]),
+      ("1", [("wikipedia", "en", "2017-01-10")]),
+      ("2", [("wikipedia", "en", "2017-06-10")])], "0", ("2018-03-02", "conflict")),
+    ("volume 0 is no neighbour: volume 1 is not put in order against it",
+     [("0", [("wikipedia", "en", "2018-03-02")]),
+      ("1", [("wikipedia", "en", "2017-01-10"), ("wikipedia", "fr", "2018-06-10")]),
+      ("2", [("wikipedia", "en", "2018-09-10")])], "1", ("2017-01-10", "conflict")),
+    ("the volume after it is dated January 1, a bare year typed as a day: a day later in that year is not after it",
+     [("3", [("wikipedia", "en", "2011-06-07")]),
+      ("4", [("wikipedia", "en", "2012-09-04"), ("wikipedia", "fr", "2011-12-21")]),
+      ("5", [("wikipedia", "en", "2012-01-01")])], "4", ("2012-09-04", "conflict")),
+    ("a day in the year before a January 1 neighbour is still before it",
+     [("4", [("wikipedia", "en", "2013-01-01")]),
+      ("5", [("wikipedia", "en", "2012-03-02"), ("wikipedia", "fr", "2013-03-05")]),
+      ("6", [("wikipedia", "en", "2013-11-05")])], "5", ("2013-03-05", "line_order")),
+    ("a January 1 elsewhere in the line, in the year of the volume before it, is not a pair out of order",
+     [("1", [("wikipedia", "en", "2012-08-07")]),
+      ("2", [("wikipedia", "en", "2012-01-01")]),
+      ("5", [("wikipedia", "en", "2014-06-26")]),
+      ("6", [("wikipedia", "en", "2014-01-27"), ("wikipedia", "fr", "2015-01-27")])], "6", ("2015-01-27", "line_order")),
+    # Fujoshi Rumi ja 1 and 2: the English article has the two days in each other's place. Each is judged against
+    # the line as it stood, so both move -- judged one after the other, the second would find the first already
+    # on its own day and stay
+    ("two volumes typed in each other's place: the first takes the other article's day",
+     _SWAPPED, "1", ("2006-04-12", "line_order")),
+    ("two volumes typed in each other's place: so does the second",
+     _SWAPPED, "2", ("2006-12-12", "line_order")),
+    ("two articles agree on the picked day: one other article's day does not overrule them",
+     [("9", [("wikipedia", "en", "2010-03-10")]),
+      ("10", [("wikipedia", "en", "2010-01-10"), ("wikipedia", "fr", "2010-01-10"), ("publisher", "en", "2010-08-10"),
+              ("openbd", "", "2010-05")]),
+      ("11", [("wikipedia", "en", "2010-12-10")])], "10", ("2010-01-10", "day_majority")),
+    ("a draw, two claims on each day: the line's order settles it",
+     [("9", [("wikipedia", "en", "2010-03-10")]),
+      ("10", [("publisher", "en", "2010-01-10"), ("wikipedia", "en", "2010-01-10"), ("wikipedia", "fr", "2010-08-10"),
+              ("wikipedia", "de", "2010-08-10"), ("openbd", "", "2010-05")]),
+      ("11", [("wikipedia", "en", "2010-12-10")])], "10", ("2010-08-10", "line_order")),
+    # what the review's mutants showed untested
+    ("the pick and the first other article's day are both out of order, a third article's fits: that one",
+     [("9", [("wikipedia", "en", "2018-05-09")]),
+      ("10", [("publisher", "en", "2017-11-09"), ("wikipedia", "en", "2020-11-09"), ("wikipedia", "fr", "2018-11-09")]),
+      ("11", [("wikipedia", "en", "2019-05-09")])], "10", ("2018-11-09", "line_order")),
+    ("two other articles' days fit: the article order decides between them",
+     [("10", [("wikipedia", "en", "2008-04-17")]),
+      ("11", [("wikipedia", "en", "2017-05-03"), ("openbd", "", "2017-05"), ("wikipedia", "de", "2008-07-25"),
+              ("wikipedia", "fr", "2008-07-20")]),
+      ("12", [("wikipedia", "en", "2008-09-17")])], "11", ("2008-07-20", "line_order")),
+    ("two other articles' days fit: a day cited to the publisher comes before an uncited one",
+     [("10", [("wikipedia", "en", "2008-04-17")]),
+      ("11", [("wikipedia", "en", "2017-05-03"), ("openbd", "", "2017-05"), ("publisher", "en", "2008-07-17"),
+              ("wikipedia", "fr", "2008-07-20")]),
+      ("12", [("wikipedia", "en", "2008-09-17")])], "11", ("2008-07-17", "line_order")),
+    ("openBD's own day is a library's, not an article's: it does not replace the pick",
+     [("9", [("wikipedia", "en", "2026-06-26")]),
+      ("10", [("publisher", "en", "2026-01-27"), ("openbd", "", "2027-01-27")])], "10", ("2026-01-27", "conflict")),
+    ("a pick that is a month is not put in order",
+     [("3", [("wikipedia", "en", "2013-01-10")]),
+      ("4", [("wikipedia", "en", "2013-06-10"), ("openbd", "", "2012-09")])], "4", ("2012-09", "coarse_outranks")),
+    ("another article's month is no day: it does not replace the pick",
+     [("9", [("wikipedia", "en", "2026-06-26")]),
+      ("10", [("wikipedia", "en", "2026-01-27"), ("wikipedia", "fr", "2027-01")])], "10", ("2026-01-27", "conflict")),
+    # the two rules run one after the other: the article rule reads the line as the library-month rule left it
+    ("the volume before it was moved by the library-month rule: the other article's day fits the line as it is now",
+     [("3", [("wikipedia", "en", "2003-07-10")]),
+      ("4", [("wikipedia", "en", "2004-02-10")] + _ASIDE),
+      ("5", [("wikipedia", "en", "2005-09-10"), ("wikipedia", "fr", "2004-11-10")]),
+      ("6", [("wikipedia", "en", "2005-03-10")])], "5", ("2004-11-10", "line_order")),
+]
+# the library-month rule judges every volume against the line as it stood before the rule ran, whichever volume is
+# read first: volumes 4 and 5 are read in that order, 9 and 10 the other way round (ids sort as text), and the two
+# lines are the same shape
+_TWO_ASIDE = lambda a, b: [(str(a - 1), [("wikipedia", "en", "2003-07-10")]),
+                           (str(a), [("wikipedia", "en", "2004-02-10")] + _ASIDE),
+                           (str(b), [("wikipedia", "en", "2006-08-10"), ("wikipedia", "fr", "2005-06-10"), ("openbd", "", "2005-07")]),
+                           (str(b + 1), [("wikipedia", "en", "2007-03-10")])]
+ORDER_CASES += [
+    ("two neighbours both next to a library month, read low number first: the lower one", _TWO_ASIDE(4, 5), "4", ("2004-02-10", "line_order")),
+    ("two neighbours both next to a library month, read low number first: the higher one", _TWO_ASIDE(4, 5), "5", ("2006-08-10", "line_order")),
+    ("two neighbours both next to a library month, read high number first: the lower one", _TWO_ASIDE(9, 10), "9", ("2004-02-10", "line_order")),
+    ("two neighbours both next to a library month, read high number first: the higher one", _TWO_ASIDE(9, 10), "10", ("2006-08-10", "line_order")),
+]
+
+
+def _order_db(vols):
+    db = sqlite3.connect(":memory:")
+    db.executescript(open(os.path.join(os.path.dirname(HERE), "schema", "schema.sql")).read())
+    db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_o','O','x','x')")
+    db.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) "
+               "VALUES('rl_o','w_o','manga','JP','ja','x','x')")
+    for num, claims in vols:
+        db.execute("INSERT INTO volume(id,release_line_id,number,created_at,updated_at) VALUES(?,?,?,'x','x')",
+                   ("v_o" + num, "rl_o", num))
+        for src, via, val in claims:
+            db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at,via)
+                          VALUES('volume',?,'release_date',?,?,'open','2026-01-01',?)""", ("v_o" + num, val, src, via))
+    db.commit()
+    return db
+
+
+def run_order_bookkeeping():
+    """What a move leaves behind: how many claims carry the new day, and the counts by rule."""
+    db = _order_db([("9", [("wikipedia", "en", "2018-05-09")]),
+                    ("10", [("wikipedia", "en", "1995-07-28"), ("publisher", "en", "2018-11-09"), ("wikipedia", "fr", "2018-11-09")]),
+                    ("11", [("wikipedia", "en", "2019-05-09")])])
+    stats = resolve(db)
+    got = (db.execute("SELECT value, basis, n_agree FROM resolution WHERE entity_id='v_o10'").fetchone(),
+           {k: v for k, v in stats.items() if v})
+    want = (("2018-11-09", "line_order", 2), {"single_source": 2, "line_order": 1})
+    print(f"{'a moved day: the claims that carry it are counted, and the rule it overruled no longer is':<90}"
+          f"{'' if got == want else '<-- FAIL ' + str(got)}")
+    return int(got != want)
 
 
 def run_line_order():
@@ -347,4 +482,4 @@ def run_line_order():
 
 
 if __name__ == "__main__":
-    sys.exit(1 if (run() + run_round() + run_line_order()) else 0)
+    sys.exit(1 if (run() + run_round() + run_line_order() + run_order_bookkeeping()) else 0)
