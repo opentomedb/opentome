@@ -934,6 +934,7 @@ def parse_volumes(w, article, lang="en"):
                 market = isbn_market(m["isbn13"]) or market
             m["market"] = market
             rec["markets"][role] = m
+        _one_isbn_two_slots(rec["markets"], d["licensed_market"])
         if not rec["markets"]:
             # An announced, unreleased volume: a title (or just a number) and
             # nothing else. It exists in the original market only -- never as a
@@ -961,6 +962,30 @@ def parse_volumes(w, article, lang="en"):
         out.append(rec)
     return out
 
+
+
+def _one_isbn_two_slots(markets, licensed_market):
+    """One ISBN typed into both slots of a row is one edition's, and two days beside it are two editions': the
+    slot of the ISBN's own market keeps the ISBN, the other slot keeps its day under its own market (and goes
+    when it has no day). The French Beet the Vandel Buster vol 19 (2026-12-07): the Japanese slot held the French
+    ISBN beside the Japanese day, the ISBN made the slot French, and the French volume took the Japanese day
+    (5 January 2026 for 5 February 2027). Measured over the cached French articles that day: 4 rows of 1,589
+    articles. Only when the licensed slot is dated and the days differ -- one edition typed twice is left as it
+    is, and so is a first slot whose day could be either edition's."""
+    o, l = markets.get("original"), markets.get("licensed")
+    if not (o and l and o.get("isbn13") and o["isbn13"] == l.get("isbn13") and l.get("date")
+            and o.get("date") != l["date"]) or licensed_market == DEFAULT_ORIGINAL_MARKET:
+        return
+    own = isbn_market(o["isbn13"])
+    role = "original" if own == licensed_market else "licensed" if own == DEFAULT_ORIGINAL_MARKET else None
+    if not role:
+        return
+    m = markets[role]
+    m.pop("isbn13", None)
+    m.pop("isbn10", None)
+    m["market"] = DEFAULT_ORIGINAL_MARKET if role == "original" else licensed_market
+    if not m.get("date"):
+        del markets[role]
 
 
 def run(series, lang="en"):

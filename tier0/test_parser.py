@@ -1424,6 +1424,40 @@ eq("ch: a run under a word for things numbered apart says nothing", parse_chapte
 _ch_rec = parse_volumes("{{Graphic novel list\n | VolumeNumber = 2\n | RelDate = January 5, 2020\n | ISBN = 978-4-06-384276-0\n | ChapterList =\n*Chapters 12–21\n*Bonus\n}}", "List of Test chapters", "en")[0]
 eq("ch: a volume's list and range come from the whole range", (_ch_rec.get("chapters"), _ch_rec.get("chapter_range")), (list(range(12, 22)), [12, 21]))
 
+# ---- one ISBN typed into both slots of a row (2026-12-07): it is one edition's, the two days are two editions' ----
+def _slots(row, lang="fr"):
+    m = parse_volumes(row, "Liste des chapitres de Test" if lang == "fr" else "List of Test chapters", lang)[0]["markets"]
+    return {role: (e.get("market"), e.get("date"), e.get("isbn13")) for role, e in m.items()}
+
+_FR_ISBN, _JP_ISBN, _EN_ISBN = "9782505000013", "9784088800011", "9781421500010"
+eq("both slots hold the French ISBN, two days: the Japanese slot keeps its day, the French slot the ISBN",
+   _slots("{{TomeBD|volume=19|langage_unique=non|sortie_1=5 janvier 2026|isbn_1=%s|sortie_2=5 février 2027|isbn_2=%s}}"
+          % (_FR_ISBN, _FR_ISBN)),
+   {"original": ("JP", "2026-01-05", None), "licensed": ("FR", "2027-02-05", _FR_ISBN)})
+eq("both slots hold the French ISBN, the first has no day: nothing is left of it",
+   _slots("{{TomeBD|volume=15|langage_unique=non|sortie_1=|isbn_1=%s|sortie_2={{date|6|mars|2020}}|isbn_2=%s}}"
+          % (_FR_ISBN, _FR_ISBN)),
+   {"licensed": ("FR", "2020-03-06", _FR_ISBN)})
+eq("both slots hold the Japanese ISBN, two days: the French slot keeps its day only",
+   _slots("{{TomeBD|volume=2|langage_unique=non|sortie_1={{date|4|juin|2018}}|isbn_1=%s|sortie_2={{date|7|mars|2019}}|isbn_2=%s}}"
+          % (_JP_ISBN, _JP_ISBN)),
+   {"original": ("JP", "2018-06-04", _JP_ISBN), "licensed": ("FR", "2019-03-07", None)})
+eq("one edition typed twice (one day, one ISBN) is left as it is",
+   _slots("{{Graphic novel list\n | VolumeNumber = 1\n | OriginalRelDate = May 4, 2020\n | OriginalISBN = %s\n"
+          " | LicensedRelDate = May 4, 2020\n | LicensedISBN = %s\n}}" % (_EN_ISBN, _EN_ISBN), "en"),
+   {"original": ("EN", "2020-05-04", _EN_ISBN), "licensed": ("EN", "2020-05-04", _EN_ISBN)})
+eq("the second slot has the ISBN and no day: whose day the first one is cannot be told, left as it is",
+   _slots("{{TomeBD|volume=3|langage_unique=non|sortie_1=5 janvier 2026|isbn_1=%s|sortie_2=|isbn_2=%s}}"
+          % (_FR_ISBN, _FR_ISBN)),
+   {"original": ("FR", "2026-01-05", _FR_ISBN), "licensed": ("FR", None, _FR_ISBN)})
+eq("a French original with its own ISBN in the first slot stays French",
+   _slots("{{TomeBD|volume=4|langage_unique=non|sortie_1=5 janvier 2026|isbn_1=%s|sortie_2=|isbn_2=}}" % _FR_ISBN),
+   {"original": ("FR", "2026-01-05", _FR_ISBN)})
+eq("two different ISBNs of one market are two books: left as they are",
+   _slots("{{TomeBD|volume=5|langage_unique=non|sortie_1=5 janvier 2026|isbn_1=%s|sortie_2=5 février 2027|isbn_2=9782505000020}}"
+          % _FR_ISBN),
+   {"original": ("FR", "2026-01-05", _FR_ISBN), "licensed": ("FR", "2027-02-05", "9782505000020")})
+
 print()
 if FAILS:
     print(f"{len(FAILS)} FAILED: {FAILS}")
