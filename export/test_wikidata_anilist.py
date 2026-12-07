@@ -21,6 +21,18 @@ os.environ["ANILIST_CACHE"] = os.path.join(_CACHES, "anilist")
 os.environ["WIKIDATA_CACHE"] = os.path.join(_CACHES, "wikidata")
 import wikidata_anilist as W  # noqa: E402
 
+
+def setUpModule():
+    # Run alongside other suites (unittest discover), resolve_anilist may already be imported with another suite's
+    # cache (export/private/fixtures, recorded answers): point it at this file's scratch cache while these tests run.
+    global _RA_SAVED
+    _RA_SAVED = (W.RA.CACHE, W.RA.OFFLINE)
+    W.RA.CACHE, W.RA.OFFLINE = os.path.join(_CACHES, "anilist"), True
+
+
+def tearDownModule():
+    W.RA.CACHE, W.RA.OFFLINE = _RA_SAVED
+
 WORK = {"id": "w_k", "titles": ["Kuro Files", "クロファイル"], "year": 2015}
 
 
@@ -228,7 +240,8 @@ class Unreachable(unittest.TestCase):
 
 class Fetch(unittest.TestCase):
     """Review 2026-12-06: AniList's answer for a batch of ids. An id a clean answer leaves out has no MANGA entry and
-    is cached as such for good; one left out of an answer that carries errors is unknown: not cached, not bound."""
+    is cached as such for good. An answer that carries errors is used for this build only: an entry in it may have
+    a field the error nulled, and the cache is permanent; an id it leaves out is unknown, so not bound either."""
 
     def setUp(self):
         self.saved = (W.RA.OFFLINE, W.RA._post)
@@ -237,37 +250,49 @@ class Fetch(unittest.TestCase):
     def tearDown(self):
         W.RA.OFFLINE, W.RA._post = self.saved
 
-    def answer(self, returned, errors=None, page=True):
-        body = {"data": {"Page": {"media": [media(id=i) for i in returned]}} if page else None}
-        if errors:
-            body["errors"] = errors
+    def answer(self, body):
         W.RA._post = lambda b, retries=4: body
 
+    def page(self, entries, errors=None):
+        body = {"data": {"Page": {"media": entries}}}
+        if errors:
+            body["errors"] = [{"message": errors}]
+        return body
+
     def test_a_clean_answer_caches_every_asked_id(self):
-        self.answer([910])
+        self.answer(self.page([media(id=910)]))
         found, unfetched = W.fetch_media([910, 911])
         self.assertEqual((found[910]["id"], found[911], unfetched), (910, None, set()))
         self.assertEqual(W._media_get(911), {"media": None})
 
-    def test_a_partly_failed_answer_caches_only_what_it_returned(self):
-        self.answer([920], errors=[{"message": "Internal Server Error"}])
+    def test_a_partly_failed_answer_is_used_for_this_build_only(self):
+        self.answer(self.page([media(id=920)], errors="Internal Server Error"))
         found, unfetched = W.fetch_media([920, 921])
         self.assertEqual((list(found), unfetched), ([920], {921}))
-        self.assertIsNone(W._media_get(921))
+        self.assertEqual((W._media_get(920), W._media_get(921)), (None, None))
         W.RA.OFFLINE = True
-        self.assertEqual(W.fetch_media([920])[0][920]["id"], 920)
         with self.assertRaises(W.RA.OfflineMiss):
-            W.fetch_media([920, 921])
+            W.fetch_media([920])
+
+    def test_a_null_entry_in_a_partly_failed_answer_is_skipped(self):
+        # GraphQL nulls a list item whose non-null field failed; it used to raise TypeError and stop the build
+        self.answer(self.page([None, media(id=940)], errors="Internal Server Error"))
+        found, unfetched = W.fetch_media([940, 941])
+        self.assertEqual((list(found), unfetched), ([940], {941}))
+
+    def test_an_answer_with_errors_and_a_null_page_caches_nothing(self):
+        self.answer({"data": {"Page": None}, "errors": [{"message": "Internal Server Error"}]})
+        self.assertEqual(W.fetch_media([950, 951]), ({}, {950, 951}))
+        self.assertIsNone(W._media_get(950))
 
     def test_an_error_only_answer_caches_nothing(self):
-        self.answer([], errors=[{"message": "Too Many Requests"}], page=False)
-        found, unfetched = W.fetch_media([930, 931])
-        self.assertEqual((found, unfetched), ({}, {930, 931}))
+        self.answer({"data": None, "errors": [{"message": "Too Many Requests"}]})
+        self.assertEqual(W.fetch_media([930, 931]), ({}, {930, 931}))
         self.assertIsNone(W._media_get(930))
 
 
 class Run(unittest.TestCase):
-    WORKS =[("w_a", "Kuro Files", 2015, "Kuro_Files"), ("w_b", "Kuro Gamble", None, "Kuro_Gamble"),
+    WORKS = [("w_a", "Kuro Files", 2015, "Kuro_Files"), ("w_b", "Kuro Gamble", None, "Kuro_Gamble"),
              ("w_c", "Kuro Quest", 2015, "Kuro_Quest"), ("w_d", "Kuro Sample", 2015, "Kuro_Sample"),
              ("w_e", "Kuro Bound", 2015, "Kuro_Bound")]
     LINES = [  # tome_id, work, name, language, medium, vols, is_main, anilist_id

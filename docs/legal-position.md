@@ -34,7 +34,7 @@ Having actually read the terms, the honest numbers are:
 ## What is genuinely settled
 
 - A **free, non-commercial release is defensible today.** Every source permits it.
-- **BnF and DNB are clean for any use**, including paid — they are the only two verified so.
+- **BnF and DNB are clean for any use**, including paid — the only two catalogue-fact sources verified so. (Wikidata's CC0 is verified too, but it supplies only AniList ids.)
 - The three sources we walked away from *were* correctly excluded, and that judgement holds.
 - Nothing was scraped. Publisher pages are cited, never fetched. Rate limits were
   respected; one 429 from Wikipedia led to a 1.1s throttle and disk caching.

@@ -345,6 +345,6 @@ since the "offered to two works" count is incomplete.
 Review minors (2026-12-06): every live id of every item counts toward "claimed by a second work", so an id on a
 two-id item (which binds nothing) is not free for another work. A non-English line keeps its id only if its work has
 no English line of that medium family or one ends the run with that id (verdict `english` otherwise): the contract's
-"non-EN line whose anilist_id is not its work's" would fail the build. An AniList answer that carries errors caches
-only the ids it returned; the others stay unfetched for that build. A title Wikidata answers under another name is
+"non-EN line whose anilist_id is not its work's" would fail the build. An AniList answer that carries errors is used
+for that build only: nothing from it is cached, and the ids it leaves out stay unfetched. A title Wikidata answers under another name is
 cached as no item, like a missing page.
