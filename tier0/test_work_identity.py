@@ -100,6 +100,89 @@ with tempfile.TemporaryDirectory() as d:
     eq("ensure_corpus returns the current discovery, not the stale file", got, {"en": ["Old", "New"], "fr": ["Vieux", "Nouveau"]})
     eq("and rewrites corpus.json for the later stages", json.load(open(path)), got)
 
+
+# 7. langlinks() follows the API's continuation (2026-12-07). One answer holds at most 500 links for its
+#    whole batch of 50 articles; unfollowed, the articles past the cut had none, and 84 French and 19 English
+#    articles of the 12-04 corpus became works of their own (a French title beside its English series).
+calls = []
+
+
+def paged_get(lang, params):
+    calls.append((lang, params["titles"], params.get("llcontinue"), params.get("continue")))
+    if "llcontinue" not in params:
+        return {"continue": {"llcontinue": "7|fr", "continue": "||"},
+                "query": {"pages": [{"title": "Kuro Twin", "langlinks": [{"lang": "de", "title": "Kuro Zwilling"}]},
+                                    {"title": "Kuro Single"}]}}
+    return {"query": {"pages": [{"title": "Kuro Twin", "langlinks": [{"lang": "ja", "title": "クロ"}]},
+                                {"title": "Kuro Single", "langlinks": [{"lang": "en", "title": "Kuro One"},
+                                                                       {"lang": "it", "title": "Kuro Uno"}]}]}}
+
+
+real_get = W._get
+W._get = paged_get
+try:
+    got = W.langlinks("fr", ["Kuro Twin", "Kuro Single"], verbose=False)
+finally:
+    W._get = real_get
+eq("links past the first answer are read",
+   got, {"Kuro Twin": {"de": "Kuro Zwilling", "ja": "クロ"}, "Kuro Single": {"en": "Kuro One"}})
+eq("the continuation is asked for the same batch",
+   calls, [("fr", "Kuro Twin|Kuro Single", None, None), ("fr", "Kuro Twin|Kuro Single", "7|fr", "||")])
+
+# 8. A batch that cannot be read stops the build. It used to be skipped: 50 articles with no links, each a
+#    work of its own, and nothing said so.
+
+
+def failing_get(lang, params):
+    raise RuntimeError("exhausted retries")
+
+
+W._get = failing_get
+try:
+    try:
+        W.langlinks("en", ["Kuro Twin"], verbose=False)
+        raised = False
+    except RuntimeError:
+        raised = True
+finally:
+    W._get = real_get
+eq("an unreadable batch raises", raised, True)
+
+# 9. A work keeps the id it was published under (2026-12-07). The class key was its smallest member, and the
+#    work id hashes it: a class that gained a member -- a new German article, a link the last build never
+#    read -- re-keyed its work and every line under it.
+corpus = {"en": ["Kuro Renamed"], "fr": []}
+links = {"en": {"Kuro Renamed": {"de": "Kuro Umbenannt", "ja": "クロ改"}}, "fr": {}}
+pub = {W.work_id("en:Kuro Renamed"): 2}
+eq("with nothing published the smallest member is the key",
+   canon(W.classify(corpus, links), "en:Kuro Renamed"), "de:Kuro Umbenannt")
+r = W.classify(corpus, links, published=pub)
+eq("a published member keeps the key", canon(r, "en:Kuro Renamed"), "en:Kuro Renamed")
+eq("every member of the class names it", canon(r, "de:Kuro Umbenannt"), "en:Kuro Renamed")
+eq("the work id is the loader's hash of the key", W.work_id("en:Kuro Renamed"), BC._id("w_", "en:Kuro Renamed"))
+
+# 10. Two published works that turn out to be one: the one with more lines keeps its id and the other
+#     redirects (stages 4c / 7b), whichever key sorts first; a tie goes to the smaller key.
+corpus = {"en": ["List of Kuro Twin chapters"], "fr": ["Kuro Jumeau"]}
+links = {"en": {"List of Kuro Twin chapters": {"fr": "Kuro Jumeau"}}, "fr": {"Kuro Jumeau": {"en": "Kuro Twin"}}}
+a, b = W.work_id("en:List of Kuro Twin chapters"), W.work_id("fr:Kuro Jumeau")
+eq("the larger published work survives",
+   canon(W.classify(corpus, links, published={a: 2, b: 5}), "en:List of Kuro Twin chapters"), "fr:Kuro Jumeau")
+eq("a tie goes to the smaller key",
+   canon(W.classify(corpus, links, published={a: 2, b: 2}), "fr:Kuro Jumeau"), "en:List of Kuro Twin chapters")
+
+# 11. published_works reads the carried artifact: each work id with its number of lines; no carry, nothing.
+import sqlite3
+with tempfile.TemporaryDirectory() as d:
+    art = os.path.join(d, "carry.sqlite")
+    db = sqlite3.connect(art)
+    db.execute("CREATE TABLE series (tome_id TEXT, tome_work_id TEXT)")
+    db.executemany("INSERT INTO series VALUES (?,?)", [("rl_1", "w_a"), ("rl_2", "w_a"), ("rl_3", "w_b"), ("rl_4", None)])
+    db.commit()
+    db.close()
+    eq("published works and their line counts", W.published_works(art), {"w_a": 2, "w_b": 1})
+    eq("no carry: nothing published", (W.published_works(None), W.published_works(os.path.join(d, "absent"))), ({}, {}))
+
 if FAILS:
     print("FAILED:", FAILS)
     sys.exit(1)

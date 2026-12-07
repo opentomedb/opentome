@@ -36,6 +36,16 @@ because data was lost.
    equivalence classes, deterministic so ids never churn between runs (the ID contract
    forbids that). Also populates the localized-title index that Step 0 identified as a
    hard prerequisite and that had never been built.
+   *Completed 2026-12-07:* the langlinks query was never continued. One answer holds at
+   most 500 links for its batch of 50 articles, so the articles past the cut had none and
+   became works of their own -- 84 French and 19 English articles in the 12-04 corpus, a
+   different set whenever the corpus shifted the batches. A same-title pair was rescued by
+   the title-union below; a French-titled article (Enfer et Paradis beside Tenjho Tenge)
+   stayed a second work with its own copy of the Japanese line. `langlinks()` now follows
+   the continuation and a batch it cannot read stops the build. And a class keeps the key
+   its published work id hashes (`classify(published=)`, from the carried artifact): the
+   key was the class's smallest member, so every newly read link that sorted first would
+   have re-keyed a work that did not change (31 on the first run).
 3. **Title-union**, fixing a regression *this pass introduced*: keying identity on the
    article split same-language multi-part articles ("List of Naruto chapters (Part I)"
    and "(Part II)") into separate works. The old title-hash keying did not have that bug.

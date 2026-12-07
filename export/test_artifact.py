@@ -1545,6 +1545,24 @@ ALIAS_LOSS_OK.update({
             "the re-cased name and its normalized form are the line's aliases now"
     for t, a in (("rl_05fb5e5c9921", "Bungo Stray Dogs: BEAST"), ("rl_a71a99cedc43", "Bungo Stray Dogs: BEAST"),
                  ("rl_6ec8b5ca6b65", "Bungo Stray Dogs: STORM BRINGER"))})
+# the complete language links (2026-12-07, tier0/work_identity.py follows the API's continuation): two works gained
+# an article they were always linked to, and a title with it.
+#  * Mint na Bokura (w_47e65383ef44) was built from the French article alone; the English article names its lines
+#    now. Case only ("Mint na bokura" -> "Mint na Bokura"): aliases compare case-insensitively, and the French
+#    line keeps the French spelling as its local_name.
+#  * Mermaid Melody Pichi Pichi Pitch (w_c3952fe7edf8) gained the German article's title "Mermaid Melody – Pichi
+#    Pichi Pitch!", whose normalize() form "mermaid melody pichi pichi pitch" is a row now; the English title is
+#    that row in another case, and the export keeps one row per case-insensitive form (the first inserted). The
+#    lines' own names still carry the English title.
+ALIAS_LOSS_OK.update({
+    (t, a): "complete language links: " + why
+    for t, a, why in (
+        ("rl_89f6d008163f", "Mint na bokura", "the English article's spelling names the line now; case only"),
+        ("rl_c869cc4a7301", "Mint na bokura", "the English article's spelling names the line now; case only"),
+        ("rl_2de3c3f44bd2", "Mermaid Melody Pichi Pichi Pitch",
+         "the German title's normalize() form is the row for this spelling now; case only"),
+        ("rl_5608a4b1ffdd", "Mermaid Melody Pichi Pichi Pitch",
+         "the German title's normalize() form is the row for this spelling now; case only"))})
 # (tome_id, old parent, new parent): a carried line newly parented under a line absent from the carry
 PARENT_CHANGE_OK = {
     ("rl_4227d785071a", None, "rl_cd0da80837c7"): "Wikipedia refresh (2026-12-04): the OniAi main line was renamed "
