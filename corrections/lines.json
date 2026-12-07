@@ -2449,5 +2449,29 @@
     "source_url": "https://sevenseasentertainment.com/books/the-dangers-in-my-heart-the-romantic-comedy-wont-start-vol-1/",
     "reason": "The Japanese line of the spin-off took 'The Dangers in My Heart: Love Comedy' from a French infobox that truncates its title (Love Comedy ga Hajimaranai); Seven Seas' English edition and the English list use 'The Romantic Comedy Won't Start', the name this line was published under (opentome-2026-12-04) and the name of its English line.",
     "checked": "2026-12-04"
+  },
+  {
+    "line_key": "dnb:99508047X",
+    "link_work": "w_eb07abd20f12",
+    "medium": "light_novel",
+    "source_url": "https://d-nb.info/99508047X",
+    "reason": "DNB set 'Kinos Reise' (Tokyopop 2006-2008, vols 1-5, e.g. 978-3-86580-901-8): Keiichi Sigsawa, 'Zeichn. von Kouhaku Kuroboshi', series statement 'Ein Tokyopop-Roman : Roman, Drama', 237 pages 'Ill.', uniform title 'Kino-no-tabi' -- the German edition of the Kino's Journey light novels. DNB files the set under DDC 741.5 (comics), so the record's class reads manga; the work has no manga line. The work's Wikidata item (Q495441) carries the German title 'Kinos Reise', and the illustrator's GND id on the set record (138575088) is the item's.",
+    "checked": "2026-12-07"
+  },
+  {
+    "line_key": "dnb:992068363",
+    "link_work": "w_1fe69ca6a502",
+    "medium": "light_novel",
+    "source_url": "https://d-nb.info/992068363",
+    "reason": "DNB set 'Ab sofort Dämonenkönig!' (Carlsen 2008-2011, vols 1-14, e.g. 978-3-551-62007-1): Tomo Takabayashi, Temari Matsumoto as illustrator, series statement 'Nippon novel', 238 pages 'Ill.' -- the German edition of the Kyo Kara Maoh! light novels. DNB files it under DDC 741.5, so the record's class reads manga and the set shared its name and medium with Carlsen's manga of the same title (set 994148496, vols 1-21, Temari Matsumoto first). The work's Wikidata item (Q304061) carries the German title, and the illustrator's GND id on the set record (130511668) is the item's.",
+    "checked": "2026-12-07"
+  },
+  {
+    "line_key": "dnb:993383688",
+    "link_work": "w_31029d02285a",
+    "medium": "light_novel",
+    "source_url": "https://d-nb.info/993383688",
+    "reason": "DNB set 'Rosen unter Marias Obhut' (Tokyopop 2006-2008, vols 1-5, e.g. 978-3-86580-911-7): Oyuki Konno, 'Zeichn. von Reine Hibiki', series statement 'Ein Tokyopop-Roman : Roman, romance', 279 pages 'Ill.', uniform title 'Maria-sama-ga-miteru' -- the German edition of the Maria-sama ga Miteru light novels. DNB files it under DDC 741.5, so the record's class reads manga; the work has light-novel lines only. The work's Wikidata item (Q482466) carries the German title, and the author's GND id on the set record (137722877) is the item's.",
+    "checked": "2026-12-07"
   }
 ]
