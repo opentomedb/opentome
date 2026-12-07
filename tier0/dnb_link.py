@@ -46,13 +46,20 @@ HANGUL_ONLY = re.compile("[가-힣]+")
 MIN_PREFIX = 10
 LIST_PREFIX = re.compile(r"^(List of|Liste des|Liste der) .*? (chapters|volumes|chapitres|tomes|light novels|"
                          r"Bände|Kapitel) (of|de|du|des|d'|von) ", re.I)
+WD_BRACKET = re.compile(r"\s*\([^()]*\)\s*$")     # 'Der Hafen (Manga)': a German Wikipedia title's disambiguator
 KRCN_MEDIA = ("manhwa", "manhua", "webtoon")
+NOVEL_MEDIA = ("light_novel", "novel")
 KRCN_MARKETS = ("KR", "CN", "TW")
 # A release line that is not purely a library line: a Wikipedia claim (a DE Wikipedia line merged
 # with DNB claims still counts), or no claim from a library source (a correction-created line)
 NON_LIBRARY_LINE = ("(id IN (SELECT entity_id FROM claim WHERE entity='release_line' AND source='wikipedia') "
                     "OR id NOT IN (SELECT entity_id FROM claim WHERE entity='release_line' "
                     "AND source IN ('dnb','loc','bnf')))")
+
+
+def medium_family(medium):
+    """'novel' for a light novel / novel line, 'comic' for any other (manga, manhwa, manhua)."""
+    return "novel" if medium in NOVEL_MEDIA else "comic"
 
 
 def fold(s, strip_vol=True):
@@ -165,6 +172,26 @@ class Index:
                                     AND c.field='line_name' AND c.source='wikipedia'"""):
             self._add(self.official, LIST_PREFIX.sub("", v), wid)
         self.official_keys = sorted(self.official)
+        # the second authority (tier0/wikidata_names.py): the German names of the work's Wikidata item (a German
+        # Wikipedia title also without its bracketed '(Manga)'), and its creators' GND ids. Read only by link()'s
+        # last step; never an official key (a published line's answer does not move)
+        self.wikidata = collections.defaultdict(set)
+        self.gnd = collections.defaultdict(set)
+        for wid, field, v in db.execute("""SELECT entity_id, field, value FROM claim WHERE entity='work'
+                                           AND source='wikidata' AND field IN ('wikidata_names','creator_gnd')"""):
+            if wid not in self.name:
+                continue
+            for x in json.loads(v):
+                if field == "creator_gnd":
+                    self.gnd[wid].add(x)
+                else:
+                    for t in {x, WD_BRACKET.sub("", x)}:
+                        self._add(self.wikidata, t, wid)
+        # the medium families (comic / novel) of each work's own lines, any market, library lines apart: what a
+        # set only the second authority places is checked against (build_dnb.hold_wikidata_placed)
+        self.media = collections.defaultdict(set)
+        for wid, med in db.execute("SELECT work_id, medium FROM release_line WHERE " + NON_LIBRARY_LINE):
+            self.media[wid].add(medium_family(med))
         self.created = collections.defaultdict(set)     # add_krcn_work's title and orig keys (3f only)
         self.created_orig = collections.defaultdict(set)    # ... its orig keys alone (equality, any library)
         self.created_titles = collections.defaultdict(set)  # key -> the unfolded titles (whole-word matching)
@@ -322,10 +349,11 @@ def _prefixed(idx, k):
     return out
 
 
-def link(idx, titles, authors, orig=(), name=None, full_names=False):
+def link(idx, titles, authors, orig=(), name=None, full_names=False, gnd=(), wikidata=False):
     """titles: every DNB-side title string of the line; orig: its original titles (240, 246,
     245$b '='), a subset of titles; name: the line's own title proper; authors: raw
-    creator names.
+    creator names; wikidata: also try the second authority as the last step (the German JP
+    round asks; the Korean / Chinese round does not), with gnd the GND ids of the line's creators.
     -> (tier, work_id | None, candidates (sorted list), via)"""
     if full_names:
         auth = list(dict.fromkeys(a for a in authors if full_splits(a)))
@@ -391,4 +419,15 @@ def link(idx, titles, authors, orig=(), name=None, full_names=False):
     wa = _author_match(idx, rev, auth, full_names)
     if len(wa) == 1:
         return "low", next(iter(wa)), sorted(rev), "spinoff+author"
+    # Nothing in the catalogue's own titles: the second authority. A name Wikidata's item for a work carries is
+    # that work's name here only with a creator behind it -- the library's id for the person (GND), or the name --
+    # and only when exactly one work is backed (2026-12-07: of the 968 lines placed by their ISBNs that such a name
+    # reaches, 967 sit on the work it names; 37 held-back lines find their work, each read by hand: all right)
+    wd = set().union(*[idx.wikidata.get(k, set()) for k in ks]) if wikidata and ks else set()
+    if wd:
+        by_id = {w for w in wd if idx.gnd.get(w, set()) & set(gnd)}
+        backed = by_id | _author_match(idx, wd, auth, full_names)
+        if len(backed) == 1:
+            w = next(iter(backed))
+            return "medium", w, sorted(wd), "wikidata+gnd" if w in by_id else "wikidata+author"
     return "none", None, [], None

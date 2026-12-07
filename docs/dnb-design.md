@@ -189,3 +189,63 @@ signature merging in clustering; 245$a numbers before 490$v; exported `id_redire
 lines and a carried-id gate; date floor on deposited volumes, projected months dropped after 12
 months; refresh window 6 days with a cache fallback; parents fetched once via
 `.cache/dnb-parents.json`; manhwa / manhua works out. Details: `docs/german-market.md`.
+
+## The second authority: Wikidata names (2026-12-07)
+
+Decision 1 holds back every German line the linker cannot place: about 2,950 lines / 7,800 volumes on 2026-12-07.
+Most carry only their German title, which none of the catalogue's title sources knows ("Rave" is Rave Master, "Love
+trouble" To Love Ru, "Cheeky vampire" Chibi Vampire). This round (Nick's go 12-07; a two-round Grok + Gemini debate
+set the stages) places more of them under works the catalogue ALREADY has. Decision 1 is otherwise unchanged: no
+German-only work is created, and the rest stays held.
+
+**Stage 3d2** (`tier0/wikidata_names.py`) asks Wikidata from the work's side -- the item of each work's own English /
+French Wikipedia article, never a search by name -- and stores on the work, as claims with source `wikidata`, licence
+`cc0`, `via` the wiki whose article led to the item:
+
+| claim | value |
+|---|---|
+| `wikidata_item` | the item id(s); a "List of ... chapters" article's item (P31 Wikimedia list article) is left out |
+| `wikidata_names` | the item's German label, German aliases and German Wikipedia article title |
+| `creator_gnd` | the GND ids (P227) of the item's authors and illustrators (P50 / P110) |
+
+4,385 works with an article -> 4,265 with an item, 1,496 with a German name, 1,268 with a creator's GND id. About 95
+requests on a cold cache (50 titles each, >= 1.1 s apart), none for 28 days after; unreachable, the cache is reused
+and the build goes on with a warning. The names stay claims: they are not `work_title` rows, so no exported alias
+changes.
+
+**The linker** (`dnb_link.link(..., wikidata=True)`; the German JP round asks, the Korean / Chinese round does not)
+reads them as its LAST step, only for a line no title of the catalogue reached. The line links to the work whose item
+carries its title (tier medium, via `wikidata+gnd` or `wikidata+author`) when a creator backs it -- a GND id on the
+line's records (MARC 100/700 `$0 (DE-588)`, `dnb_marc.creator_ids`) is one of the item's creators' ids, or a creator's
+name matches the work's -- and only when exactly one work is backed. A Wikidata name is never an official key, so no
+published line's answer moves. Measured on the lines whose work is known from their ISBNs: such a name reaches 968
+of them and names their work in 967 (the other is a sequel by the same author).
+
+**Two doubts a title cannot settle.** A line this step placed waits in review instead of shipping
+(`build_dnb.hold_wikidata_placed`, after `name_new_editions`; `build/dnb-review.tsv` names it with its candidate work,
+via `..., name taken` or `..., medium new to the work`), where a person links it (`lines.json` link_work) -- in two
+cases, both measured on the 37 lines the step placed on 2026-12-07, every one of them under the right work:
+
+- *One name, two sets.* 8 were a second set under a name the work already had: Detektiv Conan "short stories" and
+  "anime film comics" (DNB writes the difference in 245$b, which a line's name does not carry), a one-volume special
+  printing, a later edition, a one-book omnibus, a novel series DNB classes as comics. A name cannot tell two sets of
+  one title apart, so the line never becomes the second line of its work and medium under one name. Of two new sets
+  the larger links.
+- *A medium the work has no line of.* 2 were novel series DNB files under DDC 741.5, the comics class, so the record
+  reads manga (Kinos Reise, Rosen unter Marias Obhut); their works hold light novels only. None of the 27 lines that
+  were right was the first comic, or the first novel, of its work. So the line never becomes the first line of its
+  medium family (comic / novel) in its work, counting the work's lines in every market.
+
+A published line is never sent back, and a person's link is never held (its medium then counts as the work's). An
+unattended build therefore cannot fail the same-name gate through this step, nor ship a novel as a manga under a
+work of novels.
+
+**The first run, read by hand.** All 37 lines were read against their DNB records before the publish; every one
+names the right work. 27 link by the rule; 3 are the novels DNB files under DDC 741.5 (Kinos Reise, Rosen unter
+Marias Obhut, the Ab sofort Dämonenkönig! novels -- the two doubts above stop all three) and link by hand with their
+medium -- `lines.json` link_work + `medium`, which stage 3e now reads as 3f does (`build(..., link_medium=)`): the
+library's class is wrong there, and a person's medium beats the record's; 7 wait in review for a name (HANDOFF
+2026-12-07 lists them).
+
+Not built: German-only works for the titles Wikidata names but the catalogue has no work for (the debate's second
+stage), and a direct audit of the rest. Decision 1 stands for both until Nick decides.

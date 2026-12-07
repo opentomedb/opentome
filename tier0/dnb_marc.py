@@ -580,6 +580,22 @@ RESP_LABEL = re.compile(r"^(?:text|story|zeichnungen?|illustrationen?|art|artwor
                         r"idee|character design|charakterdesign|von|by)\s*:?\s*", re.I)
 
 
+def creator_ids(r):
+    """The GND ids ($0 '(DE-588)...') of the record's creators in 100/700, by creators()'s role rules."""
+    out = []
+    for tag in ("100", "700"):
+        for s in fields(r, tag):
+            roles = {v.strip() for c, v in s if c == "4"}
+            if roles and not roles & CREATOR_ROLES:
+                continue
+            if not roles and any(NOT_CREATOR_E.search(v) for c, v in s if c == "e"):
+                continue
+            for c, v in s:
+                if c == "0" and v.startswith("(DE-588)") and v[8:] not in out:
+                    out.append(v[8:])
+    return out
+
+
 def creators(r):
     """Raw names of the record's creators: 100/700 (translators and editors excluded), then
     the names in the statement of responsibility (245$c) -- older records often credit the

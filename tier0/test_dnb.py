@@ -746,6 +746,144 @@ eq("the spin-off's own work wins when it exists", L.link(idx, ["One Piece - Hero
    ("medium", "w_opher"))
 eq("none", L.link(idx, ["Gogo monster"], ["Matsumoto, Taiyō"])[0], "none")
 
+# ---- the second authority (2026-12-07): a name Wikidata gives the work's item, backed by a creator ----------
+eq("creator ids: the GND id of each creator, translators excluded, a name without an id skipped",
+   M.creator_ids(rec("1", ("100", [("a", "Mori, Aki"), ("0", "(DE-588)118999001"), ("0", "(DE-101)118999001"), ("4", "aut")]),
+                     ("700", [("a", "Wren, Copper"), ("4", "art")]),
+                     ("700", [("a", "Konparu, Tomoko"), ("0", "(DE-588)118999009"), ("4", "trl")]),
+                     ("700", [("a", "Ito, Sei"), ("0", "(DE-588)11899900X")]))), ["118999001", "11899900X"])
+catw = sqlite3.connect(":memory:")
+catw.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+for wid, title, who in (("w_lh", "Lantern Harbor", "Aki Mori"), ("w_lh2", "Lantern Harbor: Low Tide", "Aki Mori"),
+                        ("w_cw", "Copper Wren", None), ("w_kq", "Kuro Quest Saga", "Sei Ito"),
+                        ("w_nv", "Paper Lantern", None)):
+    catw.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES(?,?,?,?)", (wid, title, T, T))
+    if who:
+        catw.execute("INSERT INTO claim VALUES('work',?,'author',?,'wikipedia',NULL,'facts_only',?,'')", (wid, json.dumps([who]), T))
+# what the catalogue already holds of two of them: a Japanese line each -- a comic, and a work of novels only
+for rid, wid, med in (("rl_cw_jp", "w_cw", "manga"), ("rl_nv_jp", "w_nv", "light_novel")):
+    catw.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) "
+                 "VALUES(?,?,?,'JP','ja',?,?)", (rid, wid, med, T, T))
+WDQ = "https://www.wikidata.org/wiki/Q1"
+for wid, names, gnd in (("w_lh", ["Der Hafen (Manga)", "Hafenlicht"], ["118999001"]), ("w_lh2", ["Ebbe im Hafen", "Hafenlicht"], ["118999001"]),
+                        ("w_cw", ["Der Zaunkönig"], ["118999002"]), ("w_kq", ["Kuros Suche"], []),
+                        ("w_nv", ["Die Papierlaterne", "Laternenlicht"], ["118999003"])):
+    catw.execute("INSERT INTO claim VALUES('work',?,'wikidata_names',?,'wikidata',?,'cc0',?,'en')", (wid, json.dumps(names), WDQ, T))
+    if gnd:
+        catw.execute("INSERT INTO claim VALUES('work',?,'creator_gnd',?,'wikidata',?,'cc0',?,'en')", (wid, json.dumps(gnd), WDQ, T))
+idw = L.Index(catw)
+wd = lambda titles, authors, **kw: L.link(idw, titles, authors, wikidata=True, **kw)
+eq("wikidata: the German name of one work, its creator by name -- the article's '(Manga)' is not part of the name",
+   wd(["Der Hafen 3", "Der Hafen"], ["Mori, Aki"]), ("medium", "w_lh", ["w_lh"], "wikidata+author"))
+eq("wikidata: the creator by the library's id, where the names say nothing (a work with no creator named)",
+   wd(["Der Zaunkönig"], ["Wren, C."], gnd=["118999002"]), ("medium", "w_cw", ["w_cw"], "wikidata+gnd"))
+eq("wikidata: a name with no creator behind it links nothing", wd(["Der Zaunkönig"], ["Wren, C."])[0], "none")
+eq("wikidata: a name with another creator's id links nothing", wd(["Der Zaunkönig"], [], gnd=["118999001"])[0], "none")
+eq("wikidata: two works carry the name and the creator backs both -- nothing to choose, nothing linked",
+   wd(["Hafenlicht"], ["Mori, Aki"], gnd=["118999001"])[:2], ("none", None))
+eq("wikidata: creators that differ link nothing", wd(["Kuros Suche"], ["Mori, Aki"])[0], "none")
+eq("wikidata: a title of the catalogue's own answers first, as before",
+   wd(["Lantern Harbor", "Der Hafen"], ["Mori, Aki"]), ("high", "w_lh", ["w_lh"], "title+author"))
+eq("wikidata: the spin-off shape stays a review, whatever Wikidata calls the parent",
+   wd(["Kuro Quest Saga! Side story", "Kuros Suche"], ["Ito, Sei"])[:2], ("low", "w_kq"))
+eq("wikidata: only the round that asks reads it -- the Korean / Chinese linker's call is as it was",
+   (L.link(idw, ["Der Hafen"], ["Mori, Aki"])[0], L.link(idw, ["Der Zaunkönig"], [], gnd=["118999002"], full_names=True)[0]),
+   ("none", "none"))
+
+# the stage hands the line's GND ids to the linker: a set's volumes credit the artist under the library's id
+GND_ART = ("700", [("a", "Wren, C."), ("0", "(DE-588)118999002"), ("4", "art")])
+wd_recs = {r["cf"]["001"]: r for r in (
+    vol("1390000001", "1", "9783753900018", series="Der Zaunkönig", extra=[("490", [("a", "Der Zaunkönig"), ("v", "1")]), GND_ART]),
+    vol("1390000002", "2", "9783753900025", series="Der Zaunkönig", extra=[("490", [("a", "Der Zaunkönig"), ("v", "2")])]))}
+wd_lines, _, _ = B.build(wd_recs, {}, idw, {}, {})
+eq("a held-back line links through the Wikidata name and the creator's GND id of one of its records",
+   [(ln["name"], ln["role"], ln["work"], ln["via"], ln["gnd"]) for ln in wd_lines],
+   [("Der Zaunkönig", "linked", "w_cw", "wikidata+gnd", ["118999002"])])
+
+
+
+# a line the second authority places never becomes the second line of its work and medium under one name: review
+def isbn13(n):
+    d = "9783753%05d" % n
+    return d + str((10 - sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(d))) % 10)
+
+
+def wd_set(pidn, n, isbn0, edition=None, title="Der Zaunkönig", who=GND_ART):
+    """A set record titled like the work's Wikidata name, and its n volumes (one creator's GND id on each)."""
+    p = rec(pidn, JPN, MANGA, ("245", [("a", title)]), ("264", [("b", "Altraverse GmbH")]),
+            *([("250", [("a", edition)])] if edition else []), parent=True)
+    out = {pidn: p}
+    for i in range(1, n + 1):
+        v = vol("%s%d" % (pidn[:9], i), str(i), isbn13(isbn0 + i), series=title, parent=pidn, extra=[who])
+        out[v["cf"]["001"]] = v
+    return out
+
+
+BIG, SMALL = "dnb:1391000000", "dnb:1392000000"
+twins = dict(wd_set("1391000000", 3, 100), **wd_set("1392000000", 1, 200))
+state = lambda ls: {ln["key"]: (ln["role"], ln["work"], ln["via"]) for ln in ls}
+tw, _, _ = B.build(twins, {}, idw, {}, {})
+eq("two sets under one name, both placed by Wikidata: the larger links, the other waits in review",
+   state(tw), {BIG: ("linked", "w_cw", "wikidata+gnd"), SMALL: ("review", None, "wikidata+gnd, name taken")})
+eq("the held twin is a review line for a person, its candidate kept",
+   [(ln["tier"], ln["link_work"], ln["candidates"]) for ln in tw if ln["key"] == SMALL], [("low", "w_cw", ["w_cw"])])
+small_rl = next(ln["rl_id"] for ln in tw if ln["key"] == SMALL)
+tw2, _, _ = B.build(twins, {}, idw, {}, {}, carried={small_rl: "w_cw"})
+eq("a published line keeps shipping; the new set of its name is the one that waits",
+   state(tw2), {BIG: ("review", None, "wikidata+gnd, name taken"), SMALL: ("linked", "w_cw", "wikidata+gnd")})
+tw3, _, _ = B.build(twins, {}, idw, {}, {}, link_work={SMALL: "w_cw"})
+eq("a person's link is never held, and it holds the name: the set Wikidata would place beside it waits",
+   state(tw3), {BIG: ("review", None, "wikidata+gnd, name taken"), SMALL: ("linked", "w_cw", "correction")})
+tw3b, _, _ = B.build(twins, {}, idw, {}, {}, link_work={SMALL: "w_cw", BIG: "w_cw"})
+eq("two sets a person linked both ship: the name is theirs to settle",
+   state(tw3b), {BIG: ("linked", "w_cw", "correction"), SMALL: ("linked", "w_cw", "correction")})
+ed, _, _ = B.build(dict(wd_set("1391000000", 3, 100), **wd_set("1393000000", 2, 300, edition="Perfect Edition")), {}, idw, {}, {})
+eq("an edition of its own is named for it and links beside the regular set",
+   {ln["key"]: (ln["role"], ln["name"]) for ln in ed},
+   {BIG: ("linked", "Der Zaunkönig"), "dnb:1393000000": ("linked", "Der Zaunkönig – Perfect Edition")})
+catw.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) "
+             "VALUES('rl_wz','w_cw','manga','DE','de',?,?)", (T, T))
+catw.execute("INSERT INTO claim VALUES('release_line','rl_wz','line_name','Der Zaunkönig','wikipedia',NULL,'facts_only',?,'')", (T,))
+catw.commit()
+Wz, wz_isbn = B.wiki_lines(catw)
+tw4, _, _ = B.build(wd_set("1391000000", 3, 100), {}, idw, Wz, wz_isbn)
+eq("the work's Wikipedia line already carries the name (no ISBN in common): the set waits in review",
+   state(tw4), {BIG: ("review", None, "wikidata+gnd, name taken")})
+catw.execute("UPDATE release_line SET medium='light_novel' WHERE id='rl_wz'")
+catw.commit()
+Wz, wz_isbn = B.wiki_lines(catw)
+eq("a line of another medium does not take the name", state(B.build(wd_set("1391000000", 3, 100), {}, idw, Wz, wz_isbn)[0]),
+   {BIG: ("linked", "w_cw", "wikidata+gnd")})
+catw.execute("DELETE FROM release_line WHERE id='rl_wz'")
+catw.execute("DELETE FROM claim WHERE entity='release_line' AND entity_id='rl_wz'")
+catw.commit()
+
+# ... nor the first line of a medium family (comic / novel) its work has no line of: DNB files some novel series under
+# the comics class (DDC 741.5), and the record then reads manga
+GND_NOV = ("700", [("a", "Lamp, P."), ("0", "(DE-588)118999003"), ("4", "art")])
+NOV, NOV2 = "dnb:1394000000", "dnb:1395000000"
+novset = wd_set("1394000000", 2, 400, title="Die Papierlaterne", who=GND_NOV)
+eq("a set of a medium family its work has no line of -- a comic under a work of novels -- waits in review",
+   state(B.build(novset, {}, idw, {}, {})[0]), {NOV: ("review", None, "wikidata+gnd, medium new to the work")})
+eq("... where a person links it and says its medium",
+   {ln["key"]: (ln["role"], ln["via"], ln["medium"])
+    for ln in B.build(novset, {}, idw, {}, {}, link_work={NOV: "w_nv"}, link_medium={NOV: "light_novel"})[0]},
+   {NOV: ("linked", "correction", "light_novel")})
+nov_rl = next(ln["rl_id"] for ln in B.build(novset, {}, idw, {}, {})[0])
+eq("... a published line of that kind keeps shipping",
+   state(B.build(novset, {}, idw, {}, {}, carried={nov_rl: "w_nv"})[0]), {NOV: ("linked", "w_nv", "wikidata+gnd")})
+eq("... and a line a person linked makes its medium the work's: the next set of that family links",
+   state(B.build(dict(novset, **wd_set("1395000000", 3, 500, title="Laternenlicht", who=GND_NOV)), {}, idw, {}, {},
+                 link_work={NOV: "w_nv"})[0]),
+   {NOV: ("linked", "w_nv", "correction"), NOV2: ("linked", "w_nv", "wikidata+gnd")})
+
+# a person's link may say the medium (corrections/lines.json link_work + medium): the library classed a novel as a comic
+nov, _, _ = B.build(twins, {}, idw, {}, {}, link_work={SMALL: "w_cw"}, link_medium={SMALL: "light_novel", BIG: "light_novel"})
+eq("a hand link's medium is the line's, so a novel and the comic of its name are two lines; a medium without a hand "
+   "link changes nothing",
+   {ln["key"]: (ln["role"], ln["via"], ln["medium"]) for ln in nov},
+   {BIG: ("linked", "wikidata+gnd", "manga"), SMALL: ("linked", "correction", "light_novel")})
+
 # ---- merge with Wikipedia, load, reload, redirect ----------------------------------------------
 cat.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) "
             "VALUES('rl_wiki','w_se','manga','DE','de',?,?)", (T, T))

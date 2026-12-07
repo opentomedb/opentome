@@ -369,9 +369,17 @@ it is, and the line ships under that work.
 ]
 ```
 
-Required: `line_key`, `link_work`, `source_url`, `checked`. Optional: `reason`.
-An entry with a `link_work` key is this shape; it must not also carry
-`volumes`, `medium`, `market`, `line` or `origin_line` (`--check` refuses it).
+Required: `line_key`, `link_work`, `source_url`, `checked`. Optional: `reason`,
+`medium`. An entry with a `link_work` key is this shape; it must not also carry
+`volumes`, `market`, `line` or `origin_line` (`--check` refuses it).
+
+`medium` (optional) is the line's medium when the library record's own class is
+wrong or missing: the German *Kinos Reise* is a novel series ("Ein
+Tokyopop-Roman", 237 pages) that DNB files under DDC 741.5, the comics class,
+so the record reads `manga`. The hand link then ships the line with the medium
+written here (stages 3e and 3f both read it; `export/test_artifact.py` fails
+the build if the shipped line's medium differs). One of the pipeline's own
+names, as in a medium override.
 
 `line_key` is the library line's NATURAL key, copied from the review file's
 `dnb_key` column (`build/dnb-review.tsv`) or `line_key` column

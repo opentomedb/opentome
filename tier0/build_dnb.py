@@ -578,16 +578,17 @@ def shape_line(key, gs, parents):
         a = M.clean(M.first(parents[key[4:].split("#")[0]], "245", "a"))
         if a and a not in titles:
             titles.append(a)
-    authors = []
+    authors, gnd = [], []
     for r in recs:
         authors += [a for a in M.creators(r) if a not in authors]
+        gnd += [i for i in M.creator_ids(r) if i not in gnd]
     line = {"key": key, "rl_id": _id("rl_", key), "name": name,
             "publisher": pubs.most_common(1)[0][0] if pubs else (M.publisher(p) if p is not None else None),
             "medium": "light_novel" if media.get("light_novel", 0) > media.get("manga", 0) else "manga",
             "edition": next((g["edition"] for g in basis if g["edition"]), None) or
                        (M.edition_marker(p) if p is not None else None),
             "vols": out, "titles": list(dict.fromkeys(titles)), "orig": list(dict.fromkeys(orig)),
-            "authors": authors}
+            "authors": authors, "gnd": gnd}
     return line, lost
 
 
@@ -733,10 +734,53 @@ def name_new_editions(lines, W, carried, carried_names=None):
     return named
 
 
+def hold_wikidata_placed(lines, W, idx, carried=None):
+    """A line only the second authority placed (dnb_link.link's Wikidata step) waits in review, where a person
+    links it (lines.json link_work), in the two cases a title cannot settle. Both measured 2026-12-07 on the 37
+    lines the step placed, every one under the right work:
+    - its work has no line of its medium family (comic / novel) in any market: 2 lines, both novel series DNB
+      files under DDC 741.5, the comics class, so the record reads manga (none of the 27 that were right);
+    - its name is already a line of its work and medium: 8 lines, a second set under a name the work already
+      had -- a short-story spin-off and anime film comics catalogued under the series' title with the difference
+      in 245$b, a one-volume special printing, a later edition, a one-book omnibus -- which the name alone cannot
+      tell apart (export/test_artifact.py name_collisions).
+    After name_new_editions: an edition with a marker has its own name by then. Of two new sets under one name the
+    larger links; a published line (carried) is never sent back; a person's link (via 'correction') is theirs to
+    name, and its medium counts as the work's. -> [keys held]"""
+    known = collections.defaultdict(set, {w: set(fams) for w, fams in idx.media.items()})
+    taken, new = set(), []
+    for w in W.values():
+        if w.get("name"):
+            taken.add((w["work"], w.get("medium"), L.fold(w["name"], False)))
+    for ln in lines:
+        if not ln["work"] or ln["role"] not in ("merged", "sibling", "linked", "kept"):
+            continue
+        if ln["role"] == "linked" and (ln["via"] or "").startswith("wikidata+") and ln["rl_id"] not in (carried or {}):
+            new.append(ln)
+            continue
+        taken.add((ln["work"], ln["medium"], L.fold(ln["name"], False)))
+        if ln["role"] in ("linked", "kept"):        # it ships as a line of its own, with its own medium
+            known[ln["work"]].add(L.medium_family(ln["medium"]))
+    held = []
+    for ln in sorted(new, key=lambda ln: (-len(ln["vols"]), ln["key"])):
+        k = (ln["work"], ln["medium"], L.fold(ln["name"], False))
+        why = ("medium new to the work" if L.medium_family(ln["medium"]) not in known[ln["work"]]
+               else "name taken" if k in taken else None)
+        if why:
+            ln.update(role="review", work=None, tier="low", via="%s, %s" % (ln["via"], why))
+            held.append(ln["key"])
+        else:
+            taken.add(k)
+    return held
+
+
 # ---- the build (pure: records in, lines out) -----------------------------------------------
 
-def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_isbns=None, carried_names=None):
-    """-> (lines, stats, lost [(group, fate, line key)]). carried: {tome_id: work_id} of the
+def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_isbns=None, carried_names=None,
+          link_medium=None):
+    """-> (lines, stats, lost [(group, fate, line key)]). link_medium: {line key: medium} of the hand links that
+    say one (lines.json link_work + medium): the library's class is wrong (a novel under DDC 741.5), and a
+    person's medium beats the record's. carried: {tome_id: work_id} of the
     German lines in the last published artifact -- a line that shipped there keeps shipping
     (role 'kept', under its published work) when only the linker's answer changed: ids are a
     public contract, and a consumer may already store it. carried_isbns: {tome_id: {isbn13}} of
@@ -754,7 +798,8 @@ def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_i
         lost += [(g, f, key) for g, f in l2]
         if not ln["vols"]:
             continue
-        tier, work, cands, via = L.link(idx, ln["titles"], ln["authors"], ln["orig"], ln["name"])
+        tier, work, cands, via = L.link(idx, ln["titles"], ln["authors"], ln["orig"], ln["name"], gnd=ln["gnd"],
+                                        wikidata=True)
         ln.update(tier=tier, link_work=work, candidates=cands, via=via)
         lines.append(ln)
     assign_roles(lines, W, w_isbn)
@@ -779,6 +824,7 @@ def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_i
             if lw:
                 if lw in idx.name:
                     ln["role"], ln["work"], ln["via"] = "linked", lw, "correction"
+                    ln["medium"] = (link_medium or {}).get(ln["key"]) or ln["medium"]
                 else:
                     print("  STALE CORRECTION -- lines.json link_work %s -> %s: not a work in the catalogue"
                           % (ln["key"], lw), flush=True)
@@ -792,11 +838,12 @@ def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_i
                     (carried or {}).get(ln["rl_id"]) in idx.name:
                 ln["role"], ln["work"] = "kept", carried[ln["rl_id"]]
     edition_named = name_new_editions(lines, W, carried, carried_names)
+    wikidata_held = hold_wikidata_placed(lines, W, idx, carried)
     stats = {"records": len(recs), "parents_known": len(allparents), "kept_records": len(vols),
              "dropped": dict(sorted(drop.items())), "volume_groups": len(groups),
              "twin_records_merged": len(vols) - len(groups), "boxset_isbns": len(boxset),
              "lines": len(lines), "adopted": len(adopted), "adopted_ids": adopted, "edition_named": edition_named,
-             "joined": joined}
+             "joined": joined, "wikidata_held": wikidata_held}
     return lines, stats, lost
 
 
@@ -1191,12 +1238,15 @@ def run(dbpath, carry=None):
     W, w_isbn = wiki_lines(db)
     lines, stats, lost = build(recs, parents, idx, W, w_isbn, carried_lines(carry),
                                link_work=CORR.load_link_work(), carried_isbns=c_isbns,
-                               carried_names=carried_names(carry))
+                               carried_names=carried_names(carry), link_medium=CORR.load_link_medium())
     if stats["adopted"]:
         print("  continuity: %d line(s) keep their published id under a new key: %s"
               % (stats["adopted"], ["%s <- %s" % (t, k) for t, k in stats["adopted_ids"][:6]]), flush=True)
     if stats["edition_named"]:
         print("  new edition lines named with their edition: %s" % stats["edition_named"][:6], flush=True)
+    if stats["wikidata_held"]:
+        print("  Wikidata-placed sets held for review (a name the work already has, or a medium it has no line of): %s"
+              % stats["wikidata_held"][:12], flush=True)
     fates = load(db, lines, lost, W, w_isbn)
     moved, orphans = redirects(db, carry, keep=CORR.load_line_volume_ids() | CORR.load_join_volume_ids(db))
     os.makedirs(BUILD, exist_ok=True)
