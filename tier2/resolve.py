@@ -368,9 +368,9 @@ def resolve(db, verbose=False):
             out[i] = (e, eid, f, alt[0], conf, "line_order", sum(1 for cl in claims if cl[0] == alt[0]), n_src, note)
             stats["adjacent_month"] -= 1
             stats["line_order"] = stats.get("line_order", 0) + 1
-            dated[eid] = alt[0]
-    # ... and between two articles' days (article_order). Every volume is judged against the line as it stands
-    # here; a change that is out of order once its neighbours have changed too is undone
+    # ... and between two articles' days (article_order), against the line as the rule above left it. Every volume
+    # is judged against that one state; a change that is out of order once its neighbours have changed too is undone
+    dated = {eid: v for e, eid, f, v, *_ in out if e == "volume" and f == "release_date"}
     moved = {}
     for i, claims in disputed:
         e, eid, f, v, conf, basis, _, n_src, note = out[i]
