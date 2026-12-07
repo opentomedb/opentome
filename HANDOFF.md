@@ -1,5 +1,154 @@
 # HANDOFF — OpenTome
 
+## 2026-12-07 (21) — "Everything fixed that can be?": page titles and search, 24 works out of scope, author names, two date rules made safe by review (one publish; live sha f66afc5c)
+
+Nick, after entry 20's report: "You truely believe we are portable? Like everything is fixed that can be at this
+time?" Read as "postable" (the announcement draft). The answer given was no: the draft was true as written, but
+not everything fixable was fixed. What needed no decision of his was fixed under the 12-07 go ("... and whatever
+you deem necessary or beneficial to the project either now or later down the line"); the rest is listed under Next.
+Grok and Gemini (scrubbed question, 12-07) both said: fix what a visitor sees as plainly wrong before announcing
+(labels in titles and in structured data, role words in the author field, a search that misses a German title the
+post names, ISBNs known to be wrong), announce, and fix the rest in the open.
+
+**Shipped**
+- Site (f2ffe2d, review fixes a40c685; live since the Pages run 47906197870). 234 of 5,062 works led with an
+  edition's label ("Shadow Star (English-language volume list)") in the page title, description, link preview,
+  search index and structured data; 208 titles change, each a label dropped, no two works newly share a name.
+  Search listed the label form as another name on 517 results: it is searched and not shown now (a sixth column
+  of search/works.json; the page script still reads a five-column index). In edition lists a label that is only
+  the list's caption goes unless two editions would then read alike (browse 40 -> 4, publisher pages 19 -> 2,
+  feed 2 -> 0). One fresh opus reviewer; 103 tests; 22 mutants killed; real build 5,572 pages, 104,326 links, 0
+  broken.
+- Catalogue (branch catalogue-cleanup: 5d9be54, 0a832fe, 9082aa2, 032f406, 6a85397, 8bdd408; review fixes
+  1bfe983, 646c2f8, efc543b, 7fadce8; merged with main as ef859f0; README note e5bb907):
+  - Scope: 24 works excluded (corrections/excluded.json 7 -> 31): 13 American Transformers comic-book series
+    read as Japanese editions, The Vindicators, Truth: Red, White & Black, The Life and Times of Scrooge McDuck,
+    Vampire: The Masquerade, the magazines Pandora and Papier, Jour J, a cartoonist's bibliography, three German
+    library records that are not comics. The Japanese Transformers manga stay. Rick and Morty stays whole: one of
+    its 16 lines is the Oni Press manga and an exclusion takes the whole work.
+  - Names: three lines named after a publisher's series or its article take their own title (Bibimtoon, Fünfzehn
+    Schnüre Käsch, 4 Cut Hero; the former name stays an alias), and 4 Cut Hero loses the three names of the
+    Lezhin Comics article. The Japanese name of four works was a list article's title
+    (名探偵コナンの漫画エピソード一覧): local_title strips the list form (5 lines).
+  - Authors: a trailing note that is not a name goes from the first author ("Kentaro Miura ( 1–41)", "One
+    (story)", the unclosed "Tadashi Agi (Shin Kibayashi"): 13 of 3,921 values. A note that says the person is NOT
+    the creator stays ("Nobuyuki Fukumoto (collaboration)"): 12 values keep a bracket, six second names and six
+    such credits.
+  - Dates, between two articles (tier2/resolve.py article_order): when the pick is out of order with the line's
+    day-dated neighbours and another article's day fits, that day wins (basis line_order) -- only if every other
+    pair of the line is in order, volume 0 apart, a January 1 compared by its year, and the other day carried by
+    as many claims as the pick. 12 volumes in the dry run and the same 12 in CI, plus Blue Lock ja 42 ->
+    2027-01-15 (not in the older db the dry run used): Touring After the Apocalypse ja 10
+    -> 2027-01-27, Fullmetal Alchemist en 26 -> 2011-09-20, The Heroic Legend of Arslan ja 10 -> 2018-11-09, The
+    Ancient Magus' Bride ja 20 -> 2024-04-12, Ace of Diamond ja 11 -> 2008-07-17, Afterschool Charisma ja 1,
+    Fujoshi Rumi ja 1 and 2, An Observation Log... ja 5, Roll Over and Die en 3, Yu-Gi-Oh! GX en 9, Ultimo en 8
+    (the bare year 2013).
+  - Dates, the parser (tier0/wikipedia_volumes.py _one_isbn_two_slots): the licensed edition's ISBN typed into
+    both slots of a row, a different day in each, in an article that shows a Japanese ISBN in some first slot ->
+    the first slot is the Japanese edition's day. 7 rows of 5,823 cached articles: Kanokon en 1 -> 2013-04-16
+    and Blue Giant Supreme fr 11 -> 2023-02-15 (both carried the Japanese day), Yu-Gi-Oh! GX en 9 gains its
+    ISBN, title and cover, Togari ja 4 and Dragons Rioting ja 1 become Japanese volumes, and the French Beet the
+    Vandel Buster 19 gets 5 February 2027 back (the newest-volume hold was covering it until 2027-01-05: entry
+    20's first follow-up is closed for this volume at the source of the error, not by extending the hold).
+  - corrections.py --check fails an entry keyed on a work excluded.json removes (or one of its lines / volumes);
+    the contract's KR/CN "published lines absent" rule exempts the lines of an excluded work.
+- Published f66afc5c (run 47920314730, main ef859f0; build-only 47904626178 FAILED at the export, 47916783393
+  green): 13,266 lines / 124,124 volumes / 5,038 works -- the build-only artifact but for one French volume an
+  article gained between the two runs. Read before publishing, on the build-only artifact: 414 ids retired (24
+  works, 42 lines, 348 volumes), every one of an excluded work; 14 older redirects that pointed into one of
+  them (a retired Scrooge McDuck line and its 13 volumes) go with it; no other id lost, moved or re-keyed; 3
+  lines renamed, 3 aliases lost (the allowance rows), 59 lines' author changed (13 works), 5 Japanese names, 16
+  dates, 1 ISBN. The release check says would_hold on exactly that (code changed, retired 414, renamed 3): what
+  an automatic publish must never ship by itself. Site rebuilt from it (pages run 47923792331): 5,038 work
+  pages, an excluded work's page answers 404. Mangarr MetadataUpdate 502685 (a first command 30 s earlier still
+  read the old manifest: run it again when the file does not change), FlightLog 15:32 CST, backup
+  mangarr-metadata-cleanup2-20261207/.
+
+**The review, and what it changed.** One fresh opus reviewer on the whole catalogue branch (reviewed head 6a85397),
+with the pipeline db resolved before and after. Two Critical, four Important:
+- the parser's second half (a Japanese ISBN taken out of the licensed slot) removed the repeated ISBN the omnibus
+  collapse reads: the English Killer Killer 3 volumes -> 15, I Had That Same Dream Again 2 -> 3. Removed;
+- article_order moved two RIGHT dates (Finder en 3, Ranma 1/2 1993 en 5: the day of the volume's own ISBN, in a
+  line that carries a later edition's days). The other-pair guard keeps them;
+- no guard for a line whose order is unreliable (volume 0, a January 1 placeholder, two claims overruled by one);
+- the author rule turned a secondary credit into the author for four works; an order bug on a note before an
+  unclosed bracket;
+- 25 of the reviewer's 49 mutants survived the branch's tests.
+All fixed test-first in one pass; every changed rule re-measured on the pipeline db; 97 mutants of the fixed code,
+95 fail their suite and the two that pass are shown to change nothing. The undo step of article_order became
+unreachable under the first guard and was removed. The messages of 5d9be54, 0a832fe and 032f406 overstated
+what was checked ("each read against its sources", row and value counts); the fix commits say what is true.
+
+**Gotchas**
+- An exclusion leaves things behind. A correction keyed on a line of the excluded work stops the build at the
+  export (the check guards it now). An excluded work that stage 3f created trips the KR/CN contract (exempted
+  now). These were the first exclusions of library-created works; another stage's contract may have the same
+  gap for a kind of work nobody excluded yet.
+- `--check` cannot tell whether a NEW alias removal names an alias the build still produces (an applied removal
+  is no longer in the published artifact), so a misspelt removal passes and stops the build at the export. Look
+  the alias up in the live artifact by hand before adding one.
+- Dry run before CI: stages 5b-8c run on a copy of a build's pipeline db in about four minutes, applying only the
+  corrections the branch adds (5b is not repeatable on a db that already has the published ones: STALE
+  CORRECTION). It found the KR/CN contract stop. Skipping 8a fails three contract rules that mean nothing there
+  (AniList coverage, mal_id, krcn-duplicates.tsv). The pipeline db is not a run artifact: the copy used was the
+  10:46 build's, eight announced volumes behind the live artifact.
+- Mutation runs: Python matches a .pyc to its source by size and by mtime in whole seconds. Two same-size mutants
+  written within a second run the first one's code, and a mutant reads as killed that is not. Run mutants with
+  `python3 -B` and PYTHONDONTWRITEBYTECODE=1, from a tree with no __pycache__.
+- The newest-volume hold (stage 6b, rule C) still lapses a year after the typed date, as designed in entry 20.
+  This build holds none of its three volumes: Blue Lock 42 (the English article still says January 15, 2026,
+  read 21:40Z) and Touring After the Apocalypse 10 take another article's day through article_order, the French
+  Beet 19 its own column through the parser rule. The between-neighbours half holds 21 dates (26 in the last
+  build). The dated memory note for 2027-01-05 is closed. What still lapses: a newest volume typed a year early
+  that NO other article dates -- the hold then ends a year after the typed date, as before.
+- An exclusion takes older redirects with it: an id that redirected INTO a line of the excluded work resolves
+  to nothing afterwards (14 rows here). The contract counts them as the excluded work's ids.
+
+**Next**
+1. Nick: post the announcement (draft in the session report, counts from this build).
+2. Nick: German-only works (release 2 of the german-only debate) and the residue audit -- go or no-go.
+3. Nick: the auto-publish decision after the shadow checks of 12-13, 12-20 and 12-27. Real auto-publish is NOT
+   approved.
+4. Series that still exist twice, and the garbled French titles: "et épisodes d'Aria ..." and "et épisodes de
+   Nodame Cantabile ..." name 8 lines of 3 works ("Liste des volumes et épisodes de X" loses only its first
+   words). Two of the three works are French list articles with no language link to their English work, so a
+   title fix alone leaves two works named Aria and two named Nodame Cantabile; about ten more pairs exist. Needs
+   a hand pin for work identity (none exists) or a title rule with id redirects. Its own round: ask a plain
+   "build it?" first.
+5. Rick and Morty's 15 American comic lines (83 volumes) stay until an exclusion can take a line, not a work.
+6. French ISBNs the library itself refutes (measured 12-07 on the live artifact from the cached BnF records;
+   Grok and Gemini both said to blank these before announcing, and it is the one item of their list still
+   open): 18 volumes carry an ISBN whose BnF record is a volume of ANOTHER series (Conductor 2 = Kurokami 17,
+   Happy Marriage!? 8 = Blue Exorcist 8, Shadow Star 1 = Billy Bat 1, The Fable 6 = Toilet-bound 6, ...); for
+   16 of them BnF's record of the line's own set (461 $0 of the neighbouring volumes) gives the right ISBN.
+   About 30 more carry the ISBN of another volume of the SAME series (Food Wars! 32 and 33 swapped, King of
+   Thorn 2 / 5 / 6). Not a hand-correction job: enrichment (stage 4, 4b) runs before corrections (5b), so the
+   cover and the page count on such a volume were looked up through the wrong ISBN and stay when only the ISBN
+   is replaced; replacing it also makes shared_cover_ids drop the rightful owner's cover (one picture, two
+   ISBNs). It needs a rule that holds the ISBN and everything looked up through it (or re-keys the lookups),
+   with the title of the library record as the witness -- tier1/enrich_more.py stores BnF's volume number only.
+   Scratch (not kept): measure.py / lookup.py in the session scratchpad; tier2/audit.py already lists the
+   number mismatches.
+7. Measured and left: 656 editions marked ongoing whose newest dated volume is older than two years (361 older
+   than five: ja 160, en 130, fr 70, it 1); 1,379 of 5,170 Japanese main lines have no Japanese name (Berserk
+   is one: its work comes from list articles, which have no Japanese language link; ベルセルク is there only as a
+   redirect of the English article); 122 pairs of unrelated series that share an ISBN (item 6 is part of
+   them); 7 held German sets and 13 lines without a creator; the 8 doubtful holds of the older year-typo rule.
+8. Site, from its review: three titles that should have changed and did not ("The Magic of Chocolate
+   (Anthologies)", "Haruchika (Novel list)", "Gamera Rebirth (Tie-in media)"), three that read worse without
+   their label ("et épisodes d'Aria", "Demon Prince Enma", "Dororon Enma-kun").
+9. Resolver, minor: `disputed` takes any volume field ending in "date" (only release_date is disputed today: the
+   192 projected dates each have one claim); a moved pick keeps the overruled rule's confidence; Ultimo en 8
+   publishes as the bare year 2013 (the article's own row says 2013-01-01).
+10. The three German lines with a name override (Bibimtoon, Fünfzehn Schnüre Käsch, and Kaikan phrase: special
+   from 12-04) keep the DNB series name as `local_name` -- "Koreanische Bibliothek", "Reihe Phönixfeder", "Kaikan
+   phrase": local_name_for reads the `dnb` line_name claim and does not know a correction. Mangarr names a
+   German-preferred series by it and the site's search shows it as the other name. One line in to_mangarr.py
+   (prefer the correction's line_name for a DE line) and a test; rides with the next catalogue change. Both
+   one-volume lines also keep their number in the publisher's series as the volume number (5 and 44).
+11. Author notes not handled, none on a first name today: "v. 15–20", "characters", "(Kadokawa edition)",
+   "(story, vol. 1–6)", wave dashes.
+
 ## 2026-12-07 (20) — "Do the four": duplicate series merged, pages findable, dates and French numbering fixed, German sets placed through Wikidata names (four publishes; live sha 97c7c694)
 
 Nick: "Do the four and whatever you deem necessary or beneficial to the project either now or later down the line"
