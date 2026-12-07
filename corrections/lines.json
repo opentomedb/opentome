@@ -2473,5 +2473,26 @@
     "source_url": "https://d-nb.info/993383688",
     "reason": "DNB set 'Rosen unter Marias Obhut' (Tokyopop 2006-2008, vols 1-5, e.g. 978-3-86580-911-7): Oyuki Konno, 'Zeichn. von Reine Hibiki', series statement 'Ein Tokyopop-Roman : Roman, romance', 279 pages 'Ill.', uniform title 'Maria-sama-ga-miteru' -- the German edition of the Maria-sama ga Miteru light novels. DNB files it under DDC 741.5, so the record's class reads manga; the work has light-novel lines only. The work's Wikidata item (Q482466) carries the German title, and the author's GND id on the set record (137722877) is the item's.",
     "checked": "2026-12-07"
+  },
+  {
+    "line": "rl_da6c9ff52049",
+    "name": "Bibimtoon",
+    "source_url": "https://d-nb.info/987458299",
+    "reason": "DNB 987458299: 245 'Bibimtoon : Cartoon' (Seung Woo Hong, Lit 2008); 490 'Koreanische Bibliothek ; Bd. 5' is the publisher's series, and the line was named after it. The new_work entry for dnb:987458299 titled the work 'Bibimtoon' on 2026-12-02; the line's own name, which is what the catalogue and the site show, stayed 'Koreanische Bibliothek'.",
+    "checked": "2026-12-07"
+  },
+  {
+    "line": "rl_295a53e49d4f",
+    "name": "Fünfzehn Schnüre Käsch",
+    "source_url": "https://d-nb.info/1172368376",
+    "reason": "DNB 1172368376: 245 'Fünfzehn Schnüre Käsch : eine Novelle aus der Ming-Zeit', retold by Wang Zhaoqi with illustrations by He Youzhi (OSTASIEN Verlag 2018; keywords 'Bildergeschichte', 'Comics', 'lianhuanhua') -- a Chinese picture-story book, in scope. 490 'Reihe Phönixfeder ; 44' is the publisher's series, and the line was named after it.",
+    "checked": "2026-12-07"
+  },
+  {
+    "line": "rl_2d5afbe36c9c",
+    "name": "4 Cut Hero",
+    "source_url": "https://en.wikipedia.org/wiki/Lezhin_Comics",
+    "reason": "The volumes are the Korean webtoon 4 Cut Hero's; they are listed in the English Wikipedia article about its publisher, Lezhin Comics, under the heading '4 Cut Hero', so the line was named 'Lezhin Comics (4 Cut Hero)' and the series page was titled with the publisher's name.",
+    "checked": "2026-12-07"
   }
 ]
