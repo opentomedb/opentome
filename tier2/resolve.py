@@ -155,7 +155,7 @@ def pick_date(claims):
     """-> (claim, rule): the day / month rules when both precisions are present from different sources --
     'month_backed' (the days disagree and a coarse month agrees with some: those win), 'coarse_outranks' (no day
     is backed and every coarse month is MONTH_GAP months or more away: the month wins), 'adjacent_month' (no day
-    is backed but a month is next door: the day stands); rule None otherwise (the caller's rules)."""
+    is backed but a month is next door to some: those days stand); rule None otherwise (the caller's rules)."""
     days = [cl for cl in claims if len(cl[0]) == 10]
     day_sources = {cl[1] for cl in days}
     months = [cl for cl in claims if len(cl[0]) == 7 and cl[1] not in day_sources]
@@ -174,9 +174,13 @@ def pick_date(claims):
             # on 1985-09-10 against openBD's 1992-11) or the colophon (Black Butler vol 1: two articles on
             # 2007-02-27 against 2007-03); falling through handed both to precedence, i.e. to openBD's month
             return pick([d for d in days if counts[d[0]] == top]), "day_majority"
-        if min(abs(_months(d[0]) - _months(m[0])) for d in days for m in months) >= MONTH_GAP:
+        near = [d for d in days if min(abs(_months(d[0]) - _months(m[0])) for m in months) < MONTH_GAP]
+        if not near:
             return pick(months), "coarse_outranks"
-        return pick(days), "adjacent_month"            # a late-June release catalogued under July: the day stands
+        # a late-June release catalogued under July: the day stands. Only a day next to the month: a second day
+        # months away is the typo the month refutes (Isekai Cheat Magician vol 3: the French article's 2014-09-29
+        # beside openBD's 2014-10, the English article's 2014-04-29 used to win on article order; 12 volumes)
+        return pick(near), "adjacent_month"
     if len(days) >= 2 and not months:
         # two day dates of different sources a year or more apart, week-aligned: an edition and its reissue
         # (Given vol 1: the list's 2026-11-10 against Open Library's 2020-02-11); the first printing is the date

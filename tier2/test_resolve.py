@@ -173,6 +173,10 @@ ARTICLE_CASES = [
      [("wikipedia", "en", "2001-08-09"), ("publisher", "en", "2008-01-08"), ("openlibrary", "", "2007-11-13")], "2008-01-08"),
     ("the same source's two articles a reissue apart: not a first-printing call", "release_date",
      [("wikipedia", "en", "2026-11-10"), ("wikipedia", "fr", "2020-02-11")], "2026-11-10"),
+    ("two days disagree, the month is next to one and far from the other: the near day", "release_date",
+     [("wikipedia", "en", "2014-04-29"), ("wikipedia", "fr", "2014-09-29"), ("openbd", "", "2014-10")], "2014-09-29"),
+    ("two days both next to the month: the article order as before", "release_date",
+     [("wikipedia", "en", "2014-09-27"), ("wikipedia", "fr", "2014-09-29"), ("openbd", "", "2014-10")], "2014-09-27"),
 ]
 
 
