@@ -452,14 +452,16 @@ def counts_table(lines, groups):
             f'<tbody>{"".join(body)}</tbody><tfoot>{foot}</tfoot></table></div>')
 
 
-def browse_rows(rows, show_market):
-    out = []
+def browse_rows(rows, show_market, listed=None):
+    """listed: {line id: edition_name} -- the name a row shows; the row's own name without it."""
+    out, listed = [], listed or {}
     for r in rows:
         anilist = (f'<a href="https://anilist.co/manga/{r["anilist_id"]}">{r["anilist_id"]}</a>'
                    if r["anilist_id"] else "")
         market = f"<td>{e(market_name(r['language']))}</td>" if show_market else ""
-        name = (f'<a href="../w/{e(r["tome_work_id"])}/">{e(r["name"])}</a>' if r["tome_work_id"]
-                else e(r["name"]))
+        shown = listed.get(r["tome_id"]) or r["name"]
+        name = (f'<a href="../w/{e(r["tome_work_id"])}/">{e(shown)}</a>' if r["tome_work_id"]
+                else e(shown))
         out.append(
             f"<tr><td>{name}</td>{market}<td>{e(medium_name(r['medium']))}</td>"
             f"<td>{r['volume_count']}</td><td>{r['dated_count']}</td>"
@@ -559,6 +561,11 @@ def load_works(db_path):
                     {"number": r["volume_number"], "date": r["release_date_raw"] or r["release_date"],
                      "isbn": r["isbn13"], "tome_id": r["tome_id"], "title": r["title"], "pages": r["page_count"],
                      "cover": r["cover_url"]})
+        # the work's official titles, which the artifact carries as aliases of each line (work_name reads them)
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='series_alias'").fetchone():
+            for gcd, alias in con.execute("SELECT gcd_series_id, alias FROM series_alias WHERE kind='official'"):
+                if gcd in by_gcd:
+                    by_gcd[gcd].setdefault("titles", []).append(alias)
     finally:
         con.close()
     # a cover link on more than one volume is another volume's or another work's picture (the artifact
@@ -569,7 +576,7 @@ def load_works(db_path):
             for v in ln["volumes"]:
                 if v["cover"] and uses[v["cover"]] > 1:
                     v["cover"] = None
-    return lines
+    return name_works(lines)
 
 
 def retired_works(db_path, present):
@@ -607,13 +614,110 @@ def missing_anilist(works):
     return sorted(out, key=lambda r: (r[1].casefold(), r[0]))
 
 
-def work_name(lines):
+def split_label(name):
+    """("Shadow Star", "English-language volume list") for "Shadow Star (English-language volume list)": what
+    stands before a name's last parenthesis and what is in it (a parenthesis inside it included). (name, "")
+    when the name does not end in one, nothing stands before it, or no space does ("Harbor(s)"). A full-width
+    "（...）" is the title's own and is never split."""
+    name = name or ""
+    if not name.endswith(")"):
+        return name, ""
+    depth = 0
+    for i in range(len(name) - 1, -1, -1):
+        if name[i] == ")":
+            depth += 1
+        elif name[i] == "(":
+            depth -= 1
+            if depth == 0:
+                base, label = name[:i].rstrip(), name[i + 1:-1].strip()
+                return (base, label) if base and label and name[i - 1] == " " else (name, "")
+    return name, ""
+
+
+# A label that captions a table of volumes: "List of volumes and chapters", "Liste des tomes", "volumes
+# 101–present", "Omnibus edition", "English release". An article's own qualifier ("2012 manga", "Japanese TV
+# series") tells two works apart and is not one.
+_CAPTION = re.compile(r"\b(?:lists?|listes?|volumes?|tomes?|chapters?|chapitres?|[eé]ditions?|re-?releases?|"
+                      r"releases?)\b", re.I)
+# ... and one that heads a person's books in that person's article: what is left is a name, not a title.
+_BIBLIOGRAPHY = re.compile(r"\bart ?books?\b|\banthologies\b|\bpublished works\b", re.I)
+
+
+def _lead_name(lines):
     """The English main line's name, else the Japanese main line's, else the first line's."""
     for lang in ("en", "ja"):
         for ln in sorted(lines, key=_line_order):
             if ln["language"] == lang and ln["is_main"]:
                 return ln["name"]
     return sorted(lines, key=_line_order)[0]["name"]
+
+
+def _title_alone(lines, not_titles=frozenset()):
+    """The lead name without its label when the catalogue says what is left is the work's title: another line is
+    named just that, two lines differ only by their label, it is an official title of the work, or the label
+    captions a list. None when the name carries no label, nothing says so, the label heads a person's books, or
+    what is left is a name in not_titles (the authors and publishers the catalogue knows)."""
+    base, label = split_label(_lead_name(lines))
+    if not label or _BIBLIOGRAPHY.search(label) or base.casefold() in not_titles:
+        return None
+    key, labels = base.casefold(), set()
+    for ln in lines:
+        b, lab = split_label(ln["name"])
+        if ln["name"].casefold() == key or any(t.casefold() == key for t in ln.get("titles") or ()):
+            return base
+        if lab and b.casefold() == key:
+            labels.add(lab.casefold())
+    return base if len(labels) > 1 or _CAPTION.search(label) else None
+
+
+def name_works(works):
+    """Give every work its display name with the whole catalogue in view (each line carries it as "work"): the
+    title alone where _title_alone finds one -- unless it is an author's or a publisher's name, or the name
+    another work shows, where the label is what tells the two apart."""
+    known = {x.casefold() for lines in works.values() for ln in lines for x in (ln.get("author"), ln.get("publisher"))
+             if x}
+    alone = {w: _title_alone(lines, known) for w, lines in works.items()}
+    names = {w: alone[w] or _lead_name(lines) for w, lines in works.items()}
+    shown = Counter(n.casefold() for n in names.values())
+    for w, lines in works.items():
+        if alone[w] and shown[alone[w].casefold()] > 1:
+            names[w] = _lead_name(lines)
+        # ... and each line the name a list of editions shows it under (edition_name): without a label that is
+        # only the list's caption, unless two editions of one market and medium would then read alike
+        short = {}
+        for ln in lines:
+            base, label = split_label(ln["name"])
+            if label and base.casefold() == names[w].casefold() and _says_nothing(label):
+                short[ln["tome_id"]] = base
+        taken = Counter((ln["language"], ln["medium"], short.get(ln["tome_id"], ln["name"]).casefold()) for ln in lines)
+        for ln in lines:
+            ln["work"] = names[w]
+            name = short.get(ln["tome_id"], ln["name"])
+            ln["listed"] = name if taken[(ln["language"], ln["medium"], name.casefold())] == 1 else ln["name"]
+    return works
+
+
+_ONLY_CAPTION = re.compile(r"\b(?:lists?|listes?|of|des|de|and|et|the|volumes?|tomes?|chapters?|chapitres?|releases?"
+                           r"|english|japanese|french|german|language)\b", re.I)
+
+
+def _says_nothing(label):
+    """A label that is only a list's caption or its market ("English-language volume list", "Liste des tomes et
+    des chapitres", "English release"): it tells an edition from another no better than the market column beside
+    it. "New edition", "Omnibus edition" or "Black chapter" name an edition and are not this."""
+    return not re.sub(r"[\W_]+", "", _ONLY_CAPTION.sub("", label))
+
+
+def edition_name(ln):
+    """A line's name in a list of editions (the browse tables, a publisher's page, the feed): name_works' `listed`,
+    the line's own name before the works were named."""
+    return ln.get("listed") or ln["name"]
+
+
+def work_name(lines):
+    """The work's display name: the one name_works gave it, else (lines built by hand) its title alone, else the
+    name of its lead line."""
+    return (lines[0].get("work") if lines else None) or _title_alone(lines) or _lead_name(lines)
 
 
 def is_upcoming(date, as_of):
@@ -739,12 +843,18 @@ def _edition_label(ln):
                                   ln["publisher"] or "") if x)
 
 
+def _own_part(name, work):
+    """A line's name as the work's page shows it: the label alone when the rest is the work's title."""
+    base, label = split_label(name)
+    return label if label and base.casefold() == work.casefold() else name
+
+
 def _edition_labels(lines, work):
     """One distinct label per line: market · medium · publisher, then the line's name when labels repeat or
     it differs from the work's, then the start year, then the line id while two still read alike."""
     labels = [_edition_label(ln) for ln in lines]
     seen = Counter(labels)
-    labels = [f'{lab} — {ln["name"]}' if seen[lab] > 1 or ln["name"] != work else lab
+    labels = [f'{lab} — {_own_part(ln["name"], work)}' if seen[lab] > 1 or ln["name"] != work else lab
               for ln, lab in zip(lines, labels)]
     for extra in (lambda ln: ln.get("year_began"), lambda ln: ln["tome_id"]):
         seen = Counter(labels)
@@ -959,7 +1069,8 @@ def work_json_ld(work_id, lines, name, url):
         return next((ln[key] for ln in editions if ln.get(key)), None)
     data = {"@context": "https://schema.org", "@type": "BookSeries", "name": name, "url": url,
             "identifier": work_id}
-    others, author = other_names(editions, name), work_author(lines)
+    others = [n for n in other_names(editions, name) if _own_part(n, name) == n]
+    author = work_author(lines)
     if others:
         data["alternateName"] = others
     if author:
@@ -979,13 +1090,17 @@ def work_json_ld(work_id, lines, name, url):
 
 
 def search_index(works):
-    """[[work_id, display name, other names " / ", author, media ", "]] sorted by display name: every line's
-    name and the Japanese title are searchable; the media are shown, not searched."""
+    """[[work_id, display name, other names " / ", author, media ", ", search-only names " / "]] sorted by display
+    name: every line's name and the Japanese title are searchable; the media are shown, not searched. A line
+    named "<the work's title> (label)" is searched and not shown: under the title it reads as the title again."""
     rows = []
     for work_id, lines in works.items():
         name = work_name(lines)
-        rows.append([work_id, name, " / ".join(other_names(lines, name)), work_author(lines),
-                     ", ".join(medium_name(m) for m in media_of(ln["medium"] for ln in lines))])
+        others = other_names(lines, name)
+        shown = [n for n in others if _own_part(n, name) == n]
+        rows.append([work_id, name, " / ".join(shown), work_author(lines),
+                     ", ".join(medium_name(m) for m in media_of(ln["medium"] for ln in lines)),
+                     " / ".join(n for n in others if n not in shown)])
     return sorted(rows, key=lambda r: (r[1].casefold(), r[0]))
 
 
@@ -1000,7 +1115,7 @@ def upcoming_items(works, as_of):
                     items.append({"date": v["date"], "work_id": work_id, "work": name, "line": ln["tome_id"],
                                   "volume": v["tome_id"] or f"{ln['tome_id']}-{v['number']}",
                                   "number": v["number"], "language": ln["language"], "medium": ln["medium"],
-                                  "publisher": ln["publisher"] or "", "line_name": ln["name"]})
+                                  "publisher": ln["publisher"] or "", "line_name": edition_name(ln)})
     return sorted(items, key=lambda i: (i["date"], i["work"].casefold(), i["number"]))
 
 
@@ -1109,7 +1224,7 @@ def _publisher_list(editions, as_of, wrap=True, show_medium=True):
                              f'latest dated {s["latest"][0]}, {s["latest"][1]}' if s["latest"] else "",
                              f'next {s["next"][0]}, {s["next"][1]}' if s["next"] else "",
                              ln["status"] or "") if x]
-        rows.append(f'<li><a href="../../w/{e(work_id)}/#{e(ln["tome_id"] or "")}">{e(ln["name"])}</a>'
+        rows.append(f'<li><a href="../../w/{e(work_id)}/#{e(ln["tome_id"] or "")}">{e(edition_name(ln))}</a>'
                     f'<span class="ed-facts">{e(" · ".join(facts))}</span></li>')
     ul = f'<ul>{"".join(rows)}</ul>'
     return f'<section class="editions">{ul}</section>' if wrap else ul
@@ -1217,7 +1332,9 @@ def build(db_path, manifest_path, out_dir, sources=None):
         description="Every published build of the OpenTome catalogue, newest first.",
         entries=changelog_html(entries), **common))
 
-    # browse
+    # browse: one row per edition, under the name a list of editions shows it (edition_name)
+    works = load_works(db_path)
+    listed = {ln["tome_id"]: edition_name(ln) for wlines in works.values() for ln in wlines}
     index_rows = []
     for code, rows in groups:
         fname = f"{code}.html"
@@ -1245,7 +1362,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
                 description=f"{heading} in the OpenTome catalogue: {lede[0].lower()}{lede[1:]}",
                 wide=True, market=e(heading), lede=e(lede), media_nav=medium_links(media, m, href),
                 market_head="<th><button type=\"button\">Market</button></th>" if code == "other" else "",
-                rows=browse_rows(srows, show_market=(code == "other")),
+                rows=browse_rows(srows, show_market=(code == "other"), listed=listed),
                 **common))
         index_rows.append(
             f'<tr><td><a href="{e(fname)}">{e(label)}</a>{e(sub)}'
@@ -1258,7 +1375,6 @@ def build(db_path, manifest_path, out_dir, sources=None):
         **common))
 
     # one page per work; listed as a count, not file by file
-    works = load_works(db_path)
     pubs = publisher_groups(works)
     slugs = publisher_slugs(n for g in pubs.values() for n in [g["name"]] + g["spellings"])
     n_work_pages = 0

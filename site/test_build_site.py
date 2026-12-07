@@ -47,18 +47,20 @@ global.document = {getElementById: id => els[id] || (els[id] = node()), createEl
 global.location = {search: '?q=' + encodeURIComponent(query)};
 global.fetch = () => Promise.resolve({json: () => rows});
 eval(script);
-setTimeout(() => console.log(JSON.stringify(els.results.children.map(li => li.children[0].href))), 0);
+setTimeout(() => console.log(JSON.stringify(els.results.children.map(
+    li => process.argv[4] ? [li.children[0].href, li.children[1].textContent] : li.children[0].href))), 0);
 """
 
 
-def run_search(rows, query):
-    """The search page's own script, run under node against rows for ?q=query; the result links in order."""
+def run_search(rows, query, facts=False):
+    """The search page's own script, run under node against rows for ?q=query; the result links in order (with
+    the line under each title when facts is set)."""
     page = (Path(HERE) / "templates" / "search.html").read_text(encoding="utf-8")
     script = page[page.index("<script>") + len("<script>"):page.index("</script>")]
     with tempfile.TemporaryDirectory() as tmp:
         harness = os.path.join(tmp, "harness.js")
         Path(harness).write_text(SEARCH_HARNESS, encoding="utf-8")
-        r = subprocess.run(["node", harness, json.dumps(rows), query], input=script,
+        r = subprocess.run(["node", harness, json.dumps(rows), query] + (["facts"] if facts else []), input=script,
                            capture_output=True, text=True, check=True)
     return json.loads(r.stdout)
 
@@ -145,7 +147,7 @@ class SitePageTests(unittest.TestCase):
                          line("rl_e", "Lantern Harbor", "en", [1]),
                          line("rl_n", "Lantern Harbor", "en", [1], medium="light_novel", is_main=0)]}
         self.assertEqual(B.search_index(works),
-                         [["w_a", "Lantern Harbor", "Kantera Minato", "Aki Mori", "manga, light novel"]])
+                         [["w_a", "Lantern Harbor", "Kantera Minato", "Aki Mori", "manga, light novel", ""]])
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_search_haystack_excludes_media(self):
@@ -899,6 +901,257 @@ class FindabilityTests(unittest.TestCase):
         self.assertEqual(data["alternateName"], ["Kantera Minato", "カンテラ港"])    # no spin-off, no line label
         self.assertEqual(data["sameAs"], ["https://anilist.co/manga/5", "https://myanimelist.net/manga/50"])
         self.assertEqual(data["inLanguage"], ["ja", "en", "ko"])                   # every language with an edition
+
+
+class WorkTitleTests(unittest.TestCase):
+    """2026-12-07: a work's page is titled with the work's own title, not with an edition's label. Measured on the
+    live catalogue that day: 234 of 5,062 works led with a line's name such as "X (English-language volume
+    list)", in the page title, the description, the link preview and the structured data."""
+    _build = BuildTests._build
+
+    def test_split_label(self):
+        self.assertEqual(B.split_label("Lantern Harbor (English-language volume list)"),
+                         ("Lantern Harbor", "English-language volume list"))
+        self.assertEqual(B.split_label("Lantern Harbor (Tankōbon edition (Wren Comics))"),
+                         ("Lantern Harbor", "Tankōbon edition (Wren Comics)"))      # the whole last parenthesis
+        for whole in ("Lantern Harbor", "Lantern (Harbor) Deluxe",      # none, or not at the end
+                      "Harbor(s)",                                       # no space before it: part of the word
+                      "(Lantern Harbor)",                                # nothing before it
+                      "Lantern Harbor (Wren))", "Lantern Harbor Wren)",  # not a closed pair
+                      "カンテラ港（上）",                                  # full-width: the title's own
+                      "Lantern Harbor ()", ""):
+            self.assertEqual(B.split_label(whole), (whole, ""), whole)
+
+    def test_label_dropped_when_another_line_bears_the_title(self):
+        lines = [line("rl_e", "Lantern Harbor (English-language volume list)", "en", [1]),
+                 line("rl_f", "lantern harbor", "fr", [1])]
+        self.assertEqual(B.work_name(lines), "Lantern Harbor")
+
+    def test_label_dropped_when_two_lines_differ_only_by_their_label(self):
+        lines = [line("rl_e", "Lantern Harbor (Black chapter)", "en", [1]),
+                 line("rl_x", "Lantern Harbor (White chapter)", "en", [1], is_main=0)]
+        self.assertEqual(B.work_name(lines), "Lantern Harbor")
+
+    def test_one_label_on_every_line_is_not_two_labels(self):
+        lines = [line("rl_e", "Lantern Harbor (Copper Wren)", "en", [1]),
+                 line("rl_j", "Lantern Harbor (Copper Wren)", "ja", [1])]
+        self.assertEqual(B.work_name(lines), "Lantern Harbor (Copper Wren)")
+
+    def test_label_dropped_when_the_rest_is_an_official_title(self):
+        ln = line("rl_e", "Lantern Harbor (Print)", "en", [1])
+        self.assertEqual(B.work_name([ln]), "Lantern Harbor (Print)")       # nothing says so yet
+        ln["titles"] = ["Kantera Minato", "LANTERN HARBOR"]
+        self.assertEqual(B.work_name([ln]), "Lantern Harbor")
+
+    def test_label_dropped_when_it_is_a_list_caption(self):
+        for label in ("List of volumes and chapters", "Liste des tomes", "volumes 101–present",
+                      "Omnibus edition", "English release", "Édition originale"):
+            self.assertEqual(B.work_name([line("rl_e", "Lantern Harbor (%s)" % label, "en", [1])]),
+                             "Lantern Harbor", label)
+
+    def test_label_kept_when_nothing_says_the_rest_is_the_title(self):
+        # an article's own qualifier, a title with a parenthesis, a part named in the label
+        for name in ("Lantern Harbor (2012 manga)", "LH (Lantern Harbor)", "Lantern Harbor (Copper Wren)",
+                     "Lantern Harbor (Japanese TV series)"):
+            self.assertEqual(B.work_name([line("rl_e", name, "en", [1])]), name)
+
+    def test_a_persons_list_keeps_its_label(self):
+        # an author's article lists their books: "Mori Aki (Anthologies)" is not a series called "Mori Aki"
+        ln = line("rl_e", "Mori Aki (Anthologies)", "en", [1])
+        ln["titles"] = ["Mori Aki"]
+        other = line("rl_x", "Mori Aki (Art books)", "en", [1], is_main=0)
+        self.assertEqual(B.work_name([ln, other]), "Mori Aki (Anthologies)")
+        # ... and whatever the label says, a name the catalogue knows as an author or a publisher is not a title
+        for field in ("author", "publisher"):
+            works = {"w_a": [line("rl_a", "Mori Aki (List of volumes)", "ja", [1])],
+                     "w_b": [line("rl_b", "Copper Wren", "ja", [1], **{field: "mori aki"})]}
+            B.name_works(works)
+            self.assertEqual(B.work_name(works["w_a"]), "Mori Aki (List of volumes)", field)
+            self.assertEqual(B.work_name(works["w_b"]), "Copper Wren")
+
+    def test_label_kept_when_the_title_alone_is_another_works_name(self):
+        works = {"w_a": [line("rl_a", "Lantern Harbor (volumes 101–present)", "ja", [1])],
+                 "w_b": [line("rl_b", "Lantern Harbor", "ja", [1])],
+                 "w_c": [line("rl_c", "Copper Wren (First edition)", "ja", [1])],
+                 "w_d": [line("rl_d", "copper wren (Second edition)", "ja", [1])],
+                 "w_e": [line("rl_e", "Paper Lantern (New edition)", "ja", [1])]}
+        B.name_works(works)
+        self.assertEqual({w: B.work_name(lines) for w, lines in works.items()},
+                         {"w_a": "Lantern Harbor (volumes 101–present)", "w_b": "Lantern Harbor",
+                          "w_c": "Copper Wren (First edition)", "w_d": "copper wren (Second edition)",
+                          "w_e": "Paper Lantern"})
+
+    def test_editions_show_the_label_not_the_title_twice(self):
+        lines = [line("rl_e", "Lantern Harbor (English-language volume list)", "en", [1]),
+                 line("rl_j", "Lantern Harbor (Japanese volume list)", "ja", [1]),
+                 line("rl_s", "Lantern Harbor: Copper Wren", "en", [1], is_main=0)]
+        body = B.work_body("w_a", lines, {}, as_of=AS_OF)
+        self.assertEqual(body["work_name"], "Lantern Harbor")
+        labels = re.findall(r'<li><a href="#[^"]*">([^<]*)</a>', body["editions"])
+        self.assertEqual(labels, ["Japanese · manga · Pub — Japanese volume list",
+                                  "English · manga · Pub — English-language volume list",
+                                  "English · manga · Pub — Lantern Harbor: Copper Wren"])
+
+    def test_structured_data_leaves_out_the_titles_own_labels(self):
+        ja = line("rl_j", "Lantern Harbor (Japanese volume list)", "ja", [1], local_name="カンテラ港")
+        en = line("rl_e", "Lantern Harbor (English-language volume list)", "en", [1])
+        name = B.work_name([ja, en])
+        block = B.work_json_ld("w_a", [ja, en], name, SITE + "w/w_a/")
+        data = json.loads(block[len('<script type="application/ld+json">'):-len("</script>")])
+        self.assertEqual((data["name"], data["alternateName"]), ("Lantern Harbor", ["カンテラ港"]))
+
+    def test_search_finds_a_line_by_its_label_under_the_works_title(self):
+        works = {"w_a": [line("rl_e", "Lantern Harbor (Black chapter)", "en", [1]),
+                         line("rl_x", "Lantern Harbor (White chapter)", "en", [1], is_main=0),
+                         line("rl_f", "Le Port", "fr", [1])]}
+        B.name_works(works)
+        row = B.search_index(works)[0]
+        # the title's own labels are searched, not shown as the work's other names; another market's title is both
+        self.assertEqual(row[1:3], ["Lantern Harbor", "Le Port"])
+        self.assertEqual(row[5], "Lantern Harbor (Black chapter) / Lantern Harbor (White chapter)")
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_search_page_reads_the_search_only_names(self):
+        works = {"w_a": [line("rl_e", "Lantern Harbor (Black chapter)", "en", [1]), line("rl_f", "Le Port", "fr", [1])],
+                 "w_b": [line("rl_b", "Copper Wren", "en", [1], work="w_b")]}
+        B.name_works(works)
+        rows = B.search_index(works)
+        for query in ("black chapter", "Lantern Harbor (Black chapter)", "le port", "lantern"):
+            self.assertEqual(run_search(rows, query, facts=True), [["../w/w_a/", "manga · Le Port"]], query)
+        self.assertEqual(run_search(rows, "manga"), [])              # the media are still not searched
+        # an index written before the sixth column (a cached works.json) still searches
+        self.assertEqual(run_search([r[:5] for r in rows], "le port"), ["../w/w_a/"])
+
+    def test_label_dropped_when_another_line_bears_the_title_whatever_the_label(self):
+        lines = [line("rl_e", "Lantern Harbor (Copper Wren)", "en", [1]), line("rl_f", "lantern harbor", "fr", [1])]
+        self.assertEqual(B.work_name(lines), "Lantern Harbor")
+
+    def test_label_dropped_when_two_lines_carry_two_labels_whatever_they_say(self):
+        lines = [line("rl_e", "Lantern Harbor (Copper Wren)", "en", [1]),
+                 line("rl_x", "Lantern Harbor (Paper Kite)", "en", [1], is_main=0)]
+        self.assertEqual(B.work_name(lines), "Lantern Harbor")
+
+    def test_a_persons_art_books_and_published_works_keep_their_label(self):
+        for label in ("Art books", "Artbooks", "Art book", "Published works"):
+            ln = line("rl_e", "Mori Aki (%s)" % label, "en", [1])
+            ln["titles"] = ["Mori Aki"]
+            self.assertEqual(B.work_name([ln]), "Mori Aki (%s)" % label, label)
+
+    def test_name_guards_reach_the_built_site(self):
+        def tweak(art):
+            db = sqlite3.connect(art)
+            db.executemany("INSERT INTO series (gcd_series_id, name, language, medium, publisher, status, volume_count,"
+                           " dated_count, anilist_id, tome_id, tome_work_id, is_main, author) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+                (4, "Lantern Harbor (volumes 101–present)", "ja", "manga", "P", "ongoing", 1, 0, None, "rl_l", "w_l", 1, None),
+                (5, "Mori Aki (List of volumes)", "ja", "manga", "P", "ongoing", 1, 0, None, "rl_m", "w_m", 1, None),
+                (6, "Copper Wren", "ja", "manga", "P", "ongoing", 1, 0, None, "rl_c", "w_c", 1, "Mori Aki")])
+            db.execute("INSERT INTO volumes (gcd_series_id, volume_number, release_date_raw, tome_id) VALUES (4, 101, '2027-02', 'v_l')")
+            db.commit()
+            db.close()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp, tweak))
+            names = {r[0]: r[1] for r in json.loads((out / "search" / "works.json").read_text(encoding="utf-8"))}
+            self.assertEqual(names["w_l"], "Lantern Harbor (volumes 101–present)")     # another work is "Lantern Harbor"
+            self.assertEqual(names["w_m"], "Mori Aki (List of volumes)")               # an author's name is no title
+
+    def test_every_other_page_uses_the_works_title(self):
+        def tweak(art):
+            db = sqlite3.connect(art)
+            db.execute("UPDATE series SET name='Lantern Harbor (Japanese volume list)', anilist_id=NULL WHERE tome_id='rl_j'")
+            db.execute("UPDATE series SET name='Lantern Harbor (English-language volume list)' WHERE tome_id='rl_e'")
+            db.executescript(REDIRECT)
+            db.commit()
+            db.close()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp, tweak))
+            read = lambda *parts: out.joinpath(*parts).read_text(encoding="utf-8")
+            self.assertIn(">Lantern Harbor 3</a>", read("upcoming", "index.html"))
+            self.assertIn("<title>Lantern Harbor 3 — ", read("upcoming.xml"))
+            self.assertIn('<a href="../w/w_a/">Lantern Harbor</a>', read("missing-anilist", "index.html"))
+            self.assertIn("w_a,Lantern Harbor,", read("missing-anilist", "works.csv"))
+            self.assertIn("<title>OpenTomeDB — Lantern Harbor (moved)</title>", read("w", "w_old", "index.html"))
+            # ... and a list of editions names the edition without a label that is only the list's caption
+            self.assertNotIn("volume list)", read("upcoming.xml"))
+            self.assertIn("<description>Lantern Harbor volume 3, ", read("upcoming.xml"))
+            for page in (("browse", "en.html"), ("browse", "ja.html")):
+                self.assertIn('<a href="../w/w_a/">Lantern Harbor</a>', read(*page), page)
+                self.assertNotIn("volume list)", read(*page), page)
+            pubs = "".join(p.read_text(encoding="utf-8") for p in (out / "publishers").glob("*/index.html"))
+            self.assertIn(">Lantern Harbor</a>", pubs)
+            self.assertNotIn("volume list)", pubs)
+
+    def test_an_edition_keeps_a_label_that_names_it(self):
+        works = {"w_a": [line("rl_j", "Lantern Harbor", "ja", [1]),
+                         line("rl_n", "Lantern Harbor (New edition)", "ja", [1], is_main=0),
+                         line("rl_e", "Lantern Harbor (English release)", "en", [1]),
+                         line("rl_l", "Lantern Harbor (Liste des tomes et des chapitres)", "fr", [1]),
+                         line("rl_o", "Lantern Harbor (Omnibus edition)", "fr", [1], is_main=0),
+                         line("rl_s", "Lantern Harbor: Copper Wren", "en", [1], is_main=0),
+                         line("rl_p", "Paper Lantern (List of volumes)", "en", [1], is_main=0)]}
+        B.name_works(works)
+        self.assertEqual({ln["tome_id"]: B.edition_name(ln) for ln in works["w_a"]},
+                         {"rl_j": "Lantern Harbor", "rl_n": "Lantern Harbor (New edition)", "rl_e": "Lantern Harbor",
+                          "rl_l": "Lantern Harbor", "rl_o": "Lantern Harbor (Omnibus edition)",
+                          "rl_s": "Lantern Harbor: Copper Wren",
+                          "rl_p": "Paper Lantern (List of volumes)"})      # not the work's title: left as it is
+
+    def test_a_caption_stays_when_two_editions_of_a_market_would_read_alike(self):
+        works = {"w_a": [line("rl_v", "Lantern Harbor (List of volumes)", "en", [1]),
+                         line("rl_c", "Lantern Harbor (List of chapters)", "en", [1], is_main=0),
+                         line("rl_n", "Lantern Harbor (List of volumes)", "en", [1], medium="light_novel", is_main=0),
+                         line("rl_j", "Lantern Harbor (Japanese volumes)", "ja", [1]),
+                         line("rl_k", "Lantern Harbor", "ja", [1], is_main=0)]}
+        B.name_works(works)
+        self.assertEqual({ln["tome_id"]: B.edition_name(ln) for ln in works["w_a"]},
+                         {"rl_v": "Lantern Harbor (List of volumes)", "rl_c": "Lantern Harbor (List of chapters)",
+                          "rl_n": "Lantern Harbor",                         # the only light novel edition in English
+                          "rl_j": "Lantern Harbor (Japanese volumes)", "rl_k": "Lantern Harbor"})
+
+    def test_an_edition_named_before_the_works_were_named_keeps_its_name(self):
+        self.assertEqual(B.edition_name(line("rl_e", "Lantern Harbor (List of volumes)", "en", [1])),
+                         "Lantern Harbor (List of volumes)")
+
+    def test_official_titles_read_from_the_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            art = os.path.join(tmp, "art.sqlite")
+            make_artifact(art)
+            db = sqlite3.connect(art)
+            db.execute("UPDATE series SET name='Copper Wren (Print)', tome_work_id='w_b' WHERE gcd_series_id=3")
+            db.commit()
+            self.assertEqual(B.work_name(B.load_works(art)["w_b"]), "Copper Wren (Print)")   # no alias table
+            db.executescript("""CREATE TABLE series_alias (gcd_series_id INTEGER, alias TEXT, language TEXT, kind TEXT);
+                INSERT INTO series_alias VALUES (3, 'Copper Wren (Print)', NULL, 'line'), (3, 'Copper Wren', 'en', 'alias'),
+                                                (3, 'Print', NULL, 'line');""")
+            db.commit()
+            self.assertEqual(B.work_name(B.load_works(art)["w_b"]), "Copper Wren (Print)")   # an alias is not a title
+            db.execute("INSERT INTO series_alias VALUES (3, 'Der Zaunkönig', 'de', 'official'), (3, 'Copper Wren', 'en', 'official')")
+            db.commit()
+            db.close()
+            works = B.load_works(art)
+            self.assertEqual(B.work_name(works["w_b"]), "Copper Wren")
+            self.assertEqual(B.work_name(works["w_a"]), "Lantern Harbor")
+
+    def test_built_page_is_titled_with_the_works_title_everywhere(self):
+        def tweak(art):
+            db = sqlite3.connect(art)
+            db.execute("UPDATE series SET name='Lantern Harbor (Japanese volume list)' WHERE tome_id='rl_j'")
+            db.execute("UPDATE series SET name='Lantern Harbor (English-language volume list)' WHERE tome_id='rl_e'")
+            db.commit()
+            db.close()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp, tweak))
+            html = (out / "w" / "w_a" / "index.html").read_text(encoding="utf-8")
+            head = html[:html.index("</head>")]
+            self.assertIn("<title>Lantern Harbor — volume release dates and ISBNs | OpenTomeDB</title>", head)
+            self.assertIn('<meta name="description" content="Lantern Harbor: manga', head)
+            self.assertIn('<meta property="og:title" content="Lantern Harbor — ', head)
+            self.assertNotIn("volume list)", head)
+            self.assertIn("<h1>Lantern Harbor</h1>", html)
+            rows = json.loads((out / "search" / "works.json").read_text(encoding="utf-8"))
+            self.assertEqual([r[1] for r in rows], ["Lantern Harbor"])
+            self.assertNotIn("volume list)", rows[0][2])                                 # not shown under the title
+            self.assertIn("Lantern Harbor (English-language volume list)", rows[0][5])   # still searchable
+
 
 if __name__ == "__main__":
     unittest.main()
