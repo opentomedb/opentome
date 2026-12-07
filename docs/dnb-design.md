@@ -210,16 +210,26 @@ French Wikipedia article, never a search by name -- and stores on the work, as c
 
 4,385 works with an article -> 4,265 with an item, 1,496 with a German name, 1,268 with a creator's GND id. About 95
 requests on a cold cache (50 titles each, >= 1.1 s apart), none for 28 days after; unreachable, the cache is reused
-and the build goes on with a warning. The names stay claims: they are not `work_title` rows, so no exported alias
+and the build goes on with a warning. A title or a person never answered is counted (pipeline meta
+`wikidata_names:unfetched`), and while that count is not 0 the linker reads no Wikidata name at all: with one work's
+answer missing, a name two works share would look like the other's alone. A line already published through such a
+name keeps shipping meanwhile (`kept`). The names stay claims: they are not `work_title` rows, so no exported alias
 changes.
 
 **The linker** (`dnb_link.link(..., wikidata=True)`; the German JP round asks, the Korean / Chinese round does not)
 reads them as its LAST step, only for a line no title of the catalogue reached. The line links to the work whose item
 carries its title (tier medium, via `wikidata+gnd` or `wikidata+author`) when a creator backs it -- a GND id on the
 line's records (MARC 100/700 `$0 (DE-588)`, `dnb_marc.creator_ids`) is one of the item's creators' ids, or a creator's
-name matches the work's -- and only when exactly one work is backed. A Wikidata name is never an official key, so no
-published line's answer moves. Measured on the lines whose work is known from their ISBNs: such a name reaches 968
-of them and names their work in 967 (the other is a sequel by the same author).
+name matches the work's -- and only when that leaves exactly one work: every work backed by an id, plus the work or
+works sharing the most creator names with the line (the title steps' own rule, `_author_match`). Measured on the
+lines whose work is known from their ISBNs: such a name reaches 968 of them and names their work in 967 (the other
+is a sequel by the same author).
+
+**A published line does not move on Wikidata's word.** A Wikidata name is never an official key, so no answer the
+catalogue's own titles give changes. And a published line this step would now name for ANOTHER work stays under the
+work it shipped with, as if the step had said nothing (`build_dnb.build`; the log names the line and both works):
+Wikidata is anyone's to edit, and an id a consumer stores must not change works on one edit there. Named for the
+work it already ships under, it simply stays.
 
 **Two doubts a title cannot settle.** A line this step placed waits in review instead of shipping
 (`build_dnb.hold_wikidata_placed`, after `name_new_editions`; `build/dnb-review.tsv` names it with its candidate work,
@@ -236,9 +246,15 @@ cases, both measured on the 37 lines the step placed on 2026-12-07, every one of
   were right was the first comic, or the first novel, of its work. So the line never becomes the first line of its
   medium family (comic / novel) in its work, counting the work's lines in every market.
 
-A published line is never sent back, and a person's link is never held (its medium then counts as the work's). An
-unattended build therefore cannot fail the same-name gate through this step, nor ship a novel as a manga under a
-work of novels.
+A published line is never sent back, and a person's link is never held (its medium then counts as the work's). So
+this step never makes two lines of one work, language and medium share a name (the names counted are the library
+lines'; a name a German Wikipedia line carries is a catalogue title, so a set of that name is answered by title and
+never reaches the step), nor ships a novel as a manga under a work of novels.
+
+Two gates can still stop a build over what Wikidata says, and should (they fail closed): "a name newly shared by two
+works" (the step places a set under its own work while ANOTHER work already ships a German line of that name), and
+the ground-truth gate (the step answers a line placed by its ISBNs with another work -- the sign that a name there is
+wrong, which would also misplace held lines). A cached answer is asked again after 28 days.
 
 **The first run, read by hand.** All 37 lines were read against their DNB records before the publish; every one
 names the right work. 27 link by the rule; 3 are the novels DNB files under DDC 741.5 (Kinos Reise, Rosen unter

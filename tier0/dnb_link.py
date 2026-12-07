@@ -174,12 +174,20 @@ class Index:
         self.official_keys = sorted(self.official)
         # the second authority (tier0/wikidata_names.py): the German names of the work's Wikidata item (a German
         # Wikipedia title also without its bracketed '(Manga)'), and its creators' GND ids. Read only by link()'s
-        # last step; never an official key (a published line's answer does not move)
+        # last step; never an official key (no answer the catalogue's own titles give moves)
         self.wikidata = collections.defaultdict(set)
         self.gnd = collections.defaultdict(set)
+        # ... and not at all while the stage left a title or a person of this build unanswered (meta
+        # wikidata_names:unfetched): with one work's answer missing, a name two works share would look like the
+        # other's alone
+        try:
+            self.wikidata_partial = int((db.execute("SELECT value FROM meta WHERE key='wikidata_names:unfetched'")
+                                         .fetchone() or ["0"])[0])
+        except sqlite3.OperationalError:
+            self.wikidata_partial = 0
         for wid, field, v in db.execute("""SELECT entity_id, field, value FROM claim WHERE entity='work'
                                            AND source='wikidata' AND field IN ('wikidata_names','creator_gnd')"""):
-            if wid not in self.name:
+            if wid not in self.name or self.wikidata_partial:
                 continue
             for x in json.loads(v):
                 if field == "creator_gnd":

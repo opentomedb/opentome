@@ -361,5 +361,7 @@ Stage 3d2 (`tier0/wikidata_names.py`) writes three claims on each work whose Eng
 a Wikidata item: source `wikidata`, licence `cc0`, `source_url` the item's page, `via` the wiki whose article led to
 the item (`en` / `fr`), each value a JSON list -- the item id(s), the item's German names (label, aliases, German
 Wikipedia title), and the GND ids (P227) of its authors and illustrators (P50 / P110). The German linker reads the
-last two as its final step (`docs/dnb-design.md`, "The second authority"). Nothing new is exported: the artifact's
-schema, titles and aliases are unchanged, and a line placed this way is an ordinary `dnb` line of its work.
+last two as its final step (`docs/dnb-design.md`, "The second authority"). Pipeline meta `wikidata_names:unfetched`
+is the number of titles and persons Wikidata left unanswered in this build (0 on a complete read; the linker reads
+the names only then). Nothing new is exported: the artifact's schema, meta, titles and aliases are unchanged, and a
+line placed this way is an ordinary `dnb` line of its work.

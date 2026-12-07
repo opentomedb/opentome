@@ -734,7 +734,7 @@ def name_new_editions(lines, W, carried, carried_names=None):
     return named
 
 
-def hold_wikidata_placed(lines, W, idx, carried=None):
+def hold_wikidata_placed(lines, idx, carried=None):
     """A line only the second authority placed (dnb_link.link's Wikidata step) waits in review, where a person
     links it (lines.json link_work), in the two cases a title cannot settle. Both measured 2026-12-07 on the 37
     lines the step placed, every one under the right work:
@@ -748,11 +748,8 @@ def hold_wikidata_placed(lines, W, idx, carried=None):
     larger links; a published line (carried) is never sent back; a person's link (via 'correction') is theirs to
     name, and its medium counts as the work's. -> [keys held]"""
     known = collections.defaultdict(set, {w: set(fams) for w, fams in idx.media.items()})
-    taken, new = set(), []
-    for w in W.values():
-        if w.get("name"):
-            taken.add((w["work"], w.get("medium"), L.fold(w["name"], False)))
-    for ln in lines:
+    taken, new = set(), []          # the library lines' names: a Wikipedia line's name is a title of the catalogue,
+    for ln in lines:                # so a set of that name was answered by title and never reached the step
         if not ln["work"] or ln["role"] not in ("merged", "sibling", "linked", "kept"):
             continue
         if ln["role"] == "linked" and (ln["via"] or "").startswith("wikidata+") and ln["rl_id"] not in (carried or {}):
@@ -815,6 +812,15 @@ def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_i
                       flush=True)
         else:
             ln["truth_work"] = None
+            # the second authority never moves a published line: Wikidata is anyone's to edit, and an id a
+            # consumer stores must not change works on one edit there. For a line that shipped under another
+            # work the step has said nothing -- the answer is the one the titles gave, none, and the 'kept' rule
+            # below keeps the line where it is; said out loud, for a person to look at
+            shipped = (carried or {}).get(ln["rl_id"])
+            if (ln["via"] or "").startswith("wikidata+") and shipped in idx.name and shipped != ln["link_work"]:
+                print("  Wikidata names %s for the published line %s (%s); it stays under %s"
+                      % (ln["link_work"], ln["key"], ln["name"], shipped), flush=True)
+                ln.update(tier="none", link_work=None, candidates=[], via=None)
             ln["role"] = {"high": "linked", "medium": "linked", "low": "review",
                           "ambiguous": "review"}.get(ln["tier"], "unlinked")
             ln["work"] = ln["link_work"] if ln["role"] == "linked" else None
@@ -838,7 +844,7 @@ def build(recs, parents, idx, W, w_isbn, carried=None, link_work=None, carried_i
                     (carried or {}).get(ln["rl_id"]) in idx.name:
                 ln["role"], ln["work"] = "kept", carried[ln["rl_id"]]
     edition_named = name_new_editions(lines, W, carried, carried_names)
-    wikidata_held = hold_wikidata_placed(lines, W, idx, carried)
+    wikidata_held = hold_wikidata_placed(lines, idx, carried)
     stats = {"records": len(recs), "parents_known": len(allparents), "kept_records": len(vols),
              "dropped": dict(sorted(drop.items())), "volume_groups": len(groups),
              "twin_records_merged": len(vols) - len(groups), "boxset_isbns": len(boxset),
@@ -1244,6 +1250,10 @@ def run(dbpath, carry=None):
               % (stats["adopted"], ["%s <- %s" % (t, k) for t, k in stats["adopted_ids"][:6]]), flush=True)
     if stats["edition_named"]:
         print("  new edition lines named with their edition: %s" % stats["edition_named"][:6], flush=True)
+    if idx.wikidata_partial:
+        print("  ::warning::Wikidata left %d title(s) or person(s) unanswered in stage 3d2: no Wikidata name is read "
+              "this build, the second authority places nothing new (published lines keep shipping)"
+              % idx.wikidata_partial, flush=True)
     if stats["wikidata_held"]:
         print("  Wikidata-placed sets held for review (a name the work already has, or a medium it has no line of): %s"
               % stats["wikidata_held"][:12], flush=True)

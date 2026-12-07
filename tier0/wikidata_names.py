@@ -16,8 +16,10 @@ carries its title, when a creator backs it -- by name, or by the library's own i
 
 Polite like the other Wikidata reads (export/wikidata_anilist.py, whose call and cache directory this shares):
 serial, >= 1.1 s apart, 50 titles a request, every answer cached WD_TTL_DAYS. Unreachable: an expired answer is
-reused and a title never answered is a warning -- the stage writes what it has (a published line keeps shipping
-without it, build_dnb's `kept`). WIKIDATA_OFFLINE=1: a miss is an error, never a request.
+reused; a title never answered is a warning, and its count goes to meta `wikidata_names:unfetched`: while it is
+not 0 the German linker reads no Wikidata name at all (with one work's answer missing, a name two works share would
+look like the other's alone) -- a published line keeps shipping without it (build_dnb's `kept`).
+WIKIDATA_OFFLINE=1: a miss is an error, never a request.
 """
 import collections, datetime, hashlib, http.client, json, os, sqlite3, sys, time
 
@@ -208,6 +210,9 @@ def run(db):
                 c.execute("""INSERT OR REPLACE INTO claim (entity, entity_id, field, value, source, source_url,
                              licence, retrieved_at, via) VALUES ('work', ?, ?, ?, ?, ?, ?, ?, ?)""",
                           (w, field, json.dumps(vals, ensure_ascii=False), SRC, url, LICENCE[SRC], NOW, via))
+    # stage 3e reads no Wikidata name while a title or a person of this build is unanswered (dnb_link.Index)
+    c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('wikidata_names:unfetched', ?)",
+              (str(len(unfetched) + len(p_unfetched)),))
     db.commit()
     works = {w for ws in arts.values() for w in ws}
     have = lambda f: len({w for (w, _), p in per.items() if p[f]})

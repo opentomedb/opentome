@@ -747,11 +747,14 @@ eq("the spin-off's own work wins when it exists", L.link(idx, ["One Piece - Hero
 eq("none", L.link(idx, ["Gogo monster"], ["Matsumoto, Taiyō"])[0], "none")
 
 # ---- the second authority (2026-12-07): a name Wikidata gives the work's item, backed by a creator ----------
-eq("creator ids: the GND id of each creator, translators excluded, a name without an id skipped",
+eq("creator ids: the GND id of each creator, translators excluded (by role code, or by the role word alone), a name "
+   "without an id skipped",
    M.creator_ids(rec("1", ("100", [("a", "Mori, Aki"), ("0", "(DE-588)118999001"), ("0", "(DE-101)118999001"), ("4", "aut")]),
                      ("700", [("a", "Wren, Copper"), ("4", "art")]),
                      ("700", [("a", "Konparu, Tomoko"), ("0", "(DE-588)118999009"), ("4", "trl")]),
-                     ("700", [("a", "Ito, Sei"), ("0", "(DE-588)11899900X")]))), ["118999001", "11899900X"])
+                     ("700", [("a", "Ito, Sei"), ("0", "(DE-588)11899900X")]),
+                     ("700", [("a", "Lektor, Lea"), ("0", "(DE-588)118999008"), ("e", "Übersetzerin")]))),
+   ["118999001", "11899900X"])
 catw = sqlite3.connect(":memory:")
 catw.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
 for wid, title, who in (("w_lh", "Lantern Harbor", "Aki Mori"), ("w_lh2", "Lantern Harbor: Low Tide", "Aki Mori"),
@@ -841,22 +844,28 @@ ed, _, _ = B.build(dict(wd_set("1391000000", 3, 100), **wd_set("1393000000", 2, 
 eq("an edition of its own is named for it and links beside the regular set",
    {ln["key"]: (ln["role"], ln["name"]) for ln in ed},
    {BIG: ("linked", "Der Zaunkönig"), "dnb:1393000000": ("linked", "Der Zaunkönig – Perfect Edition")})
-catw.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) "
-             "VALUES('rl_wz','w_cw','manga','DE','de',?,?)", (T, T))
-catw.execute("INSERT INTO claim VALUES('release_line','rl_wz','line_name','Der Zaunkönig','wikipedia',NULL,'facts_only',?,'')", (T,))
+# a published line never moves on the second authority's word (Wikidata is anyone's to edit): where it shipped
+# under another work it stays there, as if the step had said nothing
+big_rl = next(ln["rl_id"] for ln in tw if ln["key"] == BIG)
+moved = B.build(twins, {}, idw, {}, {}, carried={big_rl: "w_kq", small_rl: "w_kq"})[0]
+eq("published under another work, a line Wikidata now names for this one stays where it shipped",
+   state(moved), {BIG: ("kept", "w_kq", None), SMALL: ("kept", "w_kq", None)})
+eq("... recorded as the linker's answer was before the step: none",
+   {(ln["tier"], ln["link_work"], tuple(ln["candidates"])) for ln in moved}, {("none", None, ())})
+
+# while stage 3d2 left a title unanswered this build, no Wikidata name is read at all: with one work's answer
+# missing, a name two works share would look like the other's alone
+catw.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('wikidata_names:unfetched','2')")
 catw.commit()
-Wz, wz_isbn = B.wiki_lines(catw)
-tw4, _, _ = B.build(wd_set("1391000000", 3, 100), {}, idw, Wz, wz_isbn)
-eq("the work's Wikipedia line already carries the name (no ISBN in common): the set waits in review",
-   state(tw4), {BIG: ("review", None, "wikidata+gnd, name taken")})
-catw.execute("UPDATE release_line SET medium='light_novel' WHERE id='rl_wz'")
+idp = L.Index(catw)
+eq("an incomplete read of Wikidata places nothing", L.link(idp, ["Der Zaunkönig"], ["Wren, C."], gnd=["118999002"], wikidata=True)[0],
+   "none")
+eq("... and a line published through such a name keeps shipping",
+   state(B.build(wd_set("1391000000", 3, 100), {}, idp, {}, {}, carried={big_rl: "w_cw"})[0]), {BIG: ("kept", "w_cw", None)})
+catw.execute("UPDATE meta SET value='0' WHERE key='wikidata_names:unfetched'")
 catw.commit()
-Wz, wz_isbn = B.wiki_lines(catw)
-eq("a line of another medium does not take the name", state(B.build(wd_set("1391000000", 3, 100), {}, idw, Wz, wz_isbn)[0]),
-   {BIG: ("linked", "w_cw", "wikidata+gnd")})
-catw.execute("DELETE FROM release_line WHERE id='rl_wz'")
-catw.execute("DELETE FROM claim WHERE entity='release_line' AND entity_id='rl_wz'")
-catw.commit()
+eq("... a complete read is read again",
+   L.link(L.Index(catw), ["Der Zaunkönig"], ["Wren, C."], gnd=["118999002"], wikidata=True)[:2], ("medium", "w_cw"))
 
 # ... nor the first line of a medium family (comic / novel) its work has no line of: DNB files some novel series under
 # the comics class (DDC 741.5), and the record then reads manga

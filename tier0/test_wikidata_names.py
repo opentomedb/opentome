@@ -183,6 +183,19 @@ eq("a rerun replaces: the same rows, nothing left from before",
 eq("no claim from another source is touched",
    db.execute("SELECT COUNT(*) FROM claim WHERE source='wikipedia'").fetchone()[0], 6)
 
+# ---- an incomplete read is recorded: stage 3e reads no Wikidata name while a title of this build is unanswered ----
+unanswered = lambda: db.execute("SELECT value FROM meta WHERE key='wikidata_names:unfetched'").fetchone()
+eq("a complete run records that nothing is unanswered", unanswered(), ("0",))
+for name in os.listdir(_CACHE):
+    os.remove(os.path.join(_CACHE, name))
+N.WA._wd_call = down
+partial = N.run(db)
+eq("unreachable on a cold cache: the number of unanswered titles is recorded",
+   (partial["unfetched"] > 0, unanswered()), (True, (str(partial["unfetched"]),)))
+N.WA._wd_call = fake_call
+N.run(db)
+eq("... and cleared by the next complete run", unanswered(), ("0",))
+
 if FAILS:
     print("FAILED:", FAILS)
     sys.exit(1)
