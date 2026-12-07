@@ -42,7 +42,10 @@
     });
   }
   fetch('works.json').then(function (r) { return r.json(); }).then(function (rows) {
-    data = rows.map(function (w) { return w.concat([fold(w.slice(1, 4).join(' ')), fold(w[1])]); });
+    // a row: id, name, other names, author, media, names that are searched and not shown
+    data = rows.map(function (w) {
+      return w.slice(0, 5).concat([fold(w.slice(1, 4).join(' ') + ' ' + (w[5] || '')), fold(w[1])]);
+    });
     var q = new URLSearchParams(location.search).get('q');
     if (q) input.value = q;
     run();

@@ -452,14 +452,16 @@ def counts_table(lines, groups):
             f'<tbody>{"".join(body)}</tbody><tfoot>{foot}</tfoot></table></div>')
 
 
-def browse_rows(rows, show_market):
-    out = []
+def browse_rows(rows, show_market, listed=None):
+    """listed: {line id: edition_name} -- the name a row shows; the row's own name without it."""
+    out, listed = [], listed or {}
     for r in rows:
         anilist = (f'<a href="https://anilist.co/manga/{r["anilist_id"]}">{r["anilist_id"]}</a>'
                    if r["anilist_id"] else "")
         market = f"<td>{e(market_name(r['language']))}</td>" if show_market else ""
-        name = (f'<a href="../w/{e(r["tome_work_id"])}/">{e(r["name"])}</a>' if r["tome_work_id"]
-                else e(r["name"]))
+        shown = listed.get(r["tome_id"]) or r["name"]
+        name = (f'<a href="../w/{e(r["tome_work_id"])}/">{e(shown)}</a>' if r["tome_work_id"]
+                else e(shown))
         out.append(
             f"<tr><td>{name}</td>{market}<td>{e(medium_name(r['medium']))}</td>"
             f"<td>{r['volume_count']}</td><td>{r['dated_count']}</td>"
@@ -680,9 +682,36 @@ def name_works(works):
     for w, lines in works.items():
         if alone[w] and shown[alone[w].casefold()] > 1:
             names[w] = _lead_name(lines)
+        # ... and each line the name a list of editions shows it under (edition_name): without a label that is
+        # only the list's caption, unless two editions of one market and medium would then read alike
+        short = {}
+        for ln in lines:
+            base, label = split_label(ln["name"])
+            if label and base.casefold() == names[w].casefold() and _says_nothing(label):
+                short[ln["tome_id"]] = base
+        taken = Counter((ln["language"], ln["medium"], short.get(ln["tome_id"], ln["name"]).casefold()) for ln in lines)
         for ln in lines:
             ln["work"] = names[w]
+            name = short.get(ln["tome_id"], ln["name"])
+            ln["listed"] = name if taken[(ln["language"], ln["medium"], name.casefold())] == 1 else ln["name"]
     return works
+
+
+_ONLY_CAPTION = re.compile(r"\b(?:lists?|listes?|of|des|de|and|et|the|volumes?|tomes?|chapters?|chapitres?|releases?"
+                           r"|english|japanese|french|german|language)\b", re.I)
+
+
+def _says_nothing(label):
+    """A label that is only a list's caption or its market ("English-language volume list", "Liste des tomes et
+    des chapitres", "English release"): it tells an edition from another no better than the market column beside
+    it. "New edition", "Omnibus edition" or "Black chapter" name an edition and are not this."""
+    return not re.sub(r"[\W_]+", "", _ONLY_CAPTION.sub("", label))
+
+
+def edition_name(ln):
+    """A line's name in a list of editions (the browse tables, a publisher's page, the feed): name_works' `listed`,
+    the line's own name before the works were named."""
+    return ln.get("listed") or ln["name"]
 
 
 def work_name(lines):
@@ -1061,13 +1090,17 @@ def work_json_ld(work_id, lines, name, url):
 
 
 def search_index(works):
-    """[[work_id, display name, other names " / ", author, media ", "]] sorted by display name: every line's
-    name and the Japanese title are searchable; the media are shown, not searched."""
+    """[[work_id, display name, other names " / ", author, media ", ", search-only names " / "]] sorted by display
+    name: every line's name and the Japanese title are searchable; the media are shown, not searched. A line
+    named "<the work's title> (label)" is searched and not shown: under the title it reads as the title again."""
     rows = []
     for work_id, lines in works.items():
         name = work_name(lines)
-        rows.append([work_id, name, " / ".join(other_names(lines, name)), work_author(lines),
-                     ", ".join(medium_name(m) for m in media_of(ln["medium"] for ln in lines))])
+        others = other_names(lines, name)
+        shown = [n for n in others if _own_part(n, name) == n]
+        rows.append([work_id, name, " / ".join(shown), work_author(lines),
+                     ", ".join(medium_name(m) for m in media_of(ln["medium"] for ln in lines)),
+                     " / ".join(n for n in others if n not in shown)])
     return sorted(rows, key=lambda r: (r[1].casefold(), r[0]))
 
 
@@ -1082,7 +1115,7 @@ def upcoming_items(works, as_of):
                     items.append({"date": v["date"], "work_id": work_id, "work": name, "line": ln["tome_id"],
                                   "volume": v["tome_id"] or f"{ln['tome_id']}-{v['number']}",
                                   "number": v["number"], "language": ln["language"], "medium": ln["medium"],
-                                  "publisher": ln["publisher"] or "", "line_name": ln["name"]})
+                                  "publisher": ln["publisher"] or "", "line_name": edition_name(ln)})
     return sorted(items, key=lambda i: (i["date"], i["work"].casefold(), i["number"]))
 
 
@@ -1191,7 +1224,7 @@ def _publisher_list(editions, as_of, wrap=True, show_medium=True):
                              f'latest dated {s["latest"][0]}, {s["latest"][1]}' if s["latest"] else "",
                              f'next {s["next"][0]}, {s["next"][1]}' if s["next"] else "",
                              ln["status"] or "") if x]
-        rows.append(f'<li><a href="../../w/{e(work_id)}/#{e(ln["tome_id"] or "")}">{e(ln["name"])}</a>'
+        rows.append(f'<li><a href="../../w/{e(work_id)}/#{e(ln["tome_id"] or "")}">{e(edition_name(ln))}</a>'
                     f'<span class="ed-facts">{e(" · ".join(facts))}</span></li>')
     ul = f'<ul>{"".join(rows)}</ul>'
     return f'<section class="editions">{ul}</section>' if wrap else ul
@@ -1299,7 +1332,9 @@ def build(db_path, manifest_path, out_dir, sources=None):
         description="Every published build of the OpenTome catalogue, newest first.",
         entries=changelog_html(entries), **common))
 
-    # browse
+    # browse: one row per edition, under the name a list of editions shows it (edition_name)
+    works = load_works(db_path)
+    listed = {ln["tome_id"]: edition_name(ln) for wlines in works.values() for ln in wlines}
     index_rows = []
     for code, rows in groups:
         fname = f"{code}.html"
@@ -1327,7 +1362,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
                 description=f"{heading} in the OpenTome catalogue: {lede[0].lower()}{lede[1:]}",
                 wide=True, market=e(heading), lede=e(lede), media_nav=medium_links(media, m, href),
                 market_head="<th><button type=\"button\">Market</button></th>" if code == "other" else "",
-                rows=browse_rows(srows, show_market=(code == "other")),
+                rows=browse_rows(srows, show_market=(code == "other"), listed=listed),
                 **common))
         index_rows.append(
             f'<tr><td><a href="{e(fname)}">{e(label)}</a>{e(sub)}'
@@ -1340,7 +1375,6 @@ def build(db_path, manifest_path, out_dir, sources=None):
         **common))
 
     # one page per work; listed as a count, not file by file
-    works = load_works(db_path)
     pubs = publisher_groups(works)
     slugs = publisher_slugs(n for g in pubs.values() for n in [g["name"]] + g["spellings"])
     n_work_pages = 0
