@@ -479,6 +479,14 @@ def run():
     eq("full-width subtitle kept", local_title("男女の友情は成立する?（いや、しないっ!!）"),
        "男女の友情は成立する?（いや、しないっ!!）")
     eq("plain title unchanged", local_title("Princesse Mononoké"), "Princesse Mononoké")
+    # a Japanese list article ("<title>の漫画エピソード一覧", "the list of <title>'s manga episodes"): opentome-2026-12-07
+    # showed five lines under such a name, two of the best-known series among them
+    for raw, want in (("カンテラ港の漫画エピソード一覧", "カンテラ港"), ("カンテラ港のエピソード一覧", "カンテラ港"),
+                      ("カンテラ港シリーズの作品一覧", "カンテラ港シリーズ"), ("カンテラ港の単行本一覧", "カンテラ港"),
+                      ("カンテラ13の一覧", "カンテラ13"), ("カンテラ港の漫画エピソード一覧 (漫画)", "カンテラ港")):
+        eq("ja list article -> the title: " + raw, local_title(raw), want)
+    for raw in ("一覧表の男", "カンテラ一覧", "森の一覧と港", "の一覧"):
+        eq("ja title that is no list article is unchanged: " + raw, local_title(raw), raw)
     eq("markup is not a title", local_title("{{nihongo|X}}"), None)
     eq("empty is None", local_title(""), None)
 

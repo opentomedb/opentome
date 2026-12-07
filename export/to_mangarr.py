@@ -532,6 +532,9 @@ _CONTRACTED_ARTICLE = CONTRACTED_ARTICLE
 # itself -- every one measured was ("オトメン（乙男）", "神統記（テオゴニア）",
 # "男女の友情は成立する?（いや、しないっ!!）"), so it is never stripped.
 _TRAILING_QUALIFIER = re.compile(r"\s+\([^()]*\)\s*$")
+# A Japanese list article: "<title>の漫画エピソード一覧" ("the list of <title>'s manga episodes"), "<title>の作品一覧".
+# opentome-2026-12-07 named five Japanese lines after one (Doraemon, Case Closed, Golgo 13, The Idolmaster x2).
+_JA_LIST_ARTICLE = re.compile(r"^(?P<t>.+)の(?:漫画|小説)?(?:エピソード|作品|単行本|各話|書籍)?一覧$")
 
 
 def local_title(raw):
@@ -545,6 +548,9 @@ def local_title(raw):
         raw = _CONTRACTED_ARTICLE.get((m.group("art") or "").lower(), "") + m.group("t")
     t = work_title(raw)
     t = _TRAILING_QUALIFIER.sub("", t).strip()
+    m = _JA_LIST_ARTICLE.match(t)
+    if m:
+        t = m.group("t").strip()
     if not t or MARKUP_TITLE_RE.search(t):
         return None
     return t
