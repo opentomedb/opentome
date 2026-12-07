@@ -101,6 +101,14 @@ for n, y, want in (("Bd. 22.2021", "2021", ("22", "int", "245nyear")), ("Volume 
                    ("4.2007 - 20.2010", "2010", (None, "none", None))):    # a range of two such tokens: no number
     r = rec("1", ("245", [("a", "Kaikan phrase"), ("n", n)]), year=y)
     eq("245$n %r (008 year %s)" % (n, y), M.volume_number(r), want)
+# 2026-12-07: 245$n "N (YYYY)" -- Egmont's print records (Color of happiness '8 (2021)', Atelier of witch hat '8 (2021)',
+# Ameiro paradox '5 (2021)', Detektiv Conan 'Bd.99 (2021)'). Unread, the print record recovered for a published volume was
+# "unnumbered" and pushed out the e-book that numbered it: the volume flipped out and back on alternate publishes.
+for n, y, want in (("8 (2021)", "2021", ("8", "int", "245nyear")), ("Bd.99 (2021)", "2021", ("99", "int", "245nyear")),
+                   ("5 (2021)", "2022", ("5", "int", "245nyear")),            # one year off
+                   ("8 (2021)", "2015", (None, "none", None))):               # not this record's year
+    r = rec("1", ("245", [("a", "Color of happiness"), ("n", n)]), year=y)
+    eq("245$n %r (008 year %s)" % (n, y), M.volume_number(r), want)
 eq("245$n '1.2' stays a decimal", M.volume_number(rec("1", ("245", [("a", "X"), ("n", "1.2")]))), ("1.2", "decimal", "245n"))
 # 245$n a placeholder, the number in 245$p, sometimes starred (Venus capriccio, Mysterious honey, Poison city, Marriage toxin)
 for p, want in ((" *3.*", "3"), ("*Bd. 2.", "2"), ("1*", "1"), ("*Vol. 2", "2"), ("4", "4")):

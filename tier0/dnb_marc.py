@@ -272,13 +272,13 @@ def volume_number(r):
         if m:
             return str(int(m.group(1))), "int", "245b"
     # 2026-12-04 (gap round): two shapes no rule above reads, tried only when nothing else numbers the record
-    # (so no record numbered before changes). 245$n "N.YYYY" -- the number, then the record's own year: Noragami
+    # (so no record numbered before changes). 245$n "N.YYYY" or "N (YYYY)" -- the number, then the record's own year: Noragami
     # 'Bd. 22.2021', SHY 'Volume 1.2021' .. 'Volume 14.2023', Kaikan phrase '1.2004' .. '10.2007' (79 cached
     # records, counts that run on across years; the year is 008's or one off)
     y = year(r)
     for n in reversed(subs(r, "245", "n")):
         m = _N_YEAR.match(clean(n).split(" / ")[0].strip())
-        if m and y and abs(int(m.group(2)) - int(y)) <= 1:
+        if m and y and abs(int(m.group(2) or m.group(3)) - int(y)) <= 1:
             return str(int(m.group(1))), "int", "245nyear"
     # 245$n a placeholder ('[...]') and the number in $p, sometimes starred: '*3.*', '*Bd. 2.', '1*', '*Vol. 2', '4'
     # (Venus capriccio, Mysterious honey, Poison city, Detektiv Conan, Marriage toxin). $p is the part's title
@@ -292,7 +292,8 @@ def volume_number(r):
     return None, "none", None
 
 
-_N_YEAR = re.compile(r"^\[?\s*(?:" + _NUM_WORD + r"\s*)?(\d{1,3})\s*\.\s*((?:19|20)\d\d)\s*\.?\s*\]?$", re.I)
+_N_YEAR = re.compile(r"^\[?\s*(?:" + _NUM_WORD + r"\s*)?(\d{1,3})\s*(?:\.\s*((?:19|20)\d\d)|\(\s*((?:19|20)\d\d)\s*\))"
+                     r"\s*\.?\s*\]?$", re.I)   # 'N.YYYY', and 'N (YYYY)' (2026-12-07: Egmont '8 (2021)', 'Bd.99 (2021)')
 _P_NUM = re.compile(r"^\[?\s*(?:" + _NUM_WORD + r"\s*)?(\d{1,3})\s*\.?\s*\]?$", re.I)
 
 
