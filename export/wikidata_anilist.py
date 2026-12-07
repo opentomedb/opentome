@@ -166,7 +166,9 @@ def _wd_put(site, title, value):
 
 def _wd_request(site, titles, retries=4):
     q = urllib.parse.urlencode({"action": "wbgetentities", "sites": site, "titles": "|".join(titles),
-                                "props": "claims|sitelinks", "sitefilter": site, "format": "json", "maxlag": "5"})
+                                "props": "claims|sitelinks", "sitefilter": site, "format": "json"})
+    # no maxlag: on Wikidata it counts the query service's lag (minutes to hours), refusing every read; it is meant
+    # for edits, and these are serial reads, MIN_INTERVAL apart, cached WD_TTL_DAYS (CI 2026-12-06)
     delay = 2.0
     for attempt in range(retries):
         wait = MIN_INTERVAL - (time.time() - _last[0])
@@ -187,9 +189,6 @@ def _wd_request(site, titles, retries=4):
                 time.sleep(delay); delay *= 2
                 continue
             raise
-        if (d.get("error") or {}).get("code") == "maxlag" and attempt < retries - 1:
-            time.sleep(delay); delay *= 2
-            continue
         if d.get("error"):
             raise RuntimeError("Wikidata: %s" % d["error"].get("info"))
         return d

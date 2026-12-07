@@ -338,6 +338,6 @@ written out); its start year within 1 of the work's; its volume count, when it h
 count of that format; the id on no other work and claimed by no second work. Never replaces an id. Meta
 `anilist_wikidata` maps each line it bound to its item (`{"rl_...": "Q..."}`); build/wikidata-anilist.tsv lists every
 offered line with its verdict. Wikidata answers are cached 28 days, AniList entries per id. Wikidata unreachable
-(network errors and 429/503/maxlag are retried first): an expired answer is reused, and while any title stays
+(network errors and 429/503 are retried first; no maxlag, which on Wikidata counts the query service lag): an expired answer is reused, and while any title stays
 unanswered a passing line binds only the id the last published artifact gave it (verdict `partial` otherwise),
 since the "offered to two works" count is incomplete.

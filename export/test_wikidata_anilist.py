@@ -174,6 +174,23 @@ class Unreachable(unittest.TestCase):
         self.assertEqual(found.get(("enwiki", "Kuro Old")), {"qid": "Q9", "p8731": [["990", "normal"]]})
         self.assertEqual(unfetched, {("enwiki", "Kuro Never")})
 
+    def test_a_lagged_query_service_does_not_block_a_read(self):
+        # CI 2026-12-06: with maxlag=5 every read was refused ("Waiting for wdqs1011: 409 seconds lagged"); the query
+        # service's lag counts toward maxlag on Wikidata, and maxlag is for edits, not ~9 cached reads a month.
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def wikidata(req, timeout=None):
+            if "maxlag=" in req.full_url:
+                return Resp(b'{"error": {"code": "maxlag", "info": "Waiting for wdqs1011: 409 seconds lagged."}}')
+            return Resp(b'{"entities": {}}')
+        W.urllib.request.urlopen = wikidata
+        self.assertEqual(W._wd_request("enwiki", ["Kuro Files"]), {"entities": {}})
+
     def test_a_network_error_is_retried(self):
         calls = []
 
