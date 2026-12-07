@@ -43,7 +43,7 @@ def main(root):
     for page in pages:
         p = Links()
         p.feed(page.read_text(encoding="utf-8"))
-        if not p.title.startswith("OpenTomeDB"):
+        if "OpenTomeDB" not in p.title:      # a work page leads with the work's name
             untitled.append(f"{page.relative_to(root)}: title {p.title!r}")
         for href in p.links:
             parts = urlsplit(href)
