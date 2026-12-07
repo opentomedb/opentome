@@ -267,6 +267,60 @@ ORDER_CASES = [
 ]
 
 
+# ---- two articles give one volume different days: the line's own order between them (2026-12-07) -----------
+# On the pipeline db that day 8 volumes had a pick the line refuted while another article's day fitted, each one
+# right when looked up (Touring After the Apocalypse ja 10, Yu-Gi-Oh! GX en 9, Ace of Diamond ja 11 ...).
+_SWAPPED = [("1", [("wikipedia", "en", "2006-12-12"), ("wikipedia", "fr", "2006-04-12")]),
+            ("2", [("wikipedia", "en", "2006-04-12"), ("wikipedia", "fr", "2006-12-12")]),
+            ("3", [("wikipedia", "en", "2007-08-11")])]
+_CROSSED = [("1", [("wikipedia", "en", "2020-08-01")]),
+            ("2", [("wikipedia", "en", "2020-05-01"), ("wikipedia", "fr", "2020-09-15")]),
+            ("3", [("wikipedia", "en", "2020-10-01"), ("wikipedia", "fr", "2020-08-20")]),
+            ("4", [("wikipedia", "en", "2020-09-01")])]
+ORDER_CASES += [
+    ("the first article's day precedes the volume before it, the other article's fits: the line decides",
+     [("9", [("wikipedia", "en", "2026-06-26")]),
+      ("10", [("wikipedia", "en", "2026-01-27"), ("wikipedia", "fr", "2027-01-27")])], "10", ("2027-01-27", "line_order")),
+    ("the first article's day fits: it stands",
+     [("9", [("wikipedia", "en", "2026-06-26")]),
+      ("10", [("wikipedia", "en", "2026-08-27"), ("wikipedia", "fr", "2027-01-27")])], "10", ("2026-08-27", "conflict")),
+    ("both articles' days are out of order: precedence stands",
+     [("9", [("wikipedia", "en", "2026-06-26")]),
+      ("10", [("wikipedia", "en", "2026-01-27"), ("wikipedia", "fr", "2025-01-27")])], "10", ("2026-01-27", "conflict")),
+    ("no dated neighbour: nothing refutes the first article",
+     [("10", [("wikipedia", "en", "2026-01-27"), ("wikipedia", "fr", "2027-01-27")])], "10", ("2026-01-27", "conflict")),
+    ("one article swapped two volumes' days: the first takes the other article's",
+     _SWAPPED, "1", ("2006-04-12", "line_order")),
+    ("one article swapped two volumes' days: so does the second",
+     _SWAPPED, "2", ("2006-12-12", "line_order")),
+    ("a day cited to the publisher is an article's row too: out of order, the article's own day fits",
+     [("8", [("wikipedia", "en", "2012-01-03")]),
+      ("9", [("publisher", "en", "2011-06-03"), ("wikipedia", "en", "2012-08-07")])], "9", ("2012-08-07", "line_order")),
+    ("a day a library month backs is out of order and the other article's fits: the line decides",
+     [("10", [("wikipedia", "en", "2008-04-17")]),
+      ("11", [("publisher", "en", "2008-07-17"), ("wikipedia", "fr", "2017-05-03"), ("openbd", "", "2017-05")]),
+      ("12", [("wikipedia", "en", "2008-09-17")])], "11", ("2008-07-17", "line_order")),
+    ("an earlier 'first printing' is decades before the volume ahead of it: the day both others give fits",
+     [("9", [("wikipedia", "en", "2018-05-09")]),
+      ("10", [("wikipedia", "en", "1995-07-28"), ("publisher", "en", "2018-11-09"), ("wikipedia", "fr", "2018-11-09")]),
+      ("11", [("wikipedia", "en", "2019-05-09")])], "10", ("2018-11-09", "line_order")),
+    ("a library's day is not an article's: it does not replace the pick",
+     [("9", [("wikipedia", "en", "2026-06-26")]),
+      ("10", [("wikipedia", "en", "2026-01-27"), ("openlibrary", "", "2027-01-27")])], "10", ("2026-01-27", "conflict")),
+    ("the same day as the volume after it fits (two volumes out together)",
+     [("1", [("wikipedia", "en", "2009-07-29"), ("wikipedia", "fr", "2009-05-29")]),
+      ("2", [("wikipedia", "en", "2009-05-29")])], "1", ("2009-05-29", "line_order")),
+    ("a special is not put in order",
+     [("9", [("wikipedia", "en", "2026-06-26")]),
+      ("9.5", [("wikipedia", "en", "2026-01-27"), ("wikipedia", "fr", "2027-01-27")])], "9.5", ("2026-01-27", "conflict")),
+    # 2 fits between 1 and the day 3 had, 3 between the day 2 had and 4 -- but not next to each other
+    ("two neighbours whose new days would be out of order with each other: the first keeps its pick",
+     _CROSSED, "2", ("2020-05-01", "conflict")),
+    ("two neighbours whose new days would be out of order with each other: so does the second",
+     _CROSSED, "3", ("2020-10-01", "semantic_variance")),
+]
+
+
 def run_line_order():
     fails = 0
     for i, (name, vols, target, want) in enumerate(ORDER_CASES):

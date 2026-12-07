@@ -171,8 +171,19 @@ def line_order(c, vid, picked, claims, dated):
     dated: {volume id: resolved release date}. Whole-numbered volumes only; a month-dated neighbour is passed over."""
     days, months = _days_months(claims)
     aside = [d for d in days if not _next_to(d, months)]
+    refuted = _out_of_order(c, vid, dated)
+    if not aside or not refuted:
+        return None
+    fits = [d for d in aside if not refuted(d[0])]
+    return pick(fits) if refuted(picked) and fits else None
+
+
+def _out_of_order(c, vid, dated):
+    """-> a test of a day against the line of a whole-numbered volume: True when it is earlier than the day-dated
+    volume before it or later than the one after (the same day fits: two volumes out together). None for a
+    special. dated: {volume id: resolved release date}; a month-dated neighbour is passed over."""
     row = c.execute("SELECT release_line_id, number FROM volume WHERE id=?", (vid,)).fetchone()
-    if not aside or not row or not str(row[1]).isdigit():
+    if not row or not str(row[1]).isdigit():
         return None
     before = after = None
     for oid, num in c.execute("SELECT id, number FROM volume WHERE release_line_id=?", (row[0],)).fetchall():
@@ -184,11 +195,27 @@ def line_order(c, vid, picked, claims, dated):
             before = (n, d)
         if n > int(row[1]) and (after is None or n < after[0]):
             after = (n, d)
+    return lambda d: bool((before and d < before[1]) or (after and d > after[1]))
 
-    def refuted(d):
-        return bool((before and d < before[1]) or (after and d > after[1]))
-    fits = [d for d in aside if not refuted(d[0])]
-    return pick(fits) if refuted(picked) and fits else None
+
+# Both are an article's row: `publisher` is the day an article typed with a citation to the publisher's page
+# (schema/load.py) -- nobody fetched the publisher.
+ARTICLE_SOURCES = ("wikipedia", "publisher")
+
+
+def article_order(c, vid, picked, claims, dated):
+    """Two articles give one volume different days and the pick is the one the line's own order refutes (earlier
+    than the day-dated volume before it, or later than the one after) while another article's day is not ->
+    that claim, else None. Touring After the Apocalypse vol 10 (2026-12-07): the English article says 2026-01-27,
+    five months before volume 9, the French one 2027-01-27. Whatever rule made the pick: a 'first printing'
+    decades before its neighbours, a day a library month backs (the library's record is another book's). A
+    library's own day is no candidate -- only another article's row."""
+    refuted = _out_of_order(c, vid, dated)
+    if len(picked) != 10 or not refuted or not refuted(picked):
+        return None
+    fits = [cl for cl in claims if len(cl[0]) == 10 and cl[1] in ARTICLE_SOURCES and cl[0] != picked
+            and not refuted(cl[0])]
+    return pick(fits) if fits else None
 
 
 def pick_date(claims):
@@ -280,7 +307,7 @@ def resolve(db, verbose=False):
     def label(cl):
         return cl[1] + ("@" + cl[2] if cl[2] else "")
 
-    out, stats, adjacent = [], {}, []
+    out, stats, adjacent, disputed = [], {}, [], []
     for (e, eid, f), claims in groups.items():
         if (e, eid, f) in ov:
             out.append((e, eid, f, ov[(e, eid, f)], 1.0, "manual_override", 1, 1, None))
@@ -317,6 +344,8 @@ def resolve(db, verbose=False):
                 # (krcn-design §12: LoC and BnF years follow the same rule; enrich_bnf writes no
                 # dates, so no existing French resolution moves)
                 best = pick([cl for cl in claims if len(cl[0]) > 4])
+            if e == "volume":
+                disputed.append((len(out), claims))
             n_agree = sum(1 for v, _, _ in claims if v == best[0])
             if rule is None and n_agree > 1 and basis in ("conflict", "escalated", "minor_variance") \
                     and n_agree > max(sum(1 for v, _, _ in claims if v == o) for o in vals if o != best[0]):
@@ -339,6 +368,23 @@ def resolve(db, verbose=False):
             out[i] = (e, eid, f, alt[0], conf, "line_order", sum(1 for cl in claims if cl[0] == alt[0]), n_src, note)
             stats["adjacent_month"] -= 1
             stats["line_order"] = stats.get("line_order", 0) + 1
+            dated[eid] = alt[0]
+    # ... and between two articles' days (article_order). Every volume is judged against the line as it stands
+    # here; a change that is out of order once its neighbours have changed too is undone
+    moved = {}
+    for i, claims in disputed:
+        e, eid, f, v, conf, basis, _, n_src, note = out[i]
+        alt = article_order(c, eid, v, claims, dated)
+        if alt:
+            moved[i] = (out[i], claims, alt[0])
+    after = dict(dated, **{out[i][1]: day for i, (_, _, day) in moved.items()})
+    for i, (was, claims, day) in moved.items():
+        e, eid, f, v, conf, basis, _, n_src, note = was
+        if _out_of_order(c, eid, after)(day):
+            continue
+        out[i] = (e, eid, f, day, conf, "line_order", sum(1 for cl in claims if cl[0] == day), n_src, note)
+        stats[basis] -= 1
+        stats["line_order"] = stats.get("line_order", 0) + 1
     c.executemany("""INSERT OR REPLACE INTO resolution
         (entity,entity_id,field,value,confidence,basis,n_agree,n_sources,notes)
         VALUES(?,?,?,?,?,?,?,?,?)""", out)
