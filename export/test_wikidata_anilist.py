@@ -212,6 +212,19 @@ class Unreachable(unittest.TestCase):
         self.assertEqual(W._wd_request("enwiki", ["Kuro Files"]), {"entities": {}})
         self.assertEqual(len(calls), 3)
 
+    def test_a_title_answered_under_another_name_is_cached(self):
+        # review 2026-12-06: such a title has no item for us (never guessed), but it was re-asked every build and,
+        # with Wikidata down, counted as never answered
+        W._wd_request = lambda site, titles: {"entities": {"Q5": {"id": "Q5", "claims": {},
+                                                                  "sitelinks": {"enwiki": {"title": "Kuro Renamed"}}}}}
+        none = {"qid": None, "p8731": []}
+        self.assertEqual(W.fetch_items([("enwiki", "Kuro renamed")])[0], {("enwiki", "Kuro renamed"): none})
+
+        def down(site, titles):
+            raise urllib.error.URLError("down")
+        W._wd_request = down
+        self.assertEqual(W.fetch_items([("enwiki", "Kuro renamed")]), ({("enwiki", "Kuro renamed"): none}, set()))
+
 
 class Fetch(unittest.TestCase):
     """Review 2026-12-06: AniList's answer for a batch of ids. An id a clean answer leaves out has no MANGA entry and
@@ -355,6 +368,83 @@ class Run(unittest.TestCase):
             self.assertEqual((after["rl_a_ja"], after["rl_c"]), (900, 903))
         finally:
             W.WD_OFFLINE, W._wd_request = saved
+
+    def add_lines(self, *lines):
+        a = sqlite3.connect(self.art)
+        for i, (t, w, n, lang, med, v, main, aid) in enumerate(lines, start=100):
+            a.execute("INSERT INTO series VALUES (?,?,?,?,?,?,?,?,?)", (i, t, w, n, lang, med, v, main, aid))
+        a.commit(); a.close()
+
+    def add_work(self, w, title, year, slug):
+        p = sqlite3.connect(self.pipe)
+        p.execute("INSERT INTO work(id,primary_title,year_started,created_at,updated_at) VALUES(?,?,?,'x','x')",
+                  (w, title, year))
+        p.execute("""INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at)
+                     VALUES('work',?,'first','x','wikipedia',?,'facts_only','x')""",
+                  (w, "https://en.wikipedia.org/wiki/" + slug))
+        p.commit(); p.close()
+
+    # review 2026-12-06: test_artifact fails the build on a non-English line whose id no English line of its work
+    # and medium family carries; this stage starts from works with no id anywhere, so it holds those binds instead
+    def test_a_non_english_bind_waits_for_the_english_line(self):
+        self.add_lines(("rl_a_en", "w_a", "Kuro Files", "en", "manga", 9, 1, None))
+        W.unbind_pins = lambda: {"rl_a_pin", "rl_a_en"}
+        before = self.ids()
+        W.run(self.art, self.pipe)
+        self.assertEqual({t: self.ids()[t] for t in ("rl_a_en", "rl_a_ja", "rl_a_fr")},
+                         {t: before[t] for t in ("rl_a_en", "rl_a_ja", "rl_a_fr")})
+        r = self.report()
+        self.assertEqual((r["rl_a_en"], r["rl_a_ja"], r["rl_a_fr"]), ("pinned", "english", "english"))
+
+    def test_an_english_line_of_the_other_family_does_not_hold(self):
+        self.add_lines(("rl_a_en_ln", "w_a", "Kuro Files", "en", "light_novel", 3, 1, None))
+        W.run(self.art, self.pipe)
+        r = self.report()
+        self.assertEqual((r["rl_a_en_ln"], r["rl_a_ja"], r["rl_a_fr"]), ("format", "bound", "bound"))
+        self.assertEqual((self.ids()["rl_a_ja"], self.ids()["rl_a_fr"]), (900, 900))
+
+    def test_an_english_non_main_line_holds_too(self):
+        self.add_lines(("rl_a_en_side", "w_a", "Kuro Files Side", "en", "manga", 2, 0, None))
+        W.run(self.art, self.pipe)
+        r = self.report()
+        self.assertEqual((r["rl_a_ja"], r["rl_a_fr"]), ("english", "english"))
+        self.assertIsNone(self.ids()["rl_a_ja"])
+
+    def test_the_hold_reads_the_lines_after_the_partial_rule(self):
+        # the English line would bind but the last release did not have it, so it ends empty: the others wait
+        self.add_lines(("rl_a_en", "w_a", "Kuro Files", "en", "manga", 9, 1, None))
+        os.remove(W._wd_path("enwiki", "Kuro Sample"))
+        carry = os.path.join(self.tmp.name, "carry.sqlite")
+        c = sqlite3.connect(carry)
+        c.execute("CREATE TABLE series (tome_id TEXT, anilist_id INTEGER)")
+        c.executemany("INSERT INTO series VALUES (?,?)", [("rl_a_ja", 900), ("rl_a_fr", 900)])
+        c.commit(); c.close()
+        saved = (W.WD_OFFLINE, W._wd_request)
+
+        def down(site, titles):
+            raise urllib.error.URLError("down")
+        W.WD_OFFLINE, W._wd_request = False, down
+        try:
+            W.run(self.art, self.pipe, carry=carry)
+        finally:
+            W.WD_OFFLINE, W._wd_request = saved
+        r = self.report()
+        self.assertEqual((r["rl_a_en"], r["rl_a_ja"], r["rl_a_fr"]), ("partial", "english", "english"))
+        self.assertIsNone(self.ids()["rl_a_ja"])
+
+    def test_an_id_on_a_two_id_item_counts_as_offered(self):
+        # review 2026-12-06: an item listing 904 and 905 offers 904 too, so another work's lone 904 is not free
+        self.add_work("w_f", "Kuro Twin", 2015, "Kuro_Twin")
+        self.add_work("w_g", "Kuro Single", 2015, "Kuro_Single")
+        self.add_lines(("rl_f", "w_f", "Kuro Twin", "ja", "manga", 5, 1, None),
+                       ("rl_g", "w_g", "Kuro Single", "ja", "manga", 5, 1, None))
+        seed_wikidata("enwiki", "Kuro Twin", "Q6", [["904", "normal"], ["905", "normal"]])
+        seed_wikidata("enwiki", "Kuro Single", "Q7", [["904", "normal"]])
+        seed_media(904, "Kuro Single", 2015)
+        W.run(self.art, self.pipe)
+        r = self.report()
+        self.assertEqual((r["rl_f"], r["rl_g"]), ("several-ids", "taken"))
+        self.assertIsNone(self.ids()["rl_g"])
 
     def test_dry_run_writes_the_report_only(self):
         before = self.ids()

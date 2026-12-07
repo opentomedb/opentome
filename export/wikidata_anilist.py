@@ -69,8 +69,8 @@ def judge(work, lines, item_ids, media, taken):
     "volume_count", "is_main", "anilist_id", "pinned"}); item_ids: the item's P8731 values, deprecated dropped;
     media: AniList's MANGA-type entry for the one id, or None; taken: ids another work carries or claims.
     -> [(tome_id, anilist_id or None, reason)] for each main line without an id, sorted by tome_id. Reasons:
-    bound | no-id | several-ids | taken | not-manga | year | pinned | format | title | volumes; unfetched
-    comes from run()."""
+    bound | no-id | several-ids | taken | not-manga | year | pinned | format | title | volumes; unfetched,
+    partial and english come from run()."""
     offered = sorted((l for l in lines if l["is_main"] and l["anilist_id"] is None), key=lambda l: l["tome_id"])
     why = None
     if not item_ids:
@@ -231,11 +231,9 @@ def fetch_items(pairs):
                 give_up(site, chunk)
                 continue
             for t in chunk:
-                if t in got:
-                    _wd_put(site, t, got[t])
-                    found[(site, t)] = got[t]
-                else:
-                    found[(site, t)] = {"qid": None, "p8731": []}     # a redirect we cannot map: not cached
+                ans = got.get(t, {"qid": None, "p8731": []})    # answered under another name: no item, like a miss
+                _wd_put(site, t, ans)
+                found[(site, t)] = ans
     if down[0]:
         print("::warning::Wikidata unreachable (%s): expired answers reused; %d title(s) never answered, and while any "
               "is, a line binds only the id the last release gave it" % (down[0], len(unfetched)))
@@ -303,6 +301,26 @@ def _ro(path):
     return sqlite3.connect("file:%s?mode=ro" % urllib.request.pathname2url(os.path.abspath(path)), uri=True)
 
 
+def _family(medium):
+    """A medium's family as test_artifact's spread rule groups them."""
+    if medium in ("novel", "light_novel"):
+        return "novel"
+    return "comic" if medium in ("manga", "manhwa", "manhua", None) else medium
+
+
+def english_hold(verdicts, lines):
+    """verdicts: [(tome_id, id or None, reason)] after the partial rule; lines: all the work's lines. A non-English
+    line keeps its id only if the work has no English line of its medium family, or one of them ends with that id;
+    otherwise verdict "english". test_artifact fails the build on the alternative ("non-EN line whose anilist_id
+    is not its work's"), and this stage only sees works with no id on any line."""
+    lang = {l["tome_id"]: l["language"] for l in lines}
+    fam = {l["tome_id"]: _family(l["medium"]) for l in lines}
+    en_fams = {fam[l["tome_id"]] for l in lines if l["language"] == "en"}
+    en_ids = {(fam[t], a) for t, a, _ in verdicts if a is not None and lang[t] == "en"}
+    return [(t, None, "english") if a is not None and lang[t] not in (None, "en") and fam[t] in en_fams
+            and (fam[t], a) not in en_ids else (t, a, v) for t, a, v in verdicts]
+
+
 def run(artifact, pipeline_db, dry_run=False, carry=None):
     """Bind the strict-check passes (only NULL main lines of works with no id on any line), record each line's item
     in meta anilist_wikidata, and write <build>/wikidata-anilist.tsv for every offered line. -> counts.
@@ -341,7 +359,7 @@ def run(artifact, pipeline_db, dry_run=False, carry=None):
     pipe.close()
     items, wd_unfetched = fetch_items(arts.values())
     single = {w: live_ids(items[a]["p8731"]) for w, a in arts.items() if a in items}
-    claims = collections.Counter(ids[0] for ids in single.values() if len(ids) == 1)
+    claims = collections.Counter(aid for ids in single.values() for aid in set(ids))   # a two-id item offers both
     taken = carried | {aid for aid, n in claims.items() if n > 1}
     media, md_unfetched = fetch_media([ids[0] for ids in single.values() if len(ids) == 1 and ids[0] not in taken])
     prev = {}
@@ -362,9 +380,9 @@ def run(artifact, pipeline_db, dry_run=False, carry=None):
             verdicts = judge(works[w], lines, ids, media.get(ids[0]) if len(ids) == 1 else None, taken)
         m = media.get(ids[0]) if len(ids) == 1 else None
         line_of = {l["tome_id"]: l for l in lines}
+        verdicts = english_hold([(tid, None, "partial") if aid is not None and wd_unfetched and prev.get(tid) != aid
+                                 else (tid, aid, verdict) for tid, aid, verdict in verdicts], lines)
         for tid, aid, verdict in verdicts:
-            if aid is not None and wd_unfetched and prev.get(tid) != aid:
-                aid, verdict = None, "partial"
             why[verdict] += 1
             if aid is not None:
                 binds[tid] = (aid, items[a]["qid"])
