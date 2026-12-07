@@ -232,5 +232,65 @@ def run_round():
     return fails
 
 
+# ---- a day next to the library month, against the line's own order (2026-12-07) ----------------------------
+# line -> [(number, [(source, via, value)])]; the wanted (value, basis) of the volume under test
+ORDER_CASES = [
+    ("the near day precedes the volume before it, the set-aside day fits: the line's order decides",
+     [("3", [("wikipedia", "en", "2003-07-10"), ("openbd", "", "2003-08")]),
+      ("4", [("wikipedia", "en", "2004-02-10"), ("wikipedia", "fr", "2003-02-02"), ("openbd", "", "2003-03")]),
+      ("5", [("wikipedia", "en", "2005-03-10"), ("openbd", "", "2005-04")])], "4", ("2004-02-10", "line_order")),
+    ("the near day fits between its neighbours: it stands",
+     [("11", [("wikipedia", "en", "2001-08-27"), ("openbd", "", "2001-09")]),
+      ("12", [("wikipedia", "en", "2001-01-26"), ("wikipedia", "fr", "2002-01-26"), ("openbd", "", "2002-02")]),
+      ("13", [("wikipedia", "en", "2002-06-27"), ("openbd", "", "2002-07")])], "12", ("2002-01-26", "adjacent_month")),
+    ("both days are out of order: the day next to the month stands",
+     [("3", [("wikipedia", "en", "2003-07-10")]),
+      ("4", [("wikipedia", "en", "2001-02-10"), ("wikipedia", "fr", "2003-02-02"), ("openbd", "", "2003-03")]),
+      ("5", [("wikipedia", "en", "2005-03-10")])], "4", ("2003-02-02", "adjacent_month")),
+    ("no dated neighbour: nothing refutes the near day",
+     [("4", [("wikipedia", "en", "2004-02-10"), ("wikipedia", "fr", "2003-02-02"), ("openbd", "", "2003-03")])],
+     "4", ("2003-02-02", "adjacent_month")),
+    ("a neighbour dated to the month only is passed over for the next day-dated one",
+     [("2", [("wikipedia", "en", "2003-07-10")]),
+      ("3", [("openbd", "", "2003-01")]),
+      ("4", [("wikipedia", "en", "2004-02-10"), ("wikipedia", "fr", "2003-02-02"), ("openbd", "", "2003-03")]),
+      ("5", [("wikipedia", "en", "2005-03-10")])], "4", ("2004-02-10", "line_order")),
+    ("the set-aside day is later than the volume after it: the near day stands",
+     [("3", [("wikipedia", "en", "2002-07-10")]),
+      ("4", [("wikipedia", "en", "2004-02-10"), ("wikipedia", "fr", "2002-02-02"), ("openbd", "", "2002-03")]),
+      ("5", [("wikipedia", "en", "2003-03-10")])], "4", ("2002-02-02", "adjacent_month")),
+    ("a special between the numbered volumes is no neighbour",
+     [("3", [("wikipedia", "en", "2003-07-10")]),
+      ("3.5", [("wikipedia", "en", "2001-01-01")]),
+      ("4", [("wikipedia", "en", "2004-02-10"), ("wikipedia", "fr", "2003-02-02"), ("openbd", "", "2003-03")])],
+     "4", ("2004-02-10", "line_order")),
+]
+
+
+def run_line_order():
+    fails = 0
+    for i, (name, vols, target, want) in enumerate(ORDER_CASES):
+        db = sqlite3.connect(":memory:")
+        db.executescript(open(os.path.join(os.path.dirname(HERE), "schema", "schema.sql")).read())
+        db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_o','O','x','x')")
+        db.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) "
+                   "VALUES('rl_o','w_o','manga','JP','ja','x','x')")
+        for num, claims in vols:
+            db.execute("INSERT INTO volume(id,release_line_id,number,created_at,updated_at) VALUES(?,?,?,'x','x')",
+                       ("v_o" + num, "rl_o", num))
+            for src, via, val in claims:
+                db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at,via)
+                              VALUES('volume',?,'release_date',?,?,'open','2026-01-01',?)""", ("v_o" + num, val, src, via))
+        db.commit()
+        resolve(db)
+        got = db.execute("SELECT value, basis FROM resolution WHERE entity_id=? AND field='release_date'", ("v_o" + target,)).fetchone()
+        row = db.execute("SELECT release_date FROM volume WHERE id=?", ("v_o" + target,)).fetchone()[0]
+        ok = got == want and row == want[0]
+        fails += not ok
+        print(f"{name:<90}{str(want):<34}{str(got):<34}  {'' if ok else '<-- FAIL (row ' + str(row) + ')'}")
+    print(f"{len(ORDER_CASES)-fails}/{len(ORDER_CASES)} passed (line order)")
+    return fails
+
+
 if __name__ == "__main__":
-    sys.exit(1 if (run() + run_round()) else 0)
+    sys.exit(1 if (run() + run_round() + run_line_order()) else 0)

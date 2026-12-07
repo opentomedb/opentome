@@ -295,7 +295,13 @@ coarse month backs, while a month of another source sits two months or more away
 win over a disagreeing month (`day_majority`; 2,636 volumes: openBD's month is a reprint, Dragon Ball vol 1
 1985-09-10 against 1992-11, or the colophon); a lone day the next-door month disagrees with stands
 (`adjacent_month`; 6,388 volumes, 6,191 of them the day just BEFORE openBD's month -- openBD carries the
-colophon month, which follows the sale date, so the old precedence had exported those a month late); two sources' day
+colophon month, which follows the sale date, so the old precedence had exported those a month late). Only a
+day next to the month stands: a second day months away is the typo the month refutes (2026-12-07: Isekai Cheat
+Magician vol 3, the French article's 2014-09-29 beside openBD's 2014-10, where the English article's 2014-04-29 used to
+win on article order; 12 volumes) -- unless the line's own order says otherwise: the near day is earlier than the
+day-dated volume before it or later than the one after, and the set-aside day is not (`line_order`; Peace Maker
+Kurogane vol 4, where openBD's 2003-03 and the French article's 2003-02-02 are both a year early, volumes 3 and 5
+are 2003-07-10 and 2005-03-10, and the national library's record of the ISBN says 2004.3); two sources' day
 dates a year or more apart and week-aligned are an edition and its reissue, the earlier is the first printing
 (`first_printing`; 69 volumes: Given vol 1, the list's 2026-11-10 against Open Library's 2020-02-11).
 Resolve writes `release_date` (with its precision) and `isbn13` back onto the volume row; the artifact's

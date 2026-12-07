@@ -151,14 +151,53 @@ def pick(claims):
     return min(top, key=lambda cl: (-count[cl[0]], VIA_ORDER.get(cl[2], 9), cl[1]))
 
 
+def _days_months(claims):
+    """(the day claims, the month claims of sources that gave no day)."""
+    days = [cl for cl in claims if len(cl[0]) == 10]
+    day_sources = {cl[1] for cl in days}
+    return days, [cl for cl in claims if len(cl[0]) == 7 and cl[1] not in day_sources]
+
+
+def _next_to(day, months):
+    return min(abs(_months(day[0]) - _months(m[0])) for m in months) < MONTH_GAP
+
+
+def line_order(c, vid, picked, claims, dated):
+    """adjacent_month set a day aside because it is months from the library month. The line's own order can refute
+    that: the day next to the month is earlier than the day-dated volume before it or later than the one after,
+    and a set-aside day is not -> that claim, else None. Peace Maker Kurogane vol 4 (2026-12-07): openBD dates the
+    ISBN 2003-03 and the French article says 2003-02-02, both a year early -- volume 3 is 2003-07-10, volume 5
+    2005-03-10, the English article's 2004-02-10 sits between them and the national library's record says 2004.3.
+    dated: {volume id: resolved release date}. Whole-numbered volumes only; a month-dated neighbour is passed over."""
+    days, months = _days_months(claims)
+    aside = [d for d in days if not _next_to(d, months)]
+    row = c.execute("SELECT release_line_id, number FROM volume WHERE id=?", (vid,)).fetchone()
+    if not aside or not row or not str(row[1]).isdigit():
+        return None
+    before = after = None
+    for oid, num in c.execute("SELECT id, number FROM volume WHERE release_line_id=?", (row[0],)).fetchall():
+        d = dated.get(oid) or ""
+        if not str(num).isdigit() or len(d) != 10 or oid == vid:
+            continue
+        n = int(num)
+        if n < int(row[1]) and (before is None or n > before[0]):
+            before = (n, d)
+        if n > int(row[1]) and (after is None or n < after[0]):
+            after = (n, d)
+
+    def refuted(d):
+        return bool((before and d < before[1]) or (after and d > after[1]))
+    fits = [d for d in aside if not refuted(d[0])]
+    return pick(fits) if refuted(picked) and fits else None
+
+
 def pick_date(claims):
     """-> (claim, rule): the day / month rules when both precisions are present from different sources --
     'month_backed' (the days disagree and a coarse month agrees with some: those win), 'coarse_outranks' (no day
     is backed and every coarse month is MONTH_GAP months or more away: the month wins), 'adjacent_month' (no day
-    is backed but a month is next door to some: those days stand); rule None otherwise (the caller's rules)."""
-    days = [cl for cl in claims if len(cl[0]) == 10]
-    day_sources = {cl[1] for cl in days}
-    months = [cl for cl in claims if len(cl[0]) == 7 and cl[1] not in day_sources]
+    is backed but a month is next door to some: those days stand; resolve() then lets the line's order overrule it,
+    line_order); rule None otherwise (the caller's rules)."""
+    days, months = _days_months(claims)
     if days and months:
         backed = [d for d in days if any(d[0][:7] == m[0] for m in months)]
         if backed and len(backed) < len(days):
@@ -174,7 +213,7 @@ def pick_date(claims):
             # on 1985-09-10 against openBD's 1992-11) or the colophon (Black Butler vol 1: two articles on
             # 2007-02-27 against 2007-03); falling through handed both to precedence, i.e. to openBD's month
             return pick([d for d in days if counts[d[0]] == top]), "day_majority"
-        near = [d for d in days if min(abs(_months(d[0]) - _months(m[0])) for m in months) < MONTH_GAP]
+        near = [d for d in days if _next_to(d, months)]
         if not near:
             return pick(months), "coarse_outranks"
         # a late-June release catalogued under July: the day stands. Only a day next to the month: a second day
@@ -241,7 +280,7 @@ def resolve(db, verbose=False):
     def label(cl):
         return cl[1] + ("@" + cl[2] if cl[2] else "")
 
-    out, stats = [], {}
+    out, stats, adjacent = [], {}, []
     for (e, eid, f), claims in groups.items():
         if (e, eid, f) in ov:
             out.append((e, eid, f, ov[(e, eid, f)], 1.0, "manual_override", 1, 1, None))
@@ -261,6 +300,8 @@ def resolve(db, verbose=False):
                 best = ruled
                 basis, conf = rule, {"month_backed": 0.85, "coarse_outranks": 0.60, "adjacent_month": 0.55,
                                      "first_printing": 0.50, "day_majority": 0.80}[rule]
+                if rule == "adjacent_month" and e == "volume":
+                    adjacent.append((len(out), claims))
             elif basis == "agreed_coarse":
                 # The sources AGREE; one is merely less precise. Publish the
                 # most precise value, not the highest-ranked source's coarse
@@ -289,6 +330,15 @@ def resolve(db, verbose=False):
             note = " | ".join(f"{label(cl)}={cl[0]}" for cl in claims)
         out.append((e, eid, f, best[0], conf, basis, n_agree, n_src, note))
         stats[basis] = stats.get(basis, 0) + 1
+    # the day next to a library month, against the line's own order (line_order)
+    dated = {eid: v for e, eid, f, v, *_ in out if e == "volume" and f == "release_date"}
+    for i, claims in adjacent:
+        e, eid, f, v, conf, basis, _, n_src, note = out[i]
+        alt = line_order(c, eid, v, claims, dated)
+        if alt:
+            out[i] = (e, eid, f, alt[0], conf, "line_order", sum(1 for cl in claims if cl[0] == alt[0]), n_src, note)
+            stats["adjacent_month"] -= 1
+            stats["line_order"] = stats.get("line_order", 0) + 1
     c.executemany("""INSERT OR REPLACE INTO resolution
         (entity,entity_id,field,value,confidence,basis,n_agree,n_sources,notes)
         VALUES(?,?,?,?,?,?,?,?,?)""", out)
