@@ -1,5 +1,33 @@
 # HANDOFF — OpenTome
 
+## 2026-12-06 (19) — Review minors closed (main 86f7421, site live); catalogue unchanged, nothing published
+
+Nick: "Go ahead", on the minors round as revised after Grok and Gemini triaged it (no AniList link on work pages:
+each report would be a hand-checked issue; no CSV byte-order mark).
+**Shipped:**
+- export/wikidata_anilist.py: an AniList answer carrying errors is used for that build only (nothing cached, null
+  entries skipped, ids it leaves out unfetched); a non-English line keeps a Wikidata id only if its work has no
+  English line of that medium family or one ends the run with the id (verdict `english`, mirrors the 8c rule
+  "non-EN line whose anilist_id is not its work's"); every id of a two-id item counts as offered; a title Wikidata
+  answers under another name is cached as no item.
+- export/value_sources.py: a publisher claim reached through a Wikipedia language outside WIKI_VIAS raises,
+  naming it (today's vias: en, fr; de from de_tables).
+- Site: home and Data no longer say DNB is "not yet wired in"; home lists Wikipedia facts, DNB, BnF, LoC, openBD,
+  Open Library, Wikidata; the Data page's provenance sentence follows the file's source columns; the legend lists
+  sources strongest first and shows only on a work page with a label (2 work pages lose it).
+- Docs: legal-position.md Wikidata row (CC0, Wikidata:Licensing checked 2026-12-06), "only two verified" narrowed
+  to catalogue facts; schema-v1.md notes.
+- Build-only CI 47745100160 (d8a45a8): 158 bound, value-source counts identical, contract ok; the release check
+  holds on code_changed only (data only: would_publish; one upcoming date moved by its source). Final opus review:
+  0 Critical / Important; fix pass 86f7421 (errored answers not cached, null entry, test isolation, legal wording).
+**Next / follow-ups:** the 7 duplicate works from (18); 8 day dates no source carries; legal-position.md has no
+AniList row (every anilist_id rests on AniList's API data); shadow release check weeks 2-4.
+**Not done, on purpose:** volume ids in report links; the 390 px medium-count wrap.
+**Gotchas:** under `python3 -m unittest discover -s export`, resolve_anilist is imported first with the
+recorded-fixture cache (export/private/fixtures/anilist); test_wikidata_anilist now repoints it per module
+(setUpModule) -- before that, discovery wrote invented wdmedia-id-9xx entries there (7 removed 2026-12-06). A
+release check on any code change says would_hold (code_changed): read data_decision.
+
 ## 2026-12-06 (18) — Series pages LIVE on opentomedb.com; AniList ids from Wikidata PUBLISHED (opentome-2026-12-07, sha e38e1f3c)
 
 Nick: "Go ahead with both" (the series pages going live; AniList ids from Wikidata under the debate's strict check).
