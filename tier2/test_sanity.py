@@ -138,6 +138,42 @@ eq("C: a newest volume's date a correction set is never held", date("v_oc_42"), 
 eq("C: nor is a corrected date between two neighbours", date("v_ob_5"), ("2016-06-06", "day"))
 eq("C: the bounds, counted", (rep["date year typo"], rep["date out of order (reported)"]), (3, 9))
 
+# ... and only when nothing else speaks against the year: a line already out of order elsewhere is no witness of a
+# typo (two sub-series numbered as one line), and a volume a library dates in the typed year is out
+db = fresh()
+def says(vid, source, value, via="", field="release_date"):
+    db.execute("INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via)"
+               " VALUES('volume',?,?,?,?,'u','open','x',?)", (vid, field, value, source, via))
+for rid in ("er", "ei", "eh", "lm", "ly", "ln", "lp", "lw", "lo"):
+    line(db, rid, "JP", "ja")
+vol(db, "er", 1, date="2024-05-01"); vol(db, "er", 2, date="2024-03-01"); vol(db, "er", 3, date="2024-08-01")     # an earlier pair, reported
+vol(db, "er", 4, date="2026-11-17"); vol(db, "er", 5, date="2026-01-15")
+vol(db, "ei", 1, date="2023-05-01"); vol(db, "ei", 2, date="2023-03-01")                                          # an earlier row, held in this pass
+vol(db, "ei", 3, date="2026-11-17"); vol(db, "ei", 4, date="2026-01-15")
+vol(db, "eh", 1, date="2023-05-01"); vol(db, "eh", 2); says("v_eh_2", "opentome", "year-typo:2023-03-01", field="date_held")   # ... in an earlier pass
+vol(db, "eh", 3, date="2026-11-17"); vol(db, "eh", 4, date="2026-01-15")
+for rid in ("lm", "ly", "ln", "lp", "lw", "lo"):
+    vol(db, rid, 41, date="2026-11-17"); vol(db, rid, 42, date="2026-01-15")
+says("v_lo_42", "opentome", "year-typo:2026-01-15", field="date_held")                      # its own hold, the date resolved again since
+says("v_lm_42", "wikipedia", "2026-01-15", "en"); says("v_lm_42", "openbd", "2026-02")      # a library month in the typed year
+says("v_ly_42", "wikipedia", "2026-01-15", "en"); says("v_ly_42", "openlibrary", "2026")    # a library year
+says("v_ln_42", "wikipedia", "2026-01-15", "en"); says("v_ln_42", "openbd", "2027-01")      # the library says next year: the slip
+says("v_lp_42", "publisher", "2026-01-15", "en")                                            # the article's row, citing the publisher's page
+says("v_lw_42", "wikipedia", "2026-01-15", "en")
+rep = S.run(db, tempfile.mkdtemp(), today=TODAY)
+eq("C: a newest volume on a line with an earlier pair out of order stays", date("v_er_5"), ("2026-01-15", "day"))
+eq("C: ... on a line with an earlier date held in this pass: stays", (date("v_ei_2"), date("v_ei_4")), ((None, None), ("2026-01-15", "day")))
+eq("C: ... held in an earlier pass: stays", date("v_eh_4"), ("2026-01-15", "day"))
+eq("C: a newest volume a library dates in the typed year (a month) stays", date("v_lm_42"), ("2026-01-15", "day"))
+eq("C: ... a library year: stays", date("v_ly_42"), ("2026-01-15", "day"))
+eq("C: a library dating it next year does not keep it", date("v_ln_42"), (None, None))
+eq("C: the publisher's page an article's row cites is the article's word: held", date("v_lp_42"), (None, None))
+eq("C: a date only the article gives is held", date("v_lw_42"), (None, None))
+eq("C: a volume's own hold from an earlier pass does not keep its date (resolve runs between the passes)", date("v_lo_42"), (None, None))
+rep2 = S.run(db, tempfile.mkdtemp(), today=TODAY)
+eq("C: a second pass over those lines holds nothing more", (rep2["date year typo"], date("v_ei_4"), date("v_eh_4"), date("v_er_5")),
+   (0, ("2026-01-15", "day"), ("2026-01-15", "day"), ("2026-01-15", "day")))
+
 import datetime
 T = datetime.datetime.now(datetime.timezone.utc).date()
 ago = lambda n: (T - datetime.timedelta(days=n)).isoformat()

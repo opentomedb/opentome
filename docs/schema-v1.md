@@ -312,9 +312,12 @@ Stage 6b (`tier2/sanity.py`) then holds, with an `opentome` claim (`isbn_held`, 
 (`build/isbn-held.tsv`, `build/date-order.tsv`): an ISBN of another market's registration group, the same ISBN on a
 second volume of a line (the lowest number keeps it), a day date earlier than both its neighbours whose plus-one-year
 value falls back between them, and (2026-12-07) the newest numbered volume's day date when it is more than a month
-earlier than the numbered volume before it, that volume is in order and already out, and a year on is still to come
--- a volume announced for next January and typed with this year; the hold lasts while that is so. A date a correction
-set is never held. Claims and the resolution are never deleted.
+earlier than the numbered volume before it, that volume is already out, and a year on is still to come -- a volume
+announced for next January and typed with this year; the hold lasts while that is so. It is not made when an earlier
+pair of the line is out of order or another of its dates is held (a line numbered against its release order), nor
+when a library record or a correction dates the volume in the typed year (`wikipedia` and `publisher` claims are
+both an article's row and do not count). A date a correction set is never held. Claims and the resolution are never
+deleted.
 
 Stage 6c (`tier0/round_c_merge.py --resolved`) then folds duplicate lines on the rows resolve wrote (`docs/round-c.md`
 classes P, D, C): judged on the raw first-article rows at stage 4c2, identical twins stayed apart over one article's
