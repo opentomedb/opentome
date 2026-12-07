@@ -1,5 +1,145 @@
 # HANDOFF — OpenTome
 
+## 2026-12-07 (20) — "Do the four": duplicate series merged, pages findable, dates and French numbering fixed, German sets placed through Wikidata names (four publishes; live sha 97c7c694)
+
+Nick: "Do the four and whatever you deem necessary or beneficial to the project either now or later down the line"
+(the 12-07 menu: 1 series that exist twice, 2 findable series pages + an announcement draft, 3 which dates are
+wrong, 4 German editions with no matching series).
+**Shipped, in order:**
+- Site findability (fec48ae, review fixes c2aafb2; live): sitemap.xml + robots.txt; every page its own description,
+  canonical address and Open Graph / Twitter tags; a work page's description is a sentence of catalogue facts and
+  it carries schema.org BookSeries data. Review fixes: the description counts every edition; JSON-LD writes "<"
+  escaped; alternateName only from the original edition and its translations.
+- Duplicate works (3ab67fd, 456f967): tier0 langlinks() never asked for the continuation, so articles past the
+  500-link cut had no language links and became works of their own. It follows the continuation now (a batch that
+  cannot be read raises), and classify(published=) keeps the key a published work id hashes. 7 French-titled works
+  joined their English work (Tenjho Tenge, Aishiteruze Baby, Cells at Work!, Shadow Star, Kashimashi, Pokémon
+  Adventures, Haruhi Suzumiya); every old work / line / volume id redirects. Four ALIAS_LOSS_OK rows (Mint na
+  Bokura x2, Mermaid Melody x2: case only). Published 1187a845 (run 47848227376, main 456f967; build-only
+  47844688830): 13,280 lines / 124,188 volumes / 5,062 works.
+- Dates (591be6c, 43c535b, 5d62f59). The one-time check: 105 volumes where two sources disagree (EN 46, FR 30, JP
+  29), each looked up on a publisher, bookseller or national-library page (scratch files, not kept). English, 29
+  found: a gap of days -> Wikipedia right 5 of 6; a month or more -> 5 against 4; a year or more -> Open Library
+  right 7 of 11, nearly all digital-first releases (light novels, Kodansha's digital-first manga) where Wikipedia
+  gives the digital day and Open Library the print day. French: BnF holds years only; where the year differs,
+  Wikipedia 4, Open Library 3, neither 1. Japanese: every publisher day found (7) is a Wikipedia day. So the rank
+  stays (Wikipedia above Open Library) and three classes were fixed instead: (a) beside a library month only a day
+  next to it stands (12 Japanese volumes; Isekai Cheat Magician 3 was five months off); (b) the line's order can
+  overrule that pick (`line_order`, Peace Maker Kurogane 4); (c) a French line's lone repeated row is not a double
+  volume (found by comparing each French volume with BnF's own number for its ISBN): Altair, Rainbow, Chiruran,
+  Grand Blue Dreaming, Enma, Jagaaan, Wolfsmund, I've Been Killing Slimes each gain their last volume and 53 ISBNs
+  sit on the right number; the repeated row keeps its number with an `isbn_held` claim. Published a46fe0e1 (run
+  47856287354, main 5d62f59; build-only 47849649441): 13,280 / 124,200 / 5,062, 0 ids moved or retired.
+  OPEN, the largest English class: of 5,168 English volumes with a day from both, Wikipedia's is 60+ days EARLIER
+  than Open Library's on 200 (91 novel, 109 comic) -- the digital-first candidates, shipped as if print -- and 60+
+  days later on 103. The cited page's host does not tell them apart (30 of the 200 cite one), so typing by citation
+  was measured and not built; it needs another signal (publisher / line level) and its own round.
+- German, release 1 of the opentome-german-only debate (verdict: ~/Claude/claude-tools/debate/runs/
+  opentome-german-only/verdict.md; stopped at round 2, both models agreed): 87b4c7e, 6d8548d, b16eb78, review fixes
+  9a477e1. Stage 3d2 (tier0/wikidata_names.py) stores each work's Wikidata item, its German names and its creators'
+  GND ids as CC0 claims (4,386 works with an article -> 4,266 items, 1,496 with a German name, 1,268 with a
+  creator's GND id; ~95 requests cold, cached 28 days). The German linker's last step links a held-back line to the
+  work whose item carries its title when a creator backs it (GND id on the line's records, or the name) and exactly
+  one work is backed. Two doubts send such a line to review instead (build_dnb.hold_wikidata_placed): its name is
+  already a line of the work and medium, or the work has no line of its medium family. A hand link may say the
+  medium in stage 3e (`link_medium`); three novel sets DNB files as comics are linked that way (Kinos Reise, Ab
+  sofort Dämonenkönig! novels, Rosen unter Marias Obhut). All 37 placed lines were read by hand against their
+  records: every one names the right work. Review (one fresh opus reviewer, whole branch; fix pass 9a477e1): a
+  published line the step would now name for ANOTHER work stays under the work it shipped with (before, one Wikidata
+  edit could move a published line past every gate); stage 3d2 records how many titles / persons Wikidata left
+  unanswered (pipeline meta `wikidata_names:unfetched`) and the linker reads no Wikidata name while that is not 0.
+  Real data unchanged by the pass. Published 8b36c7de (run 47868960241, main 9a477e1; build-only 47859533682 on
+  b16eb78 and 47863438705 on 9a477e1, the same catalogue but for one Wikipedia edit between them): +28 German lines
+  / +258 volumes (24 manga, 4 light novel; Rave 35, the Slime light novel 22, Ab sofort Dämonenkönig! 21 + 14, 100%
+  strawberry 19, Love trouble 18, ...), 13,308 / 124,462 / 5,062; no carried line renamed, re-mediumed, moved or
+  retired; 7 sets held.
+- Year typo on the newest volume (f42c62c, review fixes a11cc58, narrowed 19b8117). Found while comparing the two
+  German CI runs: a Wikipedia editor added Blue Lock 42 at 15:59Z as "January 15, 2026"; Kodansha's page says
+  2027-01-15. Stage 6b rule C now also holds the newest WHOLE-NUMBERED volume's day date when it is more than a
+  month (SLIP_MIN_DAYS) earlier than the numbered volume before it, that volume is already out, and a year on is
+  still to come: the volume ships without a date. Not when an earlier pair of the line is out of order or another of
+  its dates is held, nor when a library record or a correction dates the volume in the typed year (`wikipedia` and
+  `publisher` claims are both an article's row). A date a correction set (`override`) is never held, there or
+  between two neighbours. Three volumes, each checked against its source: Blue Lock ja 42, Touring After the
+  Apocalypse ja 10 (Kadokawa: 2027-01-27), Beet the Vandel Buster fr 19 (the row's Japanese slot holds the French
+  ISBN; its French slot says 5 February 2027). Review (one fresh opus reviewer, run against the real pipeline db):
+  the first version also held two CORRECT dates on 'SS' specials (they sort after the numbers; 63 lines have that
+  shape) and had no minimum gap; both fixed. Then run on the real db for 29 build days across the coming year: it
+  would have taken Lycoris Recoil Official Comic Anthology (en) 7 next spring -- two sub-series (Repeat, Reload)
+  numbered as one line, and Reload 3 did come out first (Yen Press) -- hence the two narrowings (not re-reviewed:
+  they only narrow). Each condition fails a test when removed or loosened (18 of 18). Published 97c7c694 (run
+  47878220016, main 19b8117; build-only 47872794035 on a11cc58 and 47875700180 on 19b8117, the same change list):
+  the three dates removed, nothing else changed; 13,308 / 124,462 / 5,062, 104,562 volumes dated.
+- Mangarr: MetadataUpdate 502003 (1187a845, 09:22 CST), 502059 (a46fe0e1, 09:52), 502181 (8b36c7de, 10:59),
+  502255 (97c7c694, 11:35); FlightLog entries with backups mangarr-metadata-dupworks-20261207/,
+  mangarr-metadata-dates-20261207/, mangarr-metadata-german-20261207/, mangarr-metadata-yeartypo-20261207/.
+- Housekeeping: docs/dnb-design.md carries CI's Wikidata figures (df216de); worktree build/wt-german removed, local
+  branches german-links and last-volume-year-typo deleted (both stay on the remotes, merged).
+**Next / follow-ups:**
+- 7 German sets are identified and wait in build/dnb-review.tsv ("name taken"), 30 volumes: Detektiv Conan short
+  stories (dnb:975017683, 18) and film comics (dnb:1075212618, 2), Cheeky vampire special printing of vol 1
+  (dnb:1010708333), An deiner Seite regular edition (dnb:998103063, 5; the published 1-volume line dnb:1142939065
+  holds the name), Kimba 2011-12 edition (dnb:1017319766, 2), Slime light novel "Explorer Edition"
+  (dnb:1219682543), Bibliotheca mystica "Luxury Edition" (dnb:1118638913). The class fix is in the parser, not in
+  corrections: a line's name drops a distinguishing 245$b ("short stories"), and "Dt. Sonderausg." / "Explorer
+  Edition" / "Luxury Edition" are not edition markers; with those read, name_new_editions names the set and the
+  rule links it. Measure first what it renames (published names must not move).
+- 13 more held lines a Wikidata name reaches without a creator (29 volumes; $S/de/r1_residue.py logic): e.g. the
+  Maria-sama ga Miteru manga (dnb:995076324, 8 volumes, artist not on the work), Y + M (dnb:98490154X, 4): hand
+  links after a look at the records. "Monstress" reaching Blood+ by an alias is why the creator is required.
+- Release 2 of the debate (German-only works for the ~250 lines a Wikidata item names, each checked by hand) and
+  the residue audit (~2,650 lines) need Nick's go; decision 1 of docs/dnb-design.md stands until then.
+- Rule C's older half (a date between two neighbours) has the false holds its new half was narrowed against: 8 of
+  its 26 holds have another source dating the volume in the typed year, and it has no minimum gap (a row a few
+  days before the one ahead of it is a "year typo" when the next volume is a year later). Lycoris Recoil Official
+  Comic Anthology en 5 is one, live without a date: Yen Press says 2026-03-24, as typed. The others: Observation
+  Log of My Fiancée ja 5 (openBD's own day), Dagashi Kashi ja 4, Don't Be Cruel en 11, Maoyu ja Episode01, Nurse
+  Hitomi's Monster Infirmary ja 9, Roll Over and Die en 3, Ultimo en 8. Each wants a look before the rule
+  changes: un-holding publishes the day, and it can be wrong for another reason (Dagashi Kashi 4: openBD says
+  2015-12, the article 2015-03-18). The new half leans on that hold for the anthology line (the earlier-pair flag
+  covers it too, should volume 5 turn into a reported pair).
+- A line that is two sub-series (Lycoris Recoil Official Comic Anthology: Repeat / Reload) is numbered 1..7 in row
+  order: a line-construction question.
+- Settled data has old newest-volume slips the hold cannot reach (a year on is past): Summoned to Another World...
+  Again? ja 16 (2025-07-29, after 15 on 2025-12-26), Yu-Gi-Oh! GX en 9 (2011-06-03, after 8 on 2012-01-03).
+- Dates, the next class worth a round: between two Wikipedia days for one volume the resolver takes the first
+  article's even when the line's own order refutes it and the other article is right (Blue Lock 42: the other
+  article had 2027-01-15; Beet fr 19: the row's own French slot). Today's hold only withholds the wrong day. And
+  the English digital-first class above (200 volumes).
+- Shadow release check weeks 2-4 (12-13, 12-20, 12-27), then the auto-publish decision (Nick's).
+- Announcement draft handed to Nick (his to post); Search Console needs his login.
+- Noticed, not acted on: labelled work display names ("Shadow Star (English-language volume list)"); two Japanese
+  lines of one edition where an English and a French article both list it (Slime: one says completed); JSON-LD
+  alternateName label-like on 64 pages; alias shadowing (807 rows); publisher / author-field defects (Revolutionary
+  Girl Utena's author claim holds 'author' / 'original story'); English lone-pair lines; ~25 one-off wrong French
+  ISBNs and the 40-volume French audit list; stale `date_held` notes;
+  German titles as search aliases; a scope audit of non-manga works; IndexNow.
+- From the German review, left as they are (each fails closed or only loses coverage): a hand link's `medium` is
+  not applied when the line is merged / sibling by ISBN, yet the contract rule checks it -- if German Wikipedia
+  ever lists the ISBNs of the three hand-linked novel sets, the build stops at "link_work medium not shipped as
+  written"; the same-name hold looks at the line's own work only, so a name another work's German line carries
+  stops the build at "a name newly shared by two works"; an article title with a lowercase first letter (xxxHolic)
+  is asked verbatim and cached as no item; a creator whose Wikidata id is a redirect is cached as having no GND
+  id; works sharing one article (Jujutsu Kaisen / Jujutsu Kaisen 0) share its item, so their German sets stay
+  ambiguous; `retrieved_at` on these claims is the build time, as for every cached source; the Wikidata cache
+  has no refresh switch (28 days).
+**Not done, on purpose:** Open Library above Wikipedia; a BnF year rule; a "Roman" series-statement classifier rule
+(47 lines, most of them Carlsen's "Graphic novel" manga imprint); German-only works; hand links with name overrides
+for the 7 held sets (see above).
+**Gotchas:** a local rebuild lags CI's caches (LOC_OFFLINE, no Wikipedia refresh): against a fresh carry it "retires"
+English lines and volumes CI still has (2 lines / 37 volumes on 12-07) -- read CI's change list, not the local one.
+A Wikidata-placed line is `carried` once published and is never sent back or moved, whatever Wikidata says later
+(the log line "Wikidata names ... for the published line ..." is the trace). If a build stops at the ground-truth
+gate or at "a name newly shared by two works" with a `wikidata+` via in build/dnb-report.json, a German name on a
+Wikidata item is the cause. A `::warning::` "Wikidata left N ... unanswered" means no Wikidata name was read in
+that build: nothing new links, nothing published is lost.
+The newest-volume date hold ends by itself when the typed date is a year old or a later volume gets a day; if the
+source is still wrong then, the wrong date ships again (build/date-order.tsv lists it as unresolved). Measure a
+sanity rule on the PIPELINE db (build/opentome.db), not on the artifact: special volumes export to
+`volumes_special`, and an artifact-side count of this rule missed the two it would have held wrongly.
+WIKIDATA_OFFLINE=1 makes a cache miss an error in stage 3d2 too. `corrections.py --check` (pull requests only)
+reads the PUBLISHED artifact. The release check says would_hold on any code change (read data_decision).
+
 ## 2026-12-06 (19) — Review minors closed (main 86f7421, site live); catalogue unchanged, nothing published
 
 Nick: "Go ahead", on the minors round as revised after Grok and Gemini triaged it (no AniList link on work pages:
