@@ -78,4 +78,35 @@ lines = open(os.path.join(out, "date-order.tsv")).read()
 eq("C: both pairs are in the report", ("v_rl_5" in lines and "year-typo" in lines, "v_rl_11" in lines and "unresolved" in lines), (True, True))
 eq("C: running again holds nothing more", S.run(db, out)["date year typo"], 0)
 
+# --- C, the newest volume: announced for next January and typed with this year (the new-year slip) -----------
+TODAY = "2026-12-07"
+db = fresh()
+for rid in ("rn", "ro", "rs", "rb", "rc", "rf"):
+    line(db, rid, "JP", "ja")
+vol(db, "rn", 40, date="2026-08-17"); vol(db, "rn", 41, date="2026-11-17"); vol(db, "rn", 42, date="2026-01-15")   # the slip
+vol(db, "ro", 2, date="1996-06-22"); vol(db, "ro", 3, date="1996-02-22")                # long past: real, or not ours to judge
+vol(db, "rs", 5, date="2026-04-28"); vol(db, "rs", 6, date="2027-04-27"); vol(db, "rs", 7, date="2026-10-27")     # the one before is the future one
+vol(db, "rb", 18, date="2026-11-27"); vol(db, "rb", 19, date="2025-01-05")              # a year on is still in the past
+vol(db, "rc", 7, date="2026-09-01"); vol(db, "rc", 8, date="2026-03-01"); vol(db, "rc", 9, date="2026-01-10")     # the one before is out of order itself
+vol(db, "rf", 3, date="2026-11-17"); vol(db, "rf", 4, date="2027-01-15")                # typed right
+out = tempfile.mkdtemp(); rep = S.run(db, out, today=TODAY)
+date = lambda vid: db.execute("SELECT release_date, release_date_precision FROM volume WHERE id=?", (vid,)).fetchone()
+eq("C: the newest volume dated before the one before it, a year on still to come: held", date("v_rn_42"), (None, None))
+eq("C: ... the hold is a claim", held(db, "v_rn_42", "date_held"), ["year-typo:2026-01-15"])
+eq("C: ... the volume before it keeps its date", date("v_rn_41"), ("2026-11-17", "day"))
+eq("C: a newest volume out of order long ago stays", date("v_ro_3"), ("1996-02-22", "day"))
+eq("C: a newest volume after a future-dated one stays (that one may be the slip)", date("v_rs_7"), ("2026-10-27", "day"))
+eq("C: a newest volume a year would not bring past today stays", date("v_rb_19"), ("2025-01-05", "day"))
+eq("C: a newest volume after one that is out of order itself stays", date("v_rc_9"), ("2026-01-10", "day"))
+eq("C: a newest volume typed right stays", date("v_rf_4"), ("2027-01-15", "day"))
+eq("C: the newest-volume slip is counted with the year typos, the rest reported",
+   (rep["date year typo"], rep["date out of order (reported)"]), (1, 5))
+lines = open(os.path.join(out, "date-order.tsv")).read()
+eq("C: ... and in the report", [l.split("\t")[-1].strip() for l in lines.splitlines() if l.startswith("v_rn_42")], ["year-typo"])
+eq("C: running again holds nothing more (newest volume)", S.run(db, out, today=TODAY)["date year typo"], 0)
+db = fresh(); line(db, "rn", "JP", "ja")
+vol(db, "rn", 1, date="2000-05-01"); vol(db, "rn", 2, date="2000-01-01")
+eq("C: without a given day the build's own day is read (a pair from 2000 is only reported)",
+   (S.run(db, tempfile.mkdtemp())["date year typo"], date("v_rn_2")), (0, ("2000-01-01", "day")))
+
 print("\n%d failure(s)" % len(FAILS)); sys.exit(1 if FAILS else 0)

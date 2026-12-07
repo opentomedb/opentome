@@ -13,8 +13,14 @@ B. One ISBN on several volumes of a line stays on the lowest-numbered volume and
    (`duplicate-of:<number>`): 7 of TypNull's 7 examples and the copy-paste-down shape of the sources.
 C. A day-precision date that is earlier than both its dated neighbours while its plus-one-year value falls back
    between them is a year typo and is held (`date_held` = `year-typo:<value>`; the row's date and precision are
-   nulled). Every other pair where a later volume is dated before the earlier one is only REPORTED
-   (`unresolved`): a reissue or an out-of-order release is real.
+   nulled). So is the NEWEST volume's date when it is earlier than the volume before it, that volume is in order
+   itself and already out, and a year on is still to come: a volume announced for next January and typed with
+   this year. Measured 2026-12-07, three volumes, each checked: Blue Lock 42 (2026-01-15 an hour after the row
+   was written; Kodansha's page says 2027-01-15), Touring After the Apocalypse 10 (2026-01-27; Kadokawa's page
+   says 2027-01-27) and the French Beet the Vandel Buster 19 (2026-01-05 is the row's Japanese slot holding the
+   French ISBN; its French slot says 5 February 2027). The volume ships without a date until the source is right.
+   Every other pair where a later volume is dated before the earlier one is only REPORTED (`unresolved`): a
+   reissue or an out-of-order release is real.
 
 Reports: <build-dir>/isbn-held.tsv, <build-dir>/date-order.tsv. Idempotent: a held row is null and is not held
 again; the claims carry the reason for the next build's reader.
@@ -58,7 +64,9 @@ def _plus_year(d):
     return str(int(y) + 1) + rest
 
 
-def run(db, build_dir=None, verbose=True):
+def run(db, build_dir=None, verbose=True, today=None):
+    """today: the build's day (ISO), for the newest-volume rule of C; the UTC day when not given."""
+    today = today or NOW[:10]
     c = db.cursor()
     rep = {"isbn market": 0, "isbn duplicate in line": 0, "date year typo": 0, "date out of order (reported)": 0}
     isbn_rows, date_rows = [], []
@@ -93,22 +101,24 @@ def run(db, build_dir=None, verbose=True):
                             AND release_date_precision='day' AND LENGTH(release_date)=10""", (rid,)).fetchall()
         vols.sort(key=lambda r: _num(r[1]))
         prev = vols[0][2] if vols else None
+        prev_ok = True                                   # the volume before is in order itself
         for i in range(1, len(vols)):
             vid, num, d = vols[i]
             if d >= prev:
-                prev = d
+                prev, prev_ok = d, True
                 continue
             nxt = vols[i + 1][2] if i + 1 < len(vols) else None
             fixed = _plus_year(d)
-            if nxt is not None and prev <= nxt and prev <= fixed <= nxt:
+            if (nxt is not None and prev <= nxt and prev <= fixed <= nxt) or \
+                    (nxt is None and prev_ok and prev <= today < fixed):       # ... or the newest volume's slip
                 c.execute("UPDATE volume SET release_date=NULL, release_date_precision=NULL WHERE id=?", (vid,))
                 _claim(c, vid, "date_held", "year-typo:" + d)
-                date_rows.append((vid, rid, num, d, prev, nxt, "year-typo"))
+                date_rows.append((vid, rid, num, d, prev, nxt or "", "year-typo"))
                 rep["date year typo"] += 1
                 continue                                 # a held row leaves the chain: the next row reads the last kept date
             date_rows.append((vid, rid, num, d, prev, nxt or "", "unresolved"))
             rep["date out of order (reported)"] += 1
-            prev = d
+            prev, prev_ok = d, False
     db.commit()
 
     if build_dir:
