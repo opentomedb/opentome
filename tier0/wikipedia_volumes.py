@@ -934,7 +934,6 @@ def parse_volumes(w, article, lang="en"):
                 market = isbn_market(m["isbn13"]) or market
             m["market"] = market
             rec["markets"][role] = m
-        _one_isbn_two_slots(rec["markets"], d["licensed_market"])
         if not rec["markets"]:
             # An announced, unreleased volume: a title (or just a number) and
             # nothing else. It exists in the original market only -- never as a
@@ -960,32 +959,39 @@ def parse_volumes(w, article, lang="en"):
             if n:
                 rec["contents_unnumbered"] = n
         out.append(rec)
+    # the first slot is the Japanese edition's by convention; an article shows that it is by a Japanese ISBN there
+    if any(isbn_market((r["markets"].get("original") or {}).get("isbn13")) == DEFAULT_ORIGINAL_MARKET for r in out):
+        for r in out:
+            _one_isbn_two_slots(r["markets"], d["licensed_market"])
     return out
 
 
 
 def _one_isbn_two_slots(markets, licensed_market):
-    """One ISBN typed into both slots of a row is one edition's, and two days beside it are two editions': the
-    slot of the ISBN's own market keeps the ISBN, the other slot keeps its day under its own market (and goes
-    when it has no day). The French Beet the Vandel Buster vol 19 (2026-12-07): the Japanese slot held the French
-    ISBN beside the Japanese day, the ISBN made the slot French, and the French volume took the Japanese day
-    (5 January 2026 for 5 February 2027). Measured over the cached French articles that day: 4 rows of 1,589
-    articles. Only when the licensed slot is dated and the days differ -- one edition typed twice is left as it
-    is, and so is a first slot whose day could be either edition's."""
+    """The licensed edition's ISBN typed into both slots of a row, a different day in each: the ISBN is the licensed
+    edition's and the first slot's day the Japanese edition's. The first slot keeps its day under the Japanese
+    market and loses the ISBN (and goes when it has no day). The French Beet the Vandel Buster vol 19 (2026-12-07):
+    the first slot held the French ISBN beside the Japanese day, the ISBN made the slot French, and the French
+    volume took the Japanese day (5 January 2026 for 5 February 2027). parse_volumes calls this only for an
+    article with a Japanese ISBN in some row's first slot: a French album, a manhwa or an English original listed
+    with the same template has its own first printing there. Measured that day over the 5,823 cached English and
+    French articles: 7 rows of 7 articles (six first slots become the Japanese edition's day, one first slot
+    without a day goes). Left as they are: one edition typed twice (the same day, or a month beside a day of that
+    month), a second slot without a day (whose day the first one is cannot be told), an ISBN of a third market,
+    and the Japanese ISBN in both slots -- the chapters of one tankobon are typed that way, one row each, and
+    stage 4's omnibus collapse reads the repeated ISBN (stage 6b holds the ISBN itself)."""
     o, l = markets.get("original"), markets.get("licensed")
     if not (o and l and o.get("isbn13") and o["isbn13"] == l.get("isbn13") and l.get("date")
-            and o.get("date") != l["date"]) or licensed_market == DEFAULT_ORIGINAL_MARKET:
+            and isbn_market(o["isbn13"]) == licensed_market):
         return
-    own = isbn_market(o["isbn13"])
-    role = "original" if own == licensed_market else "licensed" if own == DEFAULT_ORIGINAL_MARKET else None
-    if not role:
+    day = o.get("date")
+    if day and (day.startswith(l["date"]) or l["date"].startswith(day)):
         return
-    m = markets[role]
-    m.pop("isbn13", None)
-    m.pop("isbn10", None)
-    m["market"] = DEFAULT_ORIGINAL_MARKET if role == "original" else licensed_market
-    if not m.get("date"):
-        del markets[role]
+    o.pop("isbn13", None)
+    o.pop("isbn10", None)
+    o["market"] = DEFAULT_ORIGINAL_MARKET
+    if not day:
+        del markets["original"]
 
 
 def run(series, lang="en"):
