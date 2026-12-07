@@ -405,14 +405,28 @@ def stable_int(text_id, taken):
 
 
 _TEMPLATE = re.compile(r"\{\{[^{}]*\}\}")
+# A trailing note that is not a name: what the person did, which volumes or years they did it for, which series.
+# Every note measured on the author claims of 2026-12-07; a second NAME in brackets is none of these and stays.
+_ROLE = (r"authors?|writers?|story|original story|original concept|original work|original creator|creator|concept"
+         r"|concept works|art|artist|illustrations?|illustrator|composition|supervision|storyboards?|script|scenario"
+         r"|collaboration|cooperation|planning|character designs?")
+_NOT_A_NAME = re.compile(r"(?:(?:%s)(?:\s*(?:,|/|&|and)\s*(?:%s))*"                      # (story), (Story & Art)
+                         r"|(?:vols?\.?|volumes?|chapters?|ch\.)?\s*\d[\d\s,&\u2013\u2014-]*(?:present)?"  # ( 1-41), (vol. 5, 7-)
+                         r"|.*\bseries)" % (_ROLE, _ROLE), re.I)                        # (File and Case series)
+_LAST_NOTE = re.compile(r"\s*\(([^()]*)\)$")
 
 
 def _first_author(value):
     """The first name of a work's author claim -- a JSON list of names
     (tier0/main_articles.py), else the raw string. tier-0's one-pass template
     strip leaves the OUTER of two nested templates behind ('Kentaro Miura
-    ({{nowrap| 1-41}})'); it goes here, with the empty '()' it leaves. A
-    qualifier that still says something ('Jitakukeibihei (Natsume Akatsuki)')
+    ({{nowrap| 1-41}})'); it goes here, with the empty '()' it leaves. So does
+    a trailing note that is not a name ('(story)', '( 1-41)', '(vol. 1-6)',
+    '(1968-2021)', '(File and Case series)': _NOT_A_NAME) and a bracket that
+    never closes ('Tadashi Agi (Shin Kibayashi' -- the list was cut inside
+    it): opentome-2026-12-07 showed 25 works under such a value. A
+    qualifier that still says something ('Jitakukeibihei (Natsume Akatsuki)',
+    '... (as Semedain)': a second name, which tier0/dnb_link.py reads too)
     is kept as is, and an entry that is ONLY a qualifier ('(1994-1998)') is
     not a name."""
     try:
@@ -427,6 +441,12 @@ def _first_author(value):
             n = _TEMPLATE.sub("", n)
         n = re.sub(r"\s*\(\s*\)", "", n)
         n = re.sub(r"\s+", " ", n).strip()
+        m = _LAST_NOTE.search(n)
+        while m and _NOT_A_NAME.fullmatch(m.group(1).strip()):
+            n = n[:m.start()].strip()
+            m = _LAST_NOTE.search(n)
+        if n.count("(") > n.count(")"):
+            n = n[:n.rindex("(")].strip()
         if re.sub(r"\([^)]*\)", "", n).strip():
             return n
     return None

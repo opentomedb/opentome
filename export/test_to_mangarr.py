@@ -852,6 +852,25 @@ def run():
     RA.close()
     RC.close()
 
+    # ---- the author field is a name: a trailing note that is not one goes (2026-12-07) --------------------
+    # opentome-2026-12-07 showed 25 works under "Sei Ito (author)", "Sei Ito ( 1-41)", "Sei Ito (Mori Aki" ...
+    from to_mangarr import _first_author
+    fa = lambda *names: _first_author(json.dumps(list(names)))
+    for note in ("author", "story", "collaboration", "cooperation", "original concept", "concept works",
+                 "composition", "supervision", "storyboards", "Story & Art", "original story",
+                 " 1\u201341", "1\u2013130", " 1", "vol. 1\u20136", "1968\u20132021", "131\u2013present", "vol. 42\u2013",
+                 "1 & 2", "vol. 5, 7\u2013", "2021\u2013present", "File and Case series", "other series"):
+        eq("author: a trailing '(%s)' is not part of the name" % note, fa("Sei Ito (%s)" % note, "Mori Aki"), "Sei Ito")
+    for name in ("Sei Ito (Mori Aki)", "Lamp (Paper Lantern-P)", "Sei Ito (as Mori Aki)", "Lamp500", "Code:000",
+                 "Sei Ito", "Sei (Mori) Ito"):
+        eq("author: '%s' is kept as it is" % name, fa(name), name)
+    eq("author: an unbalanced tail is cut", fa("Sei Ito (Mori Aki"), "Sei Ito")
+    eq("author: two notes in a row both go", fa("Sei Ito (story) (1\u20136)"), "Sei Ito")
+    eq("author: a note after a second name keeps the name", fa("Sei Ito (Mori Aki) (story)"), "Sei Ito (Mori Aki)")
+    eq("author: an entry that is only a note is not a name", fa("(story)", "(1994-1998)", "Mori Aki (art)"), "Mori Aki")
+    eq("author: a nested template's leftovers still go", fa("Sei Ito ({{nowrap| 1-41}})"), "Sei Ito")
+    eq("author: nothing but notes is no author", fa("(story)", "(vol. 1)"), None)
+
     if FAILS:
         print("FAILED: " + ", ".join(FAILS))
         sys.exit(1)
