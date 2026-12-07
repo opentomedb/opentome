@@ -9,7 +9,9 @@ it serves is `docs/id-scheme.md`; the German-only mechanism it generalises is
 
 Ids hash natural keys (`schema/load.py`): a work is `w_<hash(identity key or title)>`, a line
 `rl_<hash(work, medium, market, line name)>`, a volume `v_<hash(line, number)>`. A corrected fact
-that feeds one of those keys issues new ids. Until this round only German ids had a redirect
+that feeds one of those keys issues new ids (a work's identity key is the exception since 2026-12-07:
+while the article a published work id hashes stays in its class, the class keeps that key --
+`tier0/work_identity.py classify(published=)`). Until this round only German ids had a redirect
 writer, and the carried-id gate checked only German ids, so a re-key anywhere else would have
 shipped green and orphaned every consumer that stored the old id. The round that exposed it:
 `work_title()` read "Liste des chapitres des Gouttes de Dieu" as "s Gouttes de Dieu"; fixing it

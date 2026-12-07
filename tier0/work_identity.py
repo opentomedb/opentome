@@ -15,11 +15,13 @@ classes by union-find; each class becomes one work, and every language's title
 is recorded in `work_title` -- which also gives the localized-title index the
 European market queries need.
 """
-import json, os, sys
+import json, os, sqlite3, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "schema"))
 from wikipedia_volumes import _get
+from load import _id
 
 # Build outputs live in the repo, not /tmp. macOS cleaned /tmp and destroyed a
 # fully-built 200 MB catalogue; only the cache (also in-repo) made recovery cheap.
@@ -49,23 +51,40 @@ class Union:
             self.p[hi] = lo
 
 
+def work_id(key):
+    """The work id a class key gives (schema/load.py hashes it; build_corpus passes the key through)."""
+    return _id("w_", key)
+
+
+def published_works(carry):
+    """{work id: its number of lines} in the carried artifact (the last published one); {} without one."""
+    if not carry or not os.path.exists(carry):
+        return {}
+    db = sqlite3.connect("file:%s?mode=ro" % carry, uri=True)
+    try:
+        return dict(db.execute("SELECT tome_work_id, COUNT(*) FROM series WHERE tome_work_id IS NOT NULL GROUP BY 1"))
+    finally:
+        db.close()
+
+
 def langlinks(lang, titles, batch=50, verbose=True):
-    """{title: {lang: title}} for the requested languages."""
+    """{title: {lang: title}} for the requested languages. One answer holds at most 500 links for its whole
+    batch; the rest come under its `continue` token, which is followed to the end (2026-12-07: unfollowed, the
+    articles past the cut had no links and became works of their own -- 84 French and 19 English ones in the
+    12-04 corpus, and which ones moved whenever the corpus shifted the batches). A batch that cannot be read
+    raises: skipped, its 50 articles would each be a work of their own and nothing would say so."""
     out = {}
     for i in range(0, len(titles), batch):
         chunk = titles[i:i + batch]
-        try:
-            d = _get(lang, {"action": "query", "titles": "|".join(chunk),
-                            "prop": "langlinks", "lllimit": "500"})
-        except Exception:
-            continue
-        for p in d.get("query", {}).get("pages", []):
-            got = {}
-            for ll in p.get("langlinks", []) or []:
-                if ll.get("lang") in LANGS:
-                    got[ll["lang"]] = ll["title"]
-            if got:
-                out[p["title"]] = got
+        params = {"action": "query", "titles": "|".join(chunk), "prop": "langlinks", "lllimit": "500"}
+        more = {}
+        while more is not None:
+            d = _get(lang, dict(params, **more))
+            for p in d.get("query", {}).get("pages", []):
+                for ll in p.get("langlinks", []) or []:
+                    if ll.get("lang") in LANGS:
+                        out.setdefault(p["title"], {})[ll["lang"]] = ll["title"]
+            more = d.get("continue")
         if verbose and (i // batch) % 25 == 0 and i:
             print("    %s langlinks %d/%d" % (lang, i, len(titles)), flush=True)
     return out
@@ -109,10 +128,16 @@ def disagree(ja_a, ja_b):
     return bool(ja_a) and bool(ja_b) and ja_a.isdisjoint(ja_b)
 
 
-def classify(corpus, links_by_lang):
+def classify(corpus, links_by_lang, published=None):
     """Union the corpus articles into works. corpus: {lang: [article]}; links_by_lang:
     {lang: {article: {lang2: title2}}} as langlinks() returns it. Returns
-    {key: {"canonical": key, "titles": {lang: title}}} for every article key seen."""
+    {key: {"canonical": key, "titles": {lang: title}}} for every article key seen.
+
+    published: published_works() of the carried artifact. A class's key is its smallest member, and the
+    work id hashes it -- so a class that gains a member (a new German article, a link the last build did
+    not read) would re-key its work and every line under it. A member whose work id is already published
+    keeps the key instead; when a class holds several (two published works that are one), the one with
+    the most lines survives (a tie: the smaller key) and stages 4c / 7b redirect the others."""
     u = Union()
     titles_by_key = {}
 
@@ -193,18 +218,30 @@ def classify(corpus, links_by_lang):
         classes.setdefault(u.find(k), []).append(k)
     print("  %d article keys -> %d distinct works" % (len(u.p), len(classes)), flush=True)
 
+    published = published or {}
+    kept = joined = 0
     result = {}
     for canon, members in classes.items():
+        live = sorted((m for m in members if work_id(m) in published), key=lambda m: (-published[work_id(m)], m))
+        if live:
+            kept += live[0] != canon
+            canon = live[0]
+            if len(live) > 1:
+                joined += 1
+                print("    one work now: %s <- %s" % (canon, " + ".join(live[1:])), flush=True)
         titles = {}
         for m in members:
             for l, t in titles_by_key.get(m, {}).items():
                 titles.setdefault(l, t)
         for m in members:
             result[m] = {"canonical": canon, "titles": titles}
+    if published:
+        print("  %d works keep a published id their smallest key would have changed; %d classes join "
+              "published works" % (kept, joined), flush=True)
     return result
 
 
-def build(corpus_path=None, out_path=None):
+def build(corpus_path=None, out_path=None, carry=None):
     corpus_path = corpus_path or os.path.join(BUILD, "corpus.json")
     out_path = out_path or os.path.join(BUILD, "work_identity.json")
     corpus = ensure_corpus(corpus_path)
@@ -213,11 +250,11 @@ def build(corpus_path=None, out_path=None):
         arts = corpus.get(lang, [])
         print("  resolving %s (%d articles)…" % (lang, len(arts)), flush=True)
         links_by_lang[lang] = langlinks(lang, arts)
-    result = classify(corpus, links_by_lang)
+    result = classify(corpus, links_by_lang, published_works(carry))
     json.dump(result, open(out_path, "w"), ensure_ascii=False)
     print("  wrote %s (%d keys)" % (out_path, len(result)), flush=True)
     return result
 
 
 if __name__ == "__main__":
-    build()
+    build(carry=sys.argv[1] if len(sys.argv) > 1 else None)       # rebuild_all.sh passes ID_CARRY
