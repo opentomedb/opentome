@@ -50,6 +50,9 @@ LICENCE = {
     # only", use must be certified "noncommercial". Open Library also states
     # its API is not intended as a bulk backend -- use the monthly dumps.
     "openlibrary": "noncommercial",
+    # CC0 for all structured data (Wikidata:Licensing, checked 2026-12-06; docs/legal-position.md): the item of a
+    # work's own Wikipedia article, its German names and its creators' GND ids (tier0/wikidata_names.py).
+    "wikidata":    "cc0",
     # Our own derived flags (isbn_collision etc.).
     "opentome":    "open",
     # corrections/*.json: a value a person read off the cited publisher page or

@@ -165,8 +165,14 @@ def _wd_put(site, title, value):
 
 
 def _wd_request(site, titles, retries=4):
-    q = urllib.parse.urlencode({"action": "wbgetentities", "sites": site, "titles": "|".join(titles),
-                                "props": "claims|sitelinks", "sitefilter": site, "format": "json"})
+    return _wd_call({"action": "wbgetentities", "sites": site, "titles": "|".join(titles),
+                     "props": "claims|sitelinks", "sitefilter": site, "format": "json"}, retries)
+
+
+def _wd_call(params, retries=4):
+    """One read of the Wikidata API (also tier0/wikidata_names.py's): serial, MIN_INTERVAL apart, a 429 / 503 or a
+    dropped connection retried with a doubling wait."""
+    q = urllib.parse.urlencode(params)
     # no maxlag: on Wikidata it counts the query service's lag (minutes to hours), refusing every read; it is meant
     # for edits, and these are serial reads, MIN_INTERVAL apart, cached WD_TTL_DAYS (CI 2026-12-06)
     delay = 2.0

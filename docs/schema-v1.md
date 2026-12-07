@@ -354,3 +354,12 @@ no English line of that medium family or one ends the run with that id (verdict 
 "non-EN line whose anilist_id is not its work's" would fail the build. An AniList answer that carries errors is used
 for that build only: nothing from it is cached, and the ids it leaves out stay unfetched. A title Wikidata answers under another name is
 cached as no item, like a missing page.
+
+## 2026-12-07 — work claims from Wikidata: `wikidata_item`, `wikidata_names`, `creator_gnd` (pipeline only)
+
+Stage 3d2 (`tier0/wikidata_names.py`) writes three claims on each work whose English or French Wikipedia article has
+a Wikidata item: source `wikidata`, licence `cc0`, `source_url` the item's page, `via` the wiki whose article led to
+the item (`en` / `fr`), each value a JSON list -- the item id(s), the item's German names (label, aliases, German
+Wikipedia title), and the GND ids (P227) of its authors and illustrators (P50 / P110). The German linker reads the
+last two as its final step (`docs/dnb-design.md`, "The second authority"). Nothing new is exported: the artifact's
+schema, titles and aliases are unchanged, and a line placed this way is an ordinary `dnb` line of its work.

@@ -25,7 +25,7 @@ Having actually read the terms, the honest numbers are:
 | **DNB** | (few) | **CC0** — public domain, no conditions. | ✅ |
 | **Library of Congress (LoC)** | (new) | **US government work (17 USC §105)** — public domain in the US. **Nick's inference, not a stated LoC licence**: MDSConnect says only "research and development usage". Kept only from records LoC itself created (`040 $a DLC`); `520`/`856` never read. | ✅ US; ⚠️ EU database right outside it |
 | **Wikipedia** | 194,668 | Facts are not copyrightable (*Feist*). We extract facts only, never prose. | ⚠️ US yes; **EU open question** |
-| **Wikidata** | 158 ids (2026-12-07) | **CC0** for all structured data (main, Property, Lexeme and EntitySchema namespaces), checked on Wikidata:Licensing 2026-12-06. We store only the AniList id (P8731) of the item a work's Wikipedia article links to, after a strict check against AniList's entry; answers cached 28 days; each bound line's item is in `meta.anilist_wikidata`. | ✅ |
+| **Wikidata** | 158 ids (2026-12-07); item ids, German names and creators' GND ids for ~4,300 works (pipeline claims, 2026-12-07) | **CC0** for all structured data (main, Property, Lexeme and EntitySchema namespaces), checked on Wikidata:Licensing 2026-12-06. Always the item a work's own Wikipedia article links to, never a search by name. Published: the AniList id (P8731), after a strict check against AniList's entry; each bound line's item is in `meta.anilist_wikidata`. Pipeline only (claims with source `wikidata`, licence `cc0`; `tier0/wikidata_names.py`): the item id, its German label / aliases / German Wikipedia title, and the GND ids (P227) of its authors and illustrators -- the evidence by which a German library line is placed under the right work (`docs/dnb-design.md`). Answers cached 28 days. | ✅ |
 | **"publisher"** | 50,926 | Wikipedia-derived values whose `<ref>` cites a publisher page. We never fetched the publisher. Provenance is Wikipedia; attribution points onward. | ⚠️ same as Wikipedia |
 | **openBD** | 58,929 | Rights granted for **"book promotion and introduction"**; data must not be altered. | ❌ **purpose-limited** |
 | **Open Library** | 34,563 | Internet Archive terms: access for **"scholarship and research purposes only"**, use certified **"noncommercial"**. API explicitly *not* intended as a bulk backend — use the monthly dumps. | ❌ **noncommercial** |
@@ -34,7 +34,7 @@ Having actually read the terms, the honest numbers are:
 ## What is genuinely settled
 
 - A **free, non-commercial release is defensible today.** Every source permits it.
-- **BnF and DNB are clean for any use**, including paid — the only two catalogue-fact sources verified so. (Wikidata's CC0 is verified too, but it supplies only AniList ids.)
+- **BnF and DNB are clean for any use**, including paid — the only two catalogue-fact sources verified so. (Wikidata's CC0 is verified too; it supplies AniList ids, and the German names and creator ids by which German library lines are matched to their works.)
 - The three sources we walked away from *were* correctly excluded, and that judgement holds.
 - Nothing was scraped. Publisher pages are cited, never fetched. Rate limits were
   respected; one 429 from Wikipedia led to a 1.1s throttle and disk caching.

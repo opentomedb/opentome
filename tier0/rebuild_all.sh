@@ -11,6 +11,11 @@
 #   3c. main articles  status / first / last / publishers / people / genres from the main
 #   3d. relations      sequel / spin-off / adaptation from titles and shared main articles
 #                      article's infobox (one request per work, cached)
+#   3d2. wikidata names the item of each work's own English / French Wikipedia article: its German names
+#                      and its creators' GND ids, as work claims (CC0) -- the second authority stage 3e links
+#                      a German line by when no title of the catalogue reaches it. ~100 requests at >= 1.1 s
+#                      on a cold cache, zero within 28 days; unreachable: the cache, a warning
+#                      (tier0/wikidata_names.py)
 #   3e. dnb            the German market from the Deutsche Nationalbibliothek (CC0): print
 #                      manga / light novels of Japanese origin, ISBN-merged into the German
 #                      Wikipedia lines, linked to works by title + author (high/medium ship,
@@ -169,6 +174,7 @@ suite "cross-work duplicates" tier0/test_cross_work.py
 suite "work identity" tier0/test_work_identity.py
 suite "wiki refresh" tier0/test_wiki_refresh.py
 suite audit       tier2/test_audit.py
+suite "wikidata names" tier0/test_wikidata_names.py
 echo "== 0b. wikipedia refresh =="; python3 tier0/wiki_refresh.py
 echo "== 1. work identity ==";     python3 tier0/work_identity.py ${ID_CARRY:+"$ID_CARRY"}
 echo "== 2. corpus en+fr ==";      python3 tier0/build_corpus.py "$DB"
@@ -176,6 +182,7 @@ echo "== 3. corpus de ==";         python3 tier0/build_corpus_de.py "$DB"
 echo "== 3b. official titles ==";  python3 tier0/main_titles.py "$DB"
 echo "== 3c. main articles ==";     python3 tier0/main_articles.py "$DB"
 echo "== 3d. relations ==";         python3 tier0/relations.py "$DB"
+echo "== 3d2. wikidata names ==";   python3 tier0/wikidata_names.py "$DB"
 rm -f build/sources-complete.marker         # the CI cache-save marker (catalogue.yml): never a stale one from an earlier run
 echo "== 3e. dnb (German market) =="; python3 tier0/build_dnb.py "$DB" "$ID_CARRY"
 echo "== 3f. krcn (Korean / Chinese editions) =="; python3 tier0/build_krcn.py "$DB" "$ID_CARRY"
