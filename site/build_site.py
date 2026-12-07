@@ -68,18 +68,28 @@ ISSUE_FORMS = [
     ("Merge lines", "merge-lines.yml", "two entries are one release line, or two works are one work"),
 ]
 
-# Work pages (2026-12-05, private preview): the issue forms' market dropdown values, by line language.
+# Work pages (2026-12-05): the issue forms' market dropdown values, by line language.
 MARKET_FORM = {"en": "EN", "ja": "JP", "fr": "FR", "de": "DE", "ko": "KR", "it": "IT", "es": "ES", "pt-BR": "BR",
                "zh": "CN", "zh-TW": "TW", "zh-HK": "HK"}
 LANG_ORDER = {"ja": 0, "en": 1, "fr": 2, "de": 3}
 SOURCE_LEGEND = (
-    "Sources name what OpenTome read: <strong>dnb</strong>, <strong>bnf</strong> and <strong>loc</strong> are the "
-    "German, French and US national library records; <strong>publisher</strong> is the publisher's own page; "
-    "<strong>openbd</strong> and <strong>openlibrary</strong> are those open databases; <strong>wikipedia</strong> "
-    "is a Wikipedia article, including its citations of publisher pages; <strong>correction</strong> is a reviewed "
-    "correction in the repository; <strong>derived</strong> means no source we read gives the value exactly as "
-    "shown, such as a day where the source we read gives only the month. Where several sources agree, the "
-    "strongest is named.")
+    "Sources name what OpenTome read, strongest first: <strong>correction</strong> is a reviewed correction in the "
+    "repository; <strong>dnb</strong>, <strong>bnf</strong> and <strong>loc</strong> are the German, French and US "
+    "national library records; <strong>publisher</strong> is the publisher's own page; <strong>openbd</strong> and "
+    "<strong>openlibrary</strong> are those open databases; <strong>wikipedia</strong> is a Wikipedia article, "
+    "including its citations of publisher pages; <strong>derived</strong> means no source we read gives the value "
+    "exactly as shown, such as a day where the source we read gives only the month. Where several sources agree, "
+    "the strongest is named.")
+
+# The Data page's provenance sentence, for a file with and without volumes.release_date_source / isbn13_source.
+PROVENANCE = {
+    True: "The published file names the source of each volume's release date and ISBN "
+          "(<code>volumes.release_date_source</code>, <code>volumes.isbn13_source</code>: the strongest source we "
+          "read that carries the value, or <code>derived</code>), but not of its other fields, so the whole file is "
+          "still treated as non-commercial, CC BY-NC 4.0 plus the strictest terms of any source in it.",
+    False: "The published file does not carry that provenance per field: a downloader cannot tell which source a "
+           "given date or ISBN came from, so the whole file is treated as non-commercial, CC BY-NC 4.0 plus the "
+           "strictest terms of any source in it."}
 
 e = html.escape
 
@@ -761,7 +771,7 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
               f'decoding="async" referrerpolicy="no-referrer">' if poster_url else
               f'<div class="title-card" aria-hidden="true"><span class="tc-title">{e(name)}</span>'
               + (f'<span class="tc-author">{e(author)}</span>' if author else "") + "</div>")
-    editions, sections = [], []
+    editions, sections, labelled = [], [], False
     for ln, label in zip(lines, _edition_labels(lines, name)):
         ref = gap_reference(ln, ja_main)
         editions.append(_edition_entry(ln, ref, as_of, label))
@@ -782,6 +792,7 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
         items = [((v["number"] if v["number"] is not None else -1), 0, v) for v in ln["volumes"]]
         items += [(run[0], 1, run) for run in runs]
         texts = Counter(t for t in (_sources_text(sources.get(v["tome_id"]) or {}) for v in ln["volumes"]) if t)
+        labelled = labelled or bool(texts)
         common, n_common = texts.most_common(1)[0] if texts else ("", 0)
         if n_common < 2 or n_common * 2 <= sum(texts.values()):
             common = ""          # named once under the table only when most rows share it
@@ -828,11 +839,11 @@ def work_body(work_id, lines, sources, as_of="", publisher_slugs=None):
     return {"work_name": e(name), "poster": poster, "work_head": _work_head(work_id, lines, name),
             "editions": f'<section class="editions"><h2>Editions</h2><ul>{"".join(editions)}</ul></section>',
             "sections": "\n".join(sections),
-            # no legend without labels: the live build has no pipeline DB to read sources from
-            "legend": f'<p class="source-note">{SOURCE_LEGEND}</p>' if sources else ""}
+            # the legend only where a row, or the note under a table, shows a label
+            "legend": f'<p class="source-note">{SOURCE_LEGEND}</p>' if labelled else ""}
 
 
-# --------------------------------------------------------------------------- site-wide pages (2026-12-05 preview)
+# --------------------------------------------------------------------------- site-wide pages (2026-12-05)
 
 _TRAILING_NOTE = re.compile(r"\s*\([^()]*\)?\s*$")     # "(1998–2000)", "(digital)", an unclosed "("
 
@@ -1008,15 +1019,23 @@ def _publisher_list(editions, as_of, wrap=True, show_medium=True):
     return f'<section class="editions">{ul}</section>' if wrap else ul
 
 
+def has_source_columns(db_path):
+    """Whether the artifact carries volumes.release_date_source / isbn13_source (2026-12-06)."""
+    db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        return {"release_date_source", "isbn13_source"} <= {r[1] for r in db.execute("PRAGMA table_info(volumes)")}
+    finally:
+        db.close()
+
+
 def artifact_sources(db_path):
     """{volume tome_id: {"release_date": label, "isbn13": label}} from the artifact's volumes.release_date_source /
     isbn13_source (2026-12-06, export/value_sources.py); {} for an artifact without them (the pages then show no
     labels and no legend)."""
+    if not has_source_columns(db_path):
+        return {}
     db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        cols = {r[1] for r in db.execute("PRAGMA table_info(volumes)")}
-        if not {"release_date_source", "isbn13_source"} <= cols:
-            return {}
         return {t: {"release_date": d, "isbn13": i} for t, d, i in db.execute(
             "SELECT tome_id, release_date_source, isbn13_source FROM volumes WHERE tome_id IS NOT NULL")}
     finally:
@@ -1065,7 +1084,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
     # data
     written.append(page(
         out_dir, "data/index.html", "data.html", "OpenTomeDB — Data", "data",
-        tables=tables_html(tables), meta_table=meta_html(meta),
+        tables=tables_html(tables), meta_table=meta_html(meta), provenance=PROVENANCE[has_source_columns(db_path)],
         attribution=e(meta.get("attribution", "")), licence_text=e(meta.get("licence", "")),
         id_scheme=doc_html("docs/id-scheme.md"), schema_notes=doc_html("docs/schema-v1.md"),
         licence_data_url=BLOB_URL.format("LICENSE-DATA.md"),
@@ -1135,7 +1154,7 @@ def build(db_path, manifest_path, out_dir, sources=None):
         market_rows="".join(index_rows), n_lines=fmt(len(lines)), n_markets=str(len(groups)),
         **common))
 
-    # one page per work (the private preview, 2026-12-05); listed as a count, not file by file
+    # one page per work; listed as a count, not file by file
     works = load_works(db_path)
     pubs = publisher_groups(works)
     slugs = publisher_slugs(n for g in pubs.values() for n in [g["name"]] + g["spellings"])

@@ -253,6 +253,17 @@ class WorkBodyTests(unittest.TestCase):
         self.assertIn("derived", B.work_body("w_a", lines, {"v_rl_e_1": {"release_date": "dnb"}},
                                              as_of=AS_OF)["legend"])
 
+    def test_no_legend_on_a_page_without_a_label(self):
+        # review 2026-12-06: the catalogue has labels, this work's volumes have none
+        lines = [line("rl_e", "Lantern Harbor", "en", [1])]
+        self.assertEqual(B.work_body("w_a", lines, {"v_other_1": {"release_date": "dnb"}}, as_of=AS_OF)["legend"], "")
+
+    def test_legend_names_the_sources_strongest_first(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "export"))
+        import value_sources
+        self.assertEqual(re.findall(r"<strong>(\w+)</strong>", B.SOURCE_LEGEND),
+                         list(value_sources.DISPLAY_ORDER) + ["derived"])
+
     def test_each_line_shows_its_own_anilist(self):
         lines = [line("rl_m", "Kantera Minato", "ja", [1], anilist=5),
                  line("rl_n", "Kantera Minato (novel)", "ja", [1], medium="light_novel", anilist=6)]
@@ -564,9 +575,9 @@ class BuildTests(unittest.TestCase):
             self.assertLess(nav.index('browse/"'), nav.index('search/"'))
             self.assertLess(nav.index('search/"'), nav.index('upcoming/"'))
 
-    def _build(self, tmp, tweak=None):
+    def _build(self, tmp, tweak=None, labelled=False):
         art = os.path.join(tmp, "art.sqlite")
-        make_artifact(art)
+        make_artifact(art, labelled=labelled)
         if tweak:
             tweak(art)
         man = os.path.join(tmp, "version.json")
@@ -635,10 +646,25 @@ class BuildTests(unittest.TestCase):
 
     def test_data_page_says_which_fields_carry_their_source(self):
         with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp, labelled=True))
+            page = (out / "data" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("names the source of each volume's release date and ISBN", page)
+            self.assertNotIn("does not carry that provenance per field", page)
+
+    def test_data_page_of_a_file_without_the_columns_does_not_claim_them(self):
+        # review 2026-12-06: the provenance sentence describes the file the site was built from
+        with tempfile.TemporaryDirectory() as tmp:
             out = Path(self._build(tmp))
             page = (out / "data" / "index.html").read_text(encoding="utf-8")
-            self.assertIn("release_date_source", page)
-            self.assertNotIn("does not carry that provenance per field", page)
+            self.assertIn("does not carry that provenance per field", page)
+            self.assertNotIn("names the source of each volume's release date and ISBN", page)
+
+    def test_dnb_is_not_described_as_unused(self):
+        # review 2026-12-06: DNB has been read since the German round; its volumes are labelled dnb
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(self._build(tmp, labelled=True))
+            for rel in ("index.html", "data/index.html"):
+                self.assertNotIn("not yet wired", (out / rel).read_text(encoding="utf-8"), rel)
 
     def test_works_without_an_anilist_id_listed_with_a_csv(self):
         def tweak(art):
