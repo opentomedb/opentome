@@ -311,9 +311,10 @@ whose address carries an ISBN-13 is the `publisher` claim's value; the cell's st
 Stage 6b (`tier2/sanity.py`) then holds, with an `opentome` claim (`isbn_held`, `date_held`) and a report
 (`build/isbn-held.tsv`, `build/date-order.tsv`): an ISBN of another market's registration group, the same ISBN on a
 second volume of a line (the lowest number keeps it), a day date earlier than both its neighbours whose plus-one-year
-value falls back between them, and (2026-12-07) the newest volume's day date when it is earlier than the volume before
-it, that volume is in order and already out, and a year on is still to come -- a volume announced for next January
-and typed with this year. Claims and the resolution are never deleted.
+value falls back between them, and (2026-12-07) the newest numbered volume's day date when it is more than a month
+earlier than the numbered volume before it, that volume is in order and already out, and a year on is still to come
+-- a volume announced for next January and typed with this year; the hold lasts while that is so. A date a correction
+set is never held. Claims and the resolution are never deleted.
 
 Stage 6c (`tier0/round_c_merge.py --resolved`) then folds duplicate lines on the rows resolve wrote (`docs/round-c.md`
 classes P, D, C): judged on the raw first-article rows at stage 4c2, identical twins stayed apart over one article's

@@ -13,12 +13,16 @@ B. One ISBN on several volumes of a line stays on the lowest-numbered volume and
    (`duplicate-of:<number>`): 7 of TypNull's 7 examples and the copy-paste-down shape of the sources.
 C. A day-precision date that is earlier than both its dated neighbours while its plus-one-year value falls back
    between them is a year typo and is held (`date_held` = `year-typo:<value>`; the row's date and precision are
-   nulled). So is the NEWEST volume's date when it is earlier than the volume before it, that volume is in order
-   itself and already out, and a year on is still to come: a volume announced for next January and typed with
-   this year. Measured 2026-12-07, three volumes, each checked: Blue Lock 42 (2026-01-15 an hour after the row
-   was written; Kodansha's page says 2027-01-15), Touring After the Apocalypse 10 (2026-01-27; Kadokawa's page
-   says 2027-01-27) and the French Beet the Vandel Buster 19 (2026-01-05 is the row's Japanese slot holding the
-   French ISBN; its French slot says 5 February 2027). The volume ships without a date until the source is right.
+   nulled). So is the newest NUMBERED volume's date (whole numbers; a special such as 'SS' or '10.5' sorts after
+   the numbers and is never judged this way) when it is more than a month earlier than the numbered volume
+   before it, that volume is in order itself and already out, and a year on is still to come: a volume announced
+   for next January and typed with this year. Measured 2026-12-07, three volumes, each checked: Blue Lock 42
+   (2026-01-15 an hour after the row was written; Kodansha's page says 2027-01-15), Touring After the Apocalypse
+   10 (2026-01-27; Kadokawa's page says 2027-01-27) and the French Beet the Vandel Buster 19 (2026-01-05 is the
+   row's Japanese slot holding the French ISBN; its French slot says 5 February 2027). The volume ships without
+   a date while that holds: until the source is right, a later volume gets a day (the first sentence then
+   judges it), or the typed date is a year old -- past that a wrong date cannot be told from a real one.
+   A date a correction set (`override`) is never held, here or between two neighbours.
    Every other pair where a later volume is dated before the earlier one is only REPORTED (`unresolved`): a
    reissue or an out-of-order release is real.
 
@@ -34,6 +38,9 @@ GROUP_MARKET = [("97910", "FR"), ("9784", "JP"), ("9780", "EN"), ("9781", "EN"),
 # the line markets a group's ISBN may sit on; a line of another market (KR, CN, IT, ...) is never judged
 ALLOWED = {"JP": {"JP"}, "EN": {"EN"}, "DE": {"DE"}, "FR": {"FR", "DE"}}
 JUDGED = {"JP", "EN", "FR", "DE"}
+# C, the newest volume: a month or less before the volume ahead of it is two volumes out together, listed in either
+# order -- not a year typed wrong
+SLIP_MIN_DAYS = 31
 
 
 def isbn_market(isbn13):
@@ -62,6 +69,18 @@ def _claim(c, vid, field, value):
 def _plus_year(d):
     y, rest = d[:4], d[4:]
     return str(int(y) + 1) + rest
+
+
+def _whole(number):
+    return str(number).isdigit()
+
+
+def _days_before(d, later):
+    """How many days d is before later; 0 when either is not a calendar day."""
+    try:
+        return (datetime.date.fromisoformat(later) - datetime.date.fromisoformat(d)).days
+    except ValueError:
+        return 0
 
 
 def run(db, build_dir=None, verbose=True, today=None):
@@ -95,22 +114,28 @@ def run(db, build_dir=None, verbose=True, today=None):
             isbn_rows.append((vid, rid, num, isbn, "duplicate-of:" + str(keep[1])))
             rep["isbn duplicate in line"] += 1
 
-    # --- C. a year typo between its neighbours; every other out-of-order pair reported
+    # --- C. a year typo between its neighbours, or on the newest numbered volume; every other out-of-order pair
+    # reported. A date a correction set (override) is a person's: never held
+    corrected = {vid for (vid,) in c.execute("SELECT entity_id FROM override WHERE entity='volume' AND field='release_date'")}
     for (rid,) in c.execute("SELECT DISTINCT release_line_id FROM volume WHERE release_date_precision='day'").fetchall():
         vols = c.execute("""SELECT id, number, release_date FROM volume WHERE release_line_id=? AND release_date IS NOT NULL
                             AND release_date_precision='day' AND LENGTH(release_date)=10""", (rid,)).fetchall()
         vols.sort(key=lambda r: _num(r[1]))
-        prev = vols[0][2] if vols else None
+        whole = [i for i, v in enumerate(vols) if _whole(v[1])]
+        newest = whole[-1] if whole else None            # the newest NUMBERED volume: a special ('SS', '10.5') sorts after it
+        prev, prev_num = (vols[0][2], vols[0][1]) if vols else (None, None)
         prev_ok = True                                   # the volume before is in order itself
         for i in range(1, len(vols)):
             vid, num, d = vols[i]
             if d >= prev:
-                prev, prev_ok = d, True
+                prev, prev_num, prev_ok = d, num, True
                 continue
             nxt = vols[i + 1][2] if i + 1 < len(vols) else None
             fixed = _plus_year(d)
-            if (nxt is not None and prev <= nxt and prev <= fixed <= nxt) or \
-                    (nxt is None and prev_ok and prev <= today < fixed):       # ... or the newest volume's slip
+            typo = nxt is not None and prev <= nxt and prev <= fixed <= nxt
+            slip = i == newest and _whole(prev_num) and prev_ok and prev <= today < fixed \
+                and _days_before(d, prev) > SLIP_MIN_DAYS
+            if (typo or slip) and vid not in corrected:
                 c.execute("UPDATE volume SET release_date=NULL, release_date_precision=NULL WHERE id=?", (vid,))
                 _claim(c, vid, "date_held", "year-typo:" + d)
                 date_rows.append((vid, rid, num, d, prev, nxt or "", "year-typo"))
@@ -118,7 +143,7 @@ def run(db, build_dir=None, verbose=True, today=None):
                 continue                                 # a held row leaves the chain: the next row reads the last kept date
             date_rows.append((vid, rid, num, d, prev, nxt or "", "unresolved"))
             rep["date out of order (reported)"] += 1
-            prev, prev_ok = d, False
+            prev, prev_num, prev_ok = d, num, False
     db.commit()
 
     if build_dir:

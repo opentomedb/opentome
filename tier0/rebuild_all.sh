@@ -56,7 +56,7 @@
 #                      confidence layer reports them as manual_override
 #   6. resolve         claims -> values + confidence, written back onto the volume rows
 #   6b. sanity         an ISBN of another market's group, one ISBN on two volumes of a line, a year typo
-#                      between its neighbours or on the newest volume: held (row nulled, opentome claim,
+#                      between its neighbours or on the newest numbered volume: held (row nulled, opentome claim,
 #                      build/isbn-held.tsv and build/date-order.tsv); every other out-of-order date pair
 #                      reported (tier2/sanity.py)
 #   6c. duplicate lines the corrections round's merges, judged on the RESOLVED rows (a twin judged on raw

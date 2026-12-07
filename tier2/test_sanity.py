@@ -104,9 +104,46 @@ eq("C: the newest-volume slip is counted with the year typos, the rest reported"
 lines = open(os.path.join(out, "date-order.tsv")).read()
 eq("C: ... and in the report", [l.split("\t")[-1].strip() for l in lines.splitlines() if l.startswith("v_rn_42")], ["year-typo"])
 eq("C: running again holds nothing more (newest volume)", S.run(db, out, today=TODAY)["date year typo"], 0)
+
+# ... its bounds: numbered volumes only, more than a month apart, the window's edges, never a corrected date
+db = fresh()
+for rid in ("ss", "fr", "sp", "gp", "g0", "g1", "g2", "wf", "wp", "oc", "ob"):
+    line(db, rid, "JP", "ja")
+vol(db, "ss", 9, date="2026-02-01"); vol(db, "ss", 10, date="2026-09-17"); vol(db, "ss", "SS", date="2026-05-09")     # a special sorts last
+vol(db, "fr", 9, date="2026-02-01"); vol(db, "fr", 10, date="2026-09-17"); vol(db, "fr", "10.5", date="2026-05-09")  # so does a half volume
+vol(db, "sp", 41, date="2026-11-17"); vol(db, "sp", 42, date="2026-01-15"); vol(db, "sp", "SS", date="2025-05-01")   # the slip, a special after it
+vol(db, "gp", 41, date="2026-03-01"); vol(db, "gp", "41.5", date="2026-11-17"); vol(db, "gp", 42, date="2026-01-15") # the one before is a half volume
+vol(db, "g0", 1, date="2026-04-25"); vol(db, "g0", 2, date="2026-04-22")                # three days apart: out together
+vol(db, "g1", 1, date="2026-04-25"); vol(db, "g1", 2, date="2026-03-25")                # 31 days: still a month
+vol(db, "g2", 1, date="2026-04-25"); vol(db, "g2", 2, date="2026-03-24")                # 32 days
+vol(db, "wf", 1, date="2026-06-01"); vol(db, "wf", 2, date="2025-12-07")                # a year on is today, not still to come
+vol(db, "wp", 1, date="2026-12-07"); vol(db, "wp", 2, date="2026-02-01")                # the one before came out today
+vol(db, "oc", 41, date="2026-11-17"); vol(db, "oc", 42, date="2026-01-15")              # the slip's shape, set by a correction
+vol(db, "ob", 4, date="2016-12-06"); vol(db, "ob", 5, date="2016-06-06"); vol(db, "ob", 6, date="2017-12-06")   # the typo's shape, set by a correction
+for vid, value in (("v_oc_42", "2026-01-15"), ("v_ob_5", "2016-06-06")):
+    db.execute("INSERT INTO override(entity,entity_id,field,value,reason,author,created_at) VALUES('volume',?,'release_date',?,'checked','t','x')",
+               (vid, value))
+out = tempfile.mkdtemp(); rep = S.run(db, out, today=TODAY)
+eq("C: a special after the numbered volumes is not the newest volume", date("v_ss_SS"), ("2026-05-09", "day"))
+eq("C: a half volume is not judged as the newest", date("v_fr_10.5"), ("2026-05-09", "day"))
+eq("C: the newest numbered volume is judged though a special sorts after it", date("v_sp_42"), (None, None))
+eq("C: ... and the special after it is only reported", date("v_sp_SS"), ("2025-05-01", "day"))
+eq("C: the newest volume is not judged against a half volume before it", date("v_gp_42"), ("2026-01-15", "day"))
+eq("C: a newest volume days before the one before it stays (out together)", date("v_g0_2"), ("2026-04-22", "day"))
+eq("C: 31 days before stays", date("v_g1_2"), ("2026-03-25", "day"))
+eq("C: 32 days before is held", date("v_g2_2"), (None, None))
+eq("C: a year on that is today, not still to come, stays", date("v_wf_2"), ("2025-12-07", "day"))
+eq("C: the volume before out today counts as out", date("v_wp_2"), (None, None))
+eq("C: a newest volume's date a correction set is never held", date("v_oc_42"), ("2026-01-15", "day"))
+eq("C: nor is a corrected date between two neighbours", date("v_ob_5"), ("2016-06-06", "day"))
+eq("C: the bounds, counted", (rep["date year typo"], rep["date out of order (reported)"]), (3, 9))
+
+import datetime
+T = datetime.datetime.now(datetime.timezone.utc).date()
+ago = lambda n: (T - datetime.timedelta(days=n)).isoformat()
 db = fresh(); line(db, "rn", "JP", "ja")
-vol(db, "rn", 1, date="2000-05-01"); vol(db, "rn", 2, date="2000-01-01")
-eq("C: without a given day the build's own day is read (a pair from 2000 is only reported)",
-   (S.run(db, tempfile.mkdtemp())["date year typo"], date("v_rn_2")), (0, ("2000-01-01", "day")))
+vol(db, "rn", 1, date=ago(20)); vol(db, "rn", 2, date=ago(220))
+eq("C: without a given day the build's own day is read",
+   (S.run(db, tempfile.mkdtemp())["date year typo"], date("v_rn_2")), (1, (None, None)))
 
 print("\n%d failure(s)" % len(FAILS)); sys.exit(1 if FAILS else 0)
