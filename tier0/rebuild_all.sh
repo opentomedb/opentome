@@ -6,7 +6,9 @@
 #                      broken parser is worse than no rebuild
 #   1. work identity   langlinks -> cross-language work classes  (MUST precede build)
 #   2. corpus en+fr    Wikipedia volume-list templates
-#   3. corpus de       wikitables, discovered via langlinks
+#   3. corpus de       wikitables, discovered via langlinks. Every table is filed as manga (no headings
+#                      are read), so a Japanese ISBN the work's own light-novel / novel line already
+#                      carries (stage 2) is not loaded as a manga row (tier0/de_tables.without_prose)
 #   3b. official titles main-article + redirect names (the titles folders use)
 #   3c. main articles  status / first / last / publishers / people / genres from the main
 #   3d. relations      sequel / spin-off / adaptation from titles and shared main articles
@@ -35,6 +37,9 @@
 #   4. enrichment      openBD (JP) / Open Library (EN, FR) / BnF (FR). The BnF record of a French volume's
 #                      ISBN is also a witness: an ISBN it shows to be another book's is recorded
 #                      (`isbn_refuted`, tier1/bnf_witness.py) and nothing is claimed through it
+#                      So is Japan's registry (openBD) for a Japanese volume: an ISBN it titles as
+#                      another catalogue work's book is recorded the same way and its date is not
+#                      claimed for the row (tier1/registry_witness.py)
 #   4b2. comic medium  a 'manga' line of a Korean / Chinese work (origin market KR -> manhwa, CN / TW ->
 #                      manhua: the export's pick_origin, to_mangarr.origin_markets) is retagged in place; a
 #                      line that becomes the same line as another (work, market, medium, name) folds into it
@@ -56,9 +61,11 @@
 #   5b. corrections    hand-checked values (corrections/), applied after clean
 #                      so clean cannot undo them and before resolve so the
 #                      confidence layer reports them as manual_override
-#   6. resolve         claims -> values + confidence, written back onto the volume rows
-#   6b. sanity         an ISBN a library record refuted (stage 4), an ISBN of another market's group, one
-#                      ISBN on two volumes of a line, a year typo
+#   6. resolve         claims -> values + confidence, written back onto the volume rows. An ISBN a witness
+#                      refuted for the row (stage 4) is left out where another claim gives the row a
+#                      different one; where it is all the row has it stays, for 6b to hold
+#   6b. sanity         an ISBN a library record or the registry refuted (stage 4), an ISBN of another
+#                      market's group, one ISBN on two volumes of a line, a year typo
 #                      between its neighbours or on the newest numbered volume: held (row nulled, opentome claim,
 #                      build/isbn-held.tsv and build/date-order.tsv); every other out-of-order date pair
 #                      reported (tier2/sanity.py)

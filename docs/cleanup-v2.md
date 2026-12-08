@@ -311,6 +311,14 @@ volume, counting the originals an omnibus contains. The contract test asserts
 no non-omnibus licensed line is `completed` while behind its same-named
 original-market line.
 
+`stalled` has two ways in (`export/line_status.py`). The first (2026-09-21): two
+or more volumes behind, nothing shipped in 24 months, and the original kept
+going after the edition's last volume. The second (2026-12-08) is for a licence
+that outlived its original: the work has ended, the edition began while the
+original was still coming out, and nothing has shipped in 36 months. The second
+reads "the list has no later volume" as "the edition stopped", so it is kept to
+lists known to be kept up (English ones; `docs/schema-v1.md`, 2026-12-08).
+
 List templates inside infobox fields (`{{ubl|[[Kodansha]]|[[Kodansha USA]]}}`,
 `{{Plain list| * … }}`) are split depth-aware and the first entry taken; the
 first cut shipped "{{ubl" as the publisher of 80 lines. `{{English manga

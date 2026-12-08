@@ -372,3 +372,73 @@ last two as its final step (`docs/dnb-design.md`, "The second authority"). Pipel
 is the number of titles and persons Wikidata left unanswered in this build (0 on a complete read; the linker reads
 the names only then). Nothing new is exported: the artifact's schema, meta, titles and aliases are unchanged, and a
 line placed this way is an ordinary `dnb` line of its work.
+
+## 2026-12-08 — `stalled`, a second way; a Japanese ISBN refuted by the registry; German tables
+
+**`series.status = 'stalled'` has a second way in** (`export/line_status.py`). The first (2026-09-21) needs the
+original to have kept going after the edition's last volume, so a licence that outlived its original and then
+stopped read `ongoing` for good (Eden: It's an Endless World! in English: 14 of 18, last volume 2014, the original
+ended in 2008). The second way: the work has ended, the edition's first dated volume is not later than the
+original's last dated volume, the edition is two or more volumes behind, and nothing of it is dated in the last
+36 months. It does not judge:
+
+- an edition that began after the original ended. Complete re-editions in another format sit there (2-in-1
+  hardcovers at 9 of 17, a deluxe edition at 15 of 23) beside licences dropped early, and no count tells them apart;
+- an edition with a sibling: another exported line of its work in the same market and medium, an omnibus line
+  included (the rest of the run may be on the other line);
+- an edition of thick books: three or more known page counts with a median of 320 or more;
+- an edition whose whole-numbered volumes are not every number from 1 to its top. A hole means a combined book
+  took one number of the several it holds, or a row is missing; either way the top number does not say where the
+  edition stands;
+- **every list that is not English** (`KEPT_UP_MARKETS`). The rule reads "the list has no later volume" as "the
+  edition stopped", which is only as true as the list is kept up. Measured on the 33 editions the rule would have
+  marked, each one checked: of 17 English ones, 15 are licences that were dropped, one was a defect of the
+  Japanese line (below) and one is complete in combined books (the hole rule). Of 16 French ones, the French
+  national library holds later volumes for 12 -- the edition went on and the article's list is behind (Shine: 17
+  of 22 listed, 22 published). German lines had no candidate. French and German editions are read this way once a
+  library can say whether a later volume exists.
+
+15 English editions read `stalled` by it on 2026-12-08. The first way is unchanged, guards and all. A consumer
+needs no change: `stalled` is a value it already reads.
+
+**A Japanese ISBN can be refuted by the registry** (`tier1/registry_witness.py`, stage 4). Some Japanese volume
+tables were started from another series' table and kept its ISBNs. Japan's book registry (openBD, already read
+for its date) titles each ISBN. A row's ISBN is recorded as refuted when the record names none of the Japanese
+titles of the row's work, names another catalogue work that carries the same ISBN on a Japanese line of its own,
+at least two other ISBNs of the line are registered under the row's work, and every date the articles give the
+row is more than a month from the registry's month (a row dated like the registry's book is that book listed
+twice on purpose: a spin-off under its parent and under its own article). The evidence is the registry's claim:
+`isbn_refuted` = `<isbn>|series:<the registry's title>`, source `openbd` with that source's licence, its
+`source_url` the record -- it quotes the registry, so it stays out of `clean_claim` (the French witness's claim,
+from an open library record, is `opentome` / `open` as before). The registry's date for that ISBN is the other
+book's and is not claimed for the row.
+
+What becomes of the row, for either witness:
+
+- **another claim gives the row a different ISBN**: the resolver leaves the refuted one out and resolves the
+  rest as always (`tier2/resolve.py`), so the row ships the other article's ISBN, or the cited publisher
+  page's. The witness supplies nothing; the catalogue's own second claim does. A correction still stands;
+- **the refuted ISBN is all the row has**: stage 6b's rule D holds it. `isbn13` is nulled and an `isbn_held`
+  claim of ours says why -- `library:series:<title>` for the French library as before, `registry:series` for
+  the registry (the kind only, never the registry's words; `build/isbn-held.tsv` names the title for the
+  reader, and the stage prints the two counts apart).
+
+Measured 2026-12-08 (a local build): 74 rows refuted on 39 lines of 38 works, each read. 56 ship without an
+ISBN, 12 take the ISBN another article gives the row and 6 the one of a cited publisher page -- all 18 read
+against the registry, each the row's own work and volume. No French row is resolved differently (0 of 56). The
+ISBN judged is the one the row has when the registry is asked (the first article's), so a row whose typed ISBN
+is right and whose cited page is another work's is not caught (two known rows).
+
+**German tables** (`tier0/de_tables.py`, stage 3). The German pass reads no headings and files every table as
+manga. An article that also lists the light novel put the novel's Japanese volumes into the Japanese MANGA line:
+23 manga lines carried such rows above their own last volume. A Japanese entry whose ISBN the work's own
+light-novel or novel line already carries (the English and French articles are loaded first) is that book and is
+not loaded as a manga row; only the Japanese entry -- the row's German entry loads as before. Measured
+2026-12-08: 503 Japanese entries on 39 articles are left out; 23 Japanese manga lines lose their phantom rows
+(86: 14 to 3, Accel World: 26 to 8, Rascal Does Not Dream: 15 to 4). The ids of the vanished rows are not lost:
+a carried volume whose ISBN one present volume of its market carries redirects to it (147 rows, to the
+light-novel volume), 38 went with three duplicate lines that could now merge, and 11 retire. A status that
+leaned on the phantom rows changes with them (13 lines; The Misfit of Demon King Academy in English is
+`completed` at 4 of 4, not four behind). Known, not fixed here: a German table of several manga series is still
+read as one list by number, the German entry of a light-novel row still loads as a German manga row, and a
+French or English article that itself files a light novel's table as manga is not touched.
