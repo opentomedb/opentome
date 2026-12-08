@@ -172,6 +172,7 @@ suite dnb         tier0/test_dnb.py
 suite "carried ids" tier0/test_carried_ids.py
 suite "cover uploads" tier1/test_cover_uploads.py
 suite "bnf witness" tier1/test_bnf_witness.py
+suite "registry titles" tier1/test_registry_titles.py
 suite "comic medium" tier0/test_comic_medium.py
 suite krcn        tier0/test_krcn.py
 suite "round C merge" tier0/test_round_c_merge.py

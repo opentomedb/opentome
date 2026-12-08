@@ -72,8 +72,9 @@ def isbn13_valid(s):
     return (10 - chk % 10) % 10 == int(s[12])
 
 
-def openbd_batch(isbns, size=80):
-    """openBD accepts comma-separated ISBNs -- batch to keep it polite."""
+def openbd_records(isbns, size=80):
+    """openBD accepts comma-separated ISBNs -- batch to keep it polite. -> {isbn: its record's summary (title,
+    series, pubdate, ...)} for the ISBNs the registry holds."""
     out = {}
     for i in range(0, len(isbns), size):
         chunk = isbns[i:i + size]
@@ -82,11 +83,18 @@ def openbd_batch(isbns, size=80):
         if isinstance(d, dict):
             continue
         for isbn, rec in zip(chunk, d):
-            if not rec:
-                continue
-            iso = parse_openbd_pubdate((rec.get("summary") or {}).get("pubdate"))
-            if iso:
-                out[isbn] = iso
+            if rec:
+                out[isbn] = rec.get("summary") or {}
+    return out
+
+
+def openbd_batch(isbns, size=80):
+    """-> {isbn: publication date} for the ISBNs openBD dates (the same requests as openbd_records)."""
+    out = {}
+    for isbn, summary in openbd_records(isbns, size).items():
+        iso = parse_openbd_pubdate(summary.get("pubdate"))
+        if iso:
+            out[isbn] = iso
     return out
 
 

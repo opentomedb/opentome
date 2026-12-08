@@ -12,7 +12,7 @@ import datetime, json, os, sqlite3, sys, urllib.request, hashlib, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "schema"))
-from verify import _fetch, openbd_batch          # cached + throttled
+from verify import _fetch, openbd_records, parse_openbd_pubdate          # cached + throttled
 # Licence per source is declared ONCE, in schema/load.py. This file used to
 # hardcode 'open' for openBD, which is purpose-limited, and thereby let 58,929
 # non-commercial claims into the "commercially clean" view.
@@ -34,7 +34,9 @@ NOW = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
 def enrich_openbd(db, limit=None):
-    """JP ISBNs -> openBD publication date (year-month precision)."""
+    """JP ISBNs -> openBD publication date (year-month precision). An ISBN more than one line carries also keeps
+    the registry's title and series (`registry_title`, a JSON pair): whose book it is, when one edition is listed
+    under two works (tier0/cross_work.py, the twin shape). Never exported; same requests as before."""
     rows = db.execute("""SELECT v.id, v.isbn13 FROM volume v
                          JOIN release_line rl ON rl.id = v.release_line_id
                          WHERE rl.market='JP' AND v.isbn13 IS NOT NULL
@@ -49,16 +51,22 @@ def enrich_openbd(db, limit=None):
     by_isbn = {}
     for vid, isbn in rows:
         by_isbn.setdefault(isbn, []).append(vid)
-    got = openbd_batch(sorted(by_isbn))
-    ins = 0
-    for isbn, dt in got.items():
-        for vid in by_isbn.get(isbn, []):
-            db.execute("""INSERT OR REPLACE INTO claim
+    shared = {isbn for (isbn,) in db.execute("""SELECT isbn13 FROM volume WHERE isbn13 IS NOT NULL
+                                                GROUP BY isbn13 HAVING COUNT(DISTINCT release_line_id) > 1""")}
+    claim = """INSERT OR REPLACE INTO claim
                 (entity,entity_id,field,value,source,source_url,licence,retrieved_at)
-                VALUES('volume',?,'release_date',?,'openbd',?,?,?)""",
-                (vid, dt, f"https://api.openbd.jp/v1/get?isbn={isbn}",
-                 LICENCE["openbd"], NOW))
-            ins += 1
+                VALUES('volume',?,?,?,'openbd',?,?,?)"""
+    ins = 0
+    for isbn, summary in openbd_records(sorted(by_isbn)).items():
+        url = f"https://api.openbd.jp/v1/get?isbn={isbn}"
+        dt = parse_openbd_pubdate(summary.get("pubdate"))
+        title = json.dumps([summary.get("title") or "", summary.get("series") or ""], ensure_ascii=False)
+        for vid in by_isbn.get(isbn, []):
+            if dt:
+                db.execute(claim, (vid, "release_date", dt, url, LICENCE["openbd"], NOW))
+                ins += 1
+            if isbn in shared:
+                db.execute(claim, (vid, "registry_title", title, url, LICENCE["openbd"], NOW))
     db.commit()
     return len(rows), ins
 
