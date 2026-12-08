@@ -14,7 +14,9 @@ B. One ISBN on several volumes of a line stays on the lowest-numbered volume and
 D. An ISBN a library record refuted is held (`library:<reason>`). The enrichment recorded it as an `isbn_refuted`
    claim, '<isbn>|<reason>', when it read the French national library's record for the volume's ISBN and found
    another book: another series' (`series:<its title>`), or the ISBN of another row of the line that carries it
-   too (`number:<that row>`); tier1/bnf_witness.py has the rule and what was measured. Applied BEFORE A and B, so
+   too (`number:<that row>`); tier1/bnf_witness.py has the rule and what was measured. A Japanese row is held the
+   same way when Japan's book registry titles its ISBN as another catalogue work's book (`series:<the registry's
+   title>`, 2026-12-08; tier1/registry_witness.py). Applied BEFORE A and B, so
    that of two rows sharing an ISBN the one the library named keeps it (B alone keeps the lower row; the library
    named the higher one six times out of 40, 2026-12-07). Only the refuted ISBN itself is held: a different one
    resolved since, or one a correction set (`override`), stands.

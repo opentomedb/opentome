@@ -157,6 +157,7 @@ suite() {
 }
 echo "== 0. unit tests =="
 suite parser      tier0/test_parser.py
+suite "corpus de" tier0/test_corpus_de.py
 suite load        schema/test_load.py
 suite resolve     tier2/test_resolve.py
 suite sanity      tier2/test_sanity.py
@@ -173,6 +174,7 @@ suite "carried ids" tier0/test_carried_ids.py
 suite "cover uploads" tier1/test_cover_uploads.py
 suite "bnf witness" tier1/test_bnf_witness.py
 suite "registry titles" tier1/test_registry_titles.py
+suite "registry witness" tier1/test_registry_witness.py
 suite "comic medium" tier0/test_comic_medium.py
 suite krcn        tier0/test_krcn.py
 suite "round C merge" tier0/test_round_c_merge.py
