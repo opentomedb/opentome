@@ -172,8 +172,10 @@ first; no second review.
    digital-first dates (about 200 volumes shipped as if print, entry 20). Search Console (entry 20): on 12-08
    Nick added the property https://opentomedb.com/ and sent its HTML-tag token; the home page carries the tag
    since 95e4ff6 (`GOOGLE_SITE_VERIFICATION` in `site/build_site.py`, home page only, pinned by
-   `test_home_page_alone_carries_the_search_console_tag`; pages run 48105971389, live 16:27Z). Left for him:
-   press Verify and submit `sitemap.xml`. The tag has to stay: dropping it un-verifies the property.
+   `test_home_page_alone_carries_the_search_console_tag`; pages run 48105971389, live 16:27Z). Nick reported
+   it "successful" the same day: the property is verified. Whether `sitemap.xml` is submitted too was not
+   said. The tag has to stay: dropping it un-verifies the property. Indexing takes days to weeks; around
+   12-22 ask him what the Pages report in Search Console shows for the 5,031 series pages.
 3. Nick: the auto-publish decision after the shadow checks of 12-13, 12-20 and 12-27. Real auto-publish is NOT
    approved.
 4. Publish what was read: let a publish dispatch take a named build-only run's artifact (same commit, gates
