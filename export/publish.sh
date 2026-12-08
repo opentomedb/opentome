@@ -132,6 +132,16 @@ echo "licence     $(q licence)"
 echo
 echo "manifest -> build/version.json"
 
+# The live release IS this file: CARRY_SHA256 is the sha256 the live manifest names, and the manifest is the
+# last thing a publish uploads. So this publish already happened -- a re-run of a run that succeeded, or of
+# one that stopped after its last upload. There is nothing to check and nothing to upload, and it must not
+# end as "refused: not carried from the release it would replace".
+if [ "$ENFORCE" = "1" ] && [ -n "${CARRY_SHA256:-}" ] && [ "$CARRY_SHA256" = "$SHA" ]; then
+  echo
+  echo "ALREADY PUBLISHED. The live release is this file (sha256 $SHA). Nothing was uploaded."
+  exit 0
+fi
+
 # A build whose DNB refresh degraded (tier0/build_dnb.py: DNB failed and some German result
 # sets kept last week's page set) is built and gated, but never published -- only a clean
 # refresh, or an offline rebuild of a complete cache, may replace the live artifact. Checked
@@ -187,9 +197,10 @@ fi
 # them from a STALE copy redirects against the wrong release. A real publish needs:
 #   - meta.carried_from, and for a cold-start build ("cold-start") OPENTOME_COLD_START=1 here too;
 #   - otherwise CARRY_SHA256 = the sha256 of the release this one replaces, equal to the
-#     artifact's meta.carried_sha256. In CI the publish job passes the sha of the live release as it
-#     is at publish time (catalogue.yml "the live release"); the build job's dry run passes the sha of
-#     the carry it restored (build/carry.sha256). LOCAL RULE: a workstation publish sets it by hand from the
+#     artifact's meta.carried_sha256. In CI the publish job passes the sha256 the live manifest names
+#     at publish time (catalogue.yml "the live release": version.json is a publish's last upload, so a
+#     publish that stopped half way can be run again); the build job's dry run passes the sha of the
+#     carry it restored (build/carry.sha256). LOCAL RULE: a workstation publish sets it by hand from the
 #     live release's version.json (`sha256`); without it publish.sh refuses, so a build carried
 #     from a stale build/manga-metadata.sqlite can never replace the live one.
 # Same shape as above: the dry run says what is wrong, only a real publish refuses.
@@ -202,7 +213,7 @@ if [ -z "$CARRIED" ]; then
 elif [ "$CARRIED" = "cold-start" ]; then
   [ "$COLD" = "1" ] || carry_refusal="this is a cold-start build (meta.carried_from=cold-start): publishing it needs OPENTOME_COLD_START=1 at publish time too."
 elif [ -z "${CARRY_SHA256:-}" ]; then
-  carry_refusal="CARRY_SHA256 is unset: give the sha256 of the release this replaces (CI: build/carry.sha256; by hand: the live version.json's sha256)."
+  carry_refusal="CARRY_SHA256 is unset: give the sha256 of the release this replaces (the live version.json's sha256; CI's publish job reads it there)."
 elif [ "$CARRY_SHA256" != "$CARRIED_SHA" ]; then
   carry_refusal="this build carried ids from ${CARRIED} (sha256 ${CARRIED_SHA:-absent}), not from the release it would replace (sha256 $CARRY_SHA256) -- rebuild against the live release."
 fi

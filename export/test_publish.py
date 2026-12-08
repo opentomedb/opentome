@@ -2,7 +2,7 @@
 """export/publish.sh against a stand-in for gh: what a publish says and uploads, and what a rehearsal refuses.
 The script is run from a scratch copy (it cd's to its own repo root and writes build/version.json there), with
 a `gh` on the PATH that only records its calls. No network. Invented data only."""
-import os, shutil, sqlite3, subprocess, sys, tempfile, unittest
+import hashlib, os, shutil, sqlite3, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -144,6 +144,43 @@ class RehearsalTests(Base):
         self.assertEqual(r.returncode, 1)
         self.assertIn("refusing:", r.stderr)
         self.assertEqual(self.gh_calls(), [])
+
+
+class AlreadyLiveTests(Base):
+    """CARRY_SHA256 is the sha256 the live release's manifest names (version.json, the last upload of a
+    publish). When that is this very file, the publish already happened: a re-run of a publish that succeeded,
+    or of one that stopped after its last upload, has nothing to do and must not read as refused."""
+
+    def own_sha(self):
+        with open(self.art, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+
+    def test_a_publish_of_the_file_that_is_already_live_uploads_nothing_and_succeeds(self):
+        r = self.run_script(PUBLISH="1", CARRY_SHA256=self.own_sha())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ALREADY PUBLISHED", r.stdout)
+        self.assertNotIn("refusing", r.stderr)
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_a_rehearsal_of_the_file_that_is_already_live_says_so(self):
+        r = self.run_script(REHEARSE="1", CARRY_SHA256=self.own_sha())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ALREADY PUBLISHED", r.stdout)
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_the_weekly_dry_run_is_not_affected(self):
+        r = self.run_script(CARRY_SHA256=self.own_sha())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("DRY RUN", r.stdout)
+        self.assertNotIn("ALREADY PUBLISHED", r.stdout)
+
+    def test_a_publish_that_stopped_before_its_manifest_can_be_run_again(self):
+        # the manifest still names the release the build carried from, whatever else was already uploaded
+        r = self.run_script(PUBLISH="1", CARRY_SHA256=LIVE)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("PUBLISHED " + LABEL, r.stdout)
+        self.assertEqual([c[3] for c in self.gh_calls() if c[:3] == ["release", "upload", "metadata"]],
+                         [self.art, "build/version.json"])
 
 
 if __name__ == "__main__":

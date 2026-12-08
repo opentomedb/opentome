@@ -9,8 +9,13 @@ AniList id. Two builds are never the same file (`meta.generated_at`), so a sha25
 The catalogue workflow's `publish` job names the run that was read (`from_run`) and its file's sha256 as it was
 read. This script refuses unless that run is a finished, successful run of the catalogue workflow on the very
 commit the publish runs on, downloads the run's artifact, and refuses again unless the file is that sha256. Only
-then does anything land in --out, where `export/publish.sh` finds it. Whether the build still carries ids from
-the release it would replace is publish.sh's own check (CARRY_SHA256 against meta.carried_sha256).
+then does anything land in --out, which must be absent or empty, where `export/publish.sh` finds it. Whether
+the build still carries ids from the release it would replace is publish.sh's own check (CARRY_SHA256 against
+meta.carried_sha256).
+
+A dispatch runs on a branch's head and nowhere else, so "the very commit" means: the branch has not moved since
+the build. Any commit after it, even one that touches only notes, means a new build-only run. That is strict on
+purpose: the publish run's commit is what the weekly check takes as the commit that built the live release.
 
     python3 export/fetch_build.py --run=<run id> --commit=<this commit> --out build [--sha256=<as read>]
                                   [--publish=true --ref=<this ref>]
@@ -19,6 +24,7 @@ Without --publish=true it is a rehearsal, or a way to fetch a run's files for re
 and any ref will do. With it (a real publish) the sha256 is required and the ref must be main. The workflow
 passes its dispatch inputs straight through, so every rule about them is here, under test.
 Exit 0: the file is in --out and its sha256 is printed. Exit 1: refused, with the reason on stderr.
+Exit 2: arguments that make no sense (nothing was asked of GitHub).
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 
@@ -47,8 +53,9 @@ def refusals(run, commit):
     elif run.get("conclusion") != "success":
         out.append("run %s did not pass every gate (conclusion: %s)" % (n, run.get("conclusion")))
     if run.get("head_sha") != commit:
-        out.append("run %s was built from commit %s and this publish runs on %s: publish from the commit that "
-                   "was built" % (n, str(run.get("head_sha"))[:10], commit[:10]))
+        out.append("run %s was built from commit %s and this run is on %s. A publish takes a build of the very "
+                   "commit it runs on, so the branch must not have moved since the build: start a build-only run "
+                   "on its head, read that one, and publish it" % (n, str(run.get("head_sha"))[:10], commit[:10]))
     return out
 
 
@@ -73,7 +80,10 @@ def gh_json(path):
         raise Refused("could not ask GitHub for %s: %s" % (path, e))
     if r.returncode != 0:
         raise Refused("could not ask GitHub for %s: %s" % (path, r.stderr.strip()[-300:]))
-    return json.loads(r.stdout)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        raise Refused("GitHub's answer for %s is not JSON: %r" % (path, r.stdout[:120]))
 
 
 def download(run_id, name, dest):
@@ -89,8 +99,9 @@ def download(run_id, name, dest):
 
 
 def fetch(run_id, commit, out_dir, want_sha=None, gh_json=gh_json, download=download):
-    """Put the named run's files into out_dir. -> (the catalogue file's sha256, the artifact's name).
-    Raises Refused, and then leaves nothing in out_dir."""
+    """Put the named run's files into out_dir (absent or empty), the catalogue file last and checked again
+    where it lands. -> (the catalogue file's sha256, the artifact's name).
+    Raises Refused, and then there is no catalogue file in out_dir."""
     run_id, commit = str(run_id or ""), str(commit or "")
     want_sha = want_sha.lower() if want_sha else None
     if not _RUN.fullmatch(run_id):
@@ -100,8 +111,10 @@ def fetch(run_id, commit, out_dir, want_sha=None, gh_json=gh_json, download=down
     if want_sha and not _SHA256.fullmatch(want_sha):
         raise Refused("sha256 must be the file's full 64-character sha256, not %r" % want_sha)
     target = os.path.join(out_dir, ARTIFACT)
-    if os.path.exists(target):
-        raise Refused("%s exists: refusing to overwrite a catalogue file" % target)
+    if os.path.lexists(out_dir) and (not os.path.isdir(out_dir) or os.listdir(out_dir)):
+        raise Refused("%s is not empty: the named run's files go into a directory that holds nothing else "
+                      "(publish.sh uploads what it finds beside the catalogue file, and a local build is "
+                      "never overwritten)" % out_dir)
 
     run = gh_json("repos/%s/actions/runs/%s" % (REPO, run_id))
     why = refusals(run, commit)
@@ -134,12 +147,22 @@ def fetch(run_id, commit, out_dir, want_sha=None, gh_json=gh_json, download=down
         if want_sha and want_sha != sha:
             raise Refused("run %s built sha256 %s, not the %s that was read: nothing is published"
                           % (run_id, sha, want_sha))
-        for folder, _, files in os.walk(tmp):
-            for fn in files:
-                src = os.path.join(folder, fn)
+        # the reports first and the catalogue file last: whatever stops this half way, publish.sh finds no file
+        rest = sorted(os.path.join(folder, fn) for folder, _, files in os.walk(tmp) for fn in files)
+        rest.remove(got)
+        try:
+            for src in rest + [got]:
                 dst = os.path.join(out_dir, os.path.relpath(src, tmp))
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.move(src, dst)
+            placed = sha256_file(target)
+        except OSError as e:
+            if os.path.lexists(target):
+                os.remove(target)
+            raise Refused("could not place the files of artifact %s in %s: %s" % (name, out_dir, e))
+        if placed != sha:
+            os.remove(target)
+            raise Refused("%s is sha256 %s after the move, not the %s that was downloaded" % (target, placed, sha))
     return sha, name
 
 

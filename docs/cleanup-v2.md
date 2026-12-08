@@ -245,11 +245,22 @@ builds went out unread. Now the dispatch names that build-only run
 that is not a finished, successful catalogue run on the very commit the
 publish runs on, a file with another sha256, and a real publish from anywhere
 but main; `publish.sh` then checks the build against the release as it is at
-that moment. `from_run` without `publish` is a rehearsal (`REHEARSE=1`): every
-check a publish makes, failing where the publish would be refused, and nothing
-uploaded. Locally, `python3 export/fetch_build.py --run=<id> --commit=<its
-commit> --out=<an empty directory>` fetches a run's files for reading and
-prints the sha256 to publish.
+that moment (the sha256 the live `version.json` names; the manifest is a
+publish's last upload, so a publish that stopped half way is run again, and
+one that already happened says so and uploads nothing). `from_run` without
+`publish` is a rehearsal (`REHEARSE=1`): every check a publish makes, failing
+where the publish would be refused, and nothing uploaded. Locally, `python3
+export/fetch_build.py --run=<id> --commit=<its commit> --out=<an empty
+directory>` fetches a run's files for reading and prints the sha256 to
+publish.
+
+A dispatch runs on a branch's head and nowhere else. So a build can be
+published only while main's head is still the commit it was built from:
+merge fast-forward, publish, and commit the notes (HANDOFF) afterwards. Any
+commit in between, whatever it touches, means a new build-only run. That is
+strict on purpose: the publishing run's commit is what the weekly check takes
+as the commit that built the live release, and its title names the file
+(`export/release_check.py`, `live_build_commit`).
 
 ## Two defects found while doing this
 

@@ -346,85 +346,93 @@ class VerdictTests(unittest.TestCase):
         self.assertIsNone(self.rule(v, "frozen_source")["ok"])
 
 
-RUNS_PATH = "repos/opentomedb/opentome/actions/workflows/catalogue.yml/runs?event=workflow_dispatch&status=success&per_page=30"
+def fake_gh(runs, asked=None):
+    """runs: [(id, head_sha, title, what its publish job did)], newest first. The last is "published" (the
+    upload step succeeded), "rehearsed" (the upload step was skipped) or "refused" (the job stopped before it).
+    asked: a list that collects every path asked for."""
+    steps = {"published": [("the build that was read", "success"), ("publish", "success"),
+                           ("rehearsal (every check, nothing uploaded)", "skipped")],
+             "rehearsed": [("the build that was read", "success"), ("publish", "skipped"),
+                           ("rehearsal (every check, nothing uploaded)", "success")],
+             "refused": [("the build that was read", "failure"), ("publish", "skipped"),
+                         ("rehearsal (every check, nothing uploaded)", "skipped")]}
 
-
-def fake_gh(runs, jobs, titles=None, promoted=()):
-    """runs: [(id, head_sha, created_at)]; jobs: {id: publish step conclusion}; titles: {id: the run's title};
-    promoted: ids of runs in the layout since 2026-12-08, where a `publish` job ships a named run's file (its
-    `publish` step is skipped in a rehearsal) and the build job is skipped."""
     def gh_json(path):
-        if path == RUNS_PATH:
-            return {"workflow_runs": [{"id": i, "head_sha": sha, "created_at": at,
-                                       "display_title": (titles or {}).get(i, "catalogue")}
-                                      for i, sha, at in runs]}
+        if asked is not None:
+            asked.append(path)
+        if path == R.RUNS_API:
+            return {"workflow_runs": [{"id": i, "head_sha": sha, "display_title": title,
+                                       "conclusion": "failure" if did == "refused" else "success"}
+                                      for i, sha, title, did in runs]}
         rid = int(path.split("/runs/")[1].split("/")[0])
-        if rid in promoted:
-            return {"jobs": [{"name": "build", "conclusion": "skipped", "steps": []},
-                             {"name": "publish", "steps": [
-                                 {"name": "the build that was read", "conclusion": "success"},
-                                 {"name": "rehearsal (dry run)",
-                                  "conclusion": "skipped" if jobs[rid] == "success" else "success"},
-                                 {"name": "publish", "conclusion": jobs[rid]}]}]}
-        return {"jobs": [{"name": "build", "steps": [{"name": "rebuild (every gate)", "conclusion": "success"},
-                                                      {"name": "publish", "conclusion": jobs[rid]}]},
-                         {"name": "report-failure", "steps": []}]}
+        did = {i: d for i, _, _, d in runs}[rid]
+        return {"jobs": [{"name": "build", "conclusion": "skipped", "steps": []},
+                         {"name": "publish", "steps": [{"name": n, "conclusion": c} for n, c in steps[did]]}]}
     return gh_json
 
 
 class LiveCommitTests(unittest.TestCase):
-    RUNS = [(2, "def", "2026-12-04T23:10:00Z"), (1, "abc", "2026-12-04T21:40:00Z")]
-    JOBS = {2: "skipped", 1: "success"}
+    """Which commit built the live release. A wrong answer is worse than none: None is "unknown", which holds."""
+    LIVE = "5a" * 32
+    OTHER = "6b" * 32
 
-    def test_live_commit_found(self):
-        self.assertEqual(R.live_build_commit(fake_gh(self.RUNS, self.JOBS), "opentome-2026-12-04"), "abc")
+    def title(self, sha, run=77, verb="publish"):
+        return "%s run %d sha256 %s" % (verb, run, sha)
 
-    def test_live_commit_label_next_day_ok(self):
-        self.assertEqual(R.live_build_commit(fake_gh(self.RUNS, self.JOBS), "opentome-2026-12-05"), "abc")
+    def test_the_run_that_published_the_live_file_names_its_commit(self):
+        gh = fake_gh([(2, "def", "catalogue", "rehearsed"), (1, "abc", self.title(self.LIVE), "published")])
+        self.assertEqual(R.live_build_commit(gh, self.LIVE), "abc")
 
-    def test_live_commit_label_mismatch_none(self):
-        self.assertIsNone(R.live_build_commit(fake_gh(self.RUNS, self.JOBS), "opentome-2026-11-20"))
+    def test_only_a_run_whose_title_names_the_live_file_counts(self):
+        # the newest publish shipped another file (a workstation publish or a rollback came after it)
+        gh = fake_gh([(1, "abc", self.title(self.OTHER), "published")])
+        self.assertIsNone(R.live_build_commit(gh, self.LIVE))
 
-    def test_live_commit_api_error_none(self):
+    def test_an_earlier_publish_counts_when_its_file_is_live_again(self):
+        # a rollback to an earlier release: that release's own run built it
+        gh = fake_gh([(2, "def", self.title(self.OTHER, 78), "published"),
+                      (1, "abc", self.title(self.LIVE), "published")])
+        self.assertEqual(R.live_build_commit(gh, self.LIVE), "abc")
+
+    def test_a_rehearsal_of_the_same_file_is_not_a_publish(self):
+        gh = fake_gh([(3, "zzz", self.title(self.LIVE, verb="rehearse publishing"), "rehearsed"),
+                      (2, "yyy", self.title(self.LIVE), "refused"),
+                      (1, "abc", self.title(self.LIVE), "published")])
+        self.assertEqual(R.live_build_commit(gh, self.LIVE), "abc")
+        self.assertIsNone(R.live_build_commit(fake_gh([(3, "zzz", self.title(self.LIVE), "rehearsed")]), self.LIVE))
+
+    def test_a_publish_counts_whatever_became_of_its_run_afterwards(self):
+        # the upload succeeded and a later step or a re-run failed: the file is live all the same, so the list
+        # of runs is not narrowed to successful ones
+        self.assertNotIn("status=", R.RUNS_API)
+        self.assertIn("event=workflow_dispatch", R.RUNS_API)
+
+    def test_a_run_with_no_hash_in_its_title_never_counts(self):
+        # runs from before 2026-12-08 said nothing about their file; guessing by the day they ran could name a
+        # commit that did not build the live file
+        asked = []
+        gh = fake_gh([(2, "def", "catalogue", "published"), (1, "abc", "catalogue", "published")], asked)
+        self.assertIsNone(R.live_build_commit(gh, self.LIVE))
+        self.assertEqual(asked, [R.RUNS_API])
+
+    def test_the_last_release_published_the_old_way_is_known_by_its_hash(self):
         def boom(path):
-            raise RuntimeError("rate limited")
-        self.assertIsNone(R.live_build_commit(boom, "opentome-2026-12-04"))
-
-    def test_live_commit_no_publishing_run_none(self):
-        self.assertIsNone(R.live_build_commit(fake_gh(self.RUNS, {2: "skipped", 1: "skipped"}),
-                                              "opentome-2026-12-04"))
-
-    # 2026-12-08: a publish ships the file of a build-only run that was read (the `publish` job), so the file can
-    # be days older than the run that published it; that run's title names the file's sha256.
-    LIVE = "5" * 64
-
-    def test_live_commit_found_in_the_publish_job(self):
-        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"}, {1: "publish run 77 sha256 " + self.LIVE}, promoted=(1,))
-        self.assertEqual(R.live_build_commit(gh, "opentome-2026-12-04", self.LIVE), "abc")
-
-    def test_live_commit_by_the_hash_in_the_title_however_old_the_file(self):
-        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"}, {1: "publish run 77 sha256 " + self.LIVE}, promoted=(1,))
-        self.assertEqual(R.live_build_commit(gh, "opentome-2026-11-29", self.LIVE), "abc")
-
-    def test_live_commit_none_when_the_newest_publish_shipped_another_file(self):
-        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"}, {1: "publish run 77 sha256 " + "6" * 64}, promoted=(1,))
-        self.assertIsNone(R.live_build_commit(gh, "opentome-2026-12-04", self.LIVE))
-
-    def test_a_rehearsal_is_not_a_publish(self):
-        # run 2 rehearsed (its publish step never ran); run 1, older, is the one that published
-        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"},
-                     {2: "rehearse publishing run 78", 1: "publish run 77 sha256 " + self.LIVE}, promoted=(1, 2))
-        self.assertEqual(R.live_build_commit(gh, "opentome-2026-12-04", self.LIVE), "abc")
+            raise AssertionError("no request is needed for it")
+        (sha, commit), = R.BEFORE_THE_TITLE.items()
+        self.assertEqual((len(sha), len(commit)), (64, 40))
+        self.assertEqual(R.live_build_commit(boom, sha), commit)
 
     def test_a_hash_typed_in_upper_case_is_the_same_file(self):
-        live = "ab" * 32
-        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"}, {1: "publish run 77 sha256 " + live.upper()}, promoted=(1,))
-        self.assertEqual(R.live_build_commit(gh, "opentome-2026-11-29", live), "abc")
+        gh = fake_gh([(1, "abc", self.title(self.LIVE.upper()), "published")])
+        self.assertEqual(R.live_build_commit(gh, self.LIVE), "abc")
 
-    def test_a_run_from_before_the_title_carried_a_hash_still_goes_by_its_day(self):
-        gh = fake_gh(self.RUNS, self.JOBS)
-        self.assertEqual(R.live_build_commit(gh, "opentome-2026-12-04", self.LIVE), "abc")
-        self.assertIsNone(R.live_build_commit(gh, "opentome-2026-11-20", self.LIVE))
+    def test_an_api_failure_is_unknown(self):
+        def boom(path):
+            raise RuntimeError("rate limited")
+        self.assertIsNone(R.live_build_commit(boom, self.LIVE))
+
+    def test_no_runs_at_all_is_unknown(self):
+        self.assertIsNone(R.live_build_commit(fake_gh([]), self.LIVE))
 
 
 class PipelineCommitTests(unittest.TestCase):

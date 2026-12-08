@@ -43,9 +43,11 @@ the flag) and `meta.carried_sha256` = the carry file's sha256. A real publish
 - an artifact without `carried_from`, unless `OPENTOME_COLD_START=1`;
 - a `cold-start` artifact, unless `OPENTOME_COLD_START=1` is set at publish time too;
 - a carried artifact unless `CARRY_SHA256` equals its `carried_sha256`, i.e. it was built against
-  the release it would replace. In CI the publish job downloads the live release at publish
-  time and passes that file's sha, so a build made before somebody else's publish is refused
-  (the build job's dry run passes the sha of the carry it restored, `build/carry.sha256`).
+  the release it would replace. In CI the publish job reads the live release's manifest at
+  publish time and passes the sha256 it names, so a build made before somebody else's publish
+  is refused. The manifest is a publish's last upload: a publish that stopped before it is
+  simply run again, and one whose file the manifest already names says so and uploads nothing.
+  (The build job's dry run passes the sha of the carry it restored, `build/carry.sha256`.)
   **Local rule:** a workstation publish must set
   `CARRY_SHA256` by hand to the live release's `version.json` `sha256`; publish.sh makes no
   network read of its own, so without it the publish is refused -- a build carried from a stale

@@ -3,17 +3,20 @@
 
 The workflow is read as text (no YAML library in the build): which job holds the release token, which step can
 upload, what the weekly check needs to find a publishing run, and that dispatch inputs reach a shell only
-through the environment. The one piece of code the file carries inline, the failure report, is run."""
-import json, os, re, subprocess, sys, textwrap, unittest
+through the environment. The code the file carries inline is run: the failure report, and the two shell steps
+of the publish job that decide something (which release is live; a notice that cannot be posted)."""
+import json, os, re, shutil, subprocess, sys, tempfile, textwrap, types, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKFLOW = os.path.join(HERE, "..", ".github", "workflows", "catalogue.yml")
 
 
 def workflow():
-    """The file without its comment lines (prose about a secret is not a use of it)."""
+    """The file without its comment lines (prose about a secret is not a use of it). A comment that holds an
+    expression stays: GitHub expands ${{ }} everywhere in a `run:` block, shell comments included."""
     with open(WORKFLOW, encoding="utf-8") as f:
-        return re.sub(r"(?m)^\s*#.*\n", "", f.read())
+        return "".join(line for line in f.read().splitlines(keepends=True)
+                       if not re.match(r"\s*#", line) or "${{" in line)
 
 
 def jobs(text):
@@ -58,6 +61,53 @@ def shell_lines(text):
     return out
 
 
+def script(step):
+    """A step's shell script, as the runner hands it to bash."""
+    m = re.search(r"(?m)^        run: (.*)\n", step)
+    if m.group(1) not in ("|", "|-"):
+        return m.group(1)
+    lines = []
+    for line in step[m.end():].splitlines():
+        if line.strip() and not line.startswith(" " * 10):
+            break
+        lines.append(line)
+    return textwrap.dedent("\n".join(lines)) + "\n"
+
+
+def run_step(step, tools, **env):
+    """Run a step's script as the runner does, with stand-ins for the named tools first on the PATH.
+    tools: {name: shell script}. The runner's default is `bash -e`, and `bash -eo pipefail` once a step says
+    `shell: bash`: the step is run both ways and must not care which.
+    -> .code, .out, .env (the lines written to $GITHUB_ENV), .calls (what a stand-in logged to $CALLS),
+       .summary (what was written to $GITHUB_STEP_SUMMARY)."""
+    seen = []
+    for options in ("-e", "-eo"):
+        tmp = tempfile.mkdtemp(prefix="opentome-step-")
+        try:
+            for name, body in tools.items():
+                path = os.path.join(tmp, name)
+                with open(path, "w") as f:
+                    f.write("#!/bin/sh\n" + body + "\n")
+                os.chmod(path, 0o755)
+            files = {k: os.path.join(tmp, k) for k in ("env", "calls", "summary")}
+            for path in files.values():
+                open(path, "w").close()
+            full = {"PATH": tmp + ":/usr/bin:/bin", "RUNNER_TEMP": tmp, "GITHUB_ENV": files["env"],
+                    "CALLS": files["calls"], "GITHUB_STEP_SUMMARY": files["summary"]}
+            full.update(env)
+            argv = ["bash", "--noprofile", "--norc", options] + (["pipefail"] if options == "-eo" else [])
+            r = subprocess.run(argv + ["-c", script(step)], env=full, capture_output=True, text=True, cwd=tmp)
+            read = {k: open(path).read() for k, path in files.items()}
+            seen.append(types.SimpleNamespace(code=r.returncode, out=(r.stdout + r.stderr).replace(tmp, "TMP"),
+                                              env=read["env"].splitlines(), calls=read["calls"],
+                                              summary=read["summary"]))
+        finally:
+            shutil.rmtree(tmp, True)
+    if vars(seen[0]) != vars(seen[1]):
+        raise AssertionError("the step depends on pipefail:\n%r\n%r" % (vars(seen[0]), vars(seen[1])))
+    return seen[0]
+
+
 class CatalogueWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.text = workflow()
@@ -68,6 +118,8 @@ class CatalogueWorkflowTests(unittest.TestCase):
 
     def test_only_the_publish_step_of_the_publish_job_can_upload(self):
         self.assertEqual(self.text.count("secrets.MANGARR_METADATA_TOKEN"), 1)
+        self.assertNotIn("toJSON(secrets", self.text.replace(" ", ""))
+        self.assertNotIn("secrets[", self.text.replace(" ", ""))
         self.assertEqual(self.where("MANGARR_METADATA_TOKEN"), [("publish", "publish")])
         self.assertEqual(self.where("PUBLISH=1"), [("publish", "publish")])
 
@@ -110,11 +162,95 @@ class CatalogueWorkflowTests(unittest.TestCase):
         self.assertIn("inputs.sha256", title.group(1))
         self.assertIn("inputs.from_run", title.group(1))
 
-    def test_dispatch_inputs_reach_a_shell_only_through_the_environment(self):
+    def test_dispatch_inputs_and_secrets_reach_a_shell_only_through_the_environment(self):
+        # GitHub pastes an expression's value into the script before bash reads it, in a comment as well
         lines = shell_lines(self.text)
         self.assertGreater(len(lines), 40)
         for line in lines:
-            self.assertNotIn("inputs.", line)
+            for expression in re.findall(r"\$\{\{(.*?)\}\}", line):
+                self.assertNotIn("inputs", expression, line)
+                self.assertNotIn("secrets", expression, line)
+
+    def test_nothing_but_the_checkout_runs_before_the_upload(self):
+        # an action can write the environment of every later step; the upload step holds the release token
+        uses = [name for name, step in steps(self.jobs["publish"]) if step.startswith("uses:")]
+        self.assertEqual(uses, ["actions/checkout@v4"])
+
+    def live_release_step(self):
+        found = [(name, step) for name, step in steps(self.jobs["publish"]) if "CARRY_SHA256=" in step]
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+    @staticmethod
+    def curl_answering(text):
+        """A stand-in curl that prints exactly this (a quoted here-document: the shell changes nothing in it)."""
+        return "cat <<'ANSWER'\n%s\nANSWER" % text
+
+    def test_the_live_release_is_the_one_its_manifest_names(self):
+        # version.json is the last upload of a publish: a publish that stopped half way can be run again,
+        # and one that finished is recognised as done (export/publish.sh, "ALREADY PUBLISHED")
+        name, step = self.live_release_step()
+        self.assertIn("releases/download/metadata/version.json", step)
+        self.assertNotIn("manga-metadata.sqlite", step)
+        names = [n for n, _ in steps(self.jobs["publish"])]
+        self.assertLess(names.index(name), names.index("publish"))
+        sha = "5a" * 32
+        manifest = json.dumps({"gcd_dump": "opentome-2026-12-08", "sha256": sha, "size": 1})
+        r = run_step(step, {"curl": self.curl_answering(manifest)})
+        self.assertEqual((r.code, r.env), (0, ["CARRY_SHA256=" + sha]), r.out)
+        self.assertNotIn("::warning::", r.out)
+
+    def test_a_manifest_that_cannot_be_read_names_no_release(self):
+        _, step = self.live_release_step()
+        sha = "5a" * 32
+        for what, curl in (("no answer", "exit 22"),
+                           ("not json", self.curl_answering("<html>")),
+                           ("no hash", self.curl_answering(json.dumps({"gcd_dump": "x"}))),
+                           ("not a hash", self.curl_answering(json.dumps({"sha256": "x"}))),
+                           # a value that would add a line of its own to the job's environment
+                           ("a hash and more", self.curl_answering(json.dumps({"sha256": sha + "\nEVIL=1"}))),
+                           ("more and a hash", self.curl_answering(json.dumps({"sha256": "EVIL=1\n" + sha}))),
+                           ("upper case", self.curl_answering(json.dumps({"sha256": sha.upper()}))),
+                           ("a number", self.curl_answering(json.dumps({"sha256": 5})))):
+            with self.subTest(what=what):
+                r = run_step(step, {"curl": curl})
+                # the step goes on (publish.sh then refuses everything but a deliberate cold start)
+                self.assertEqual((r.code, r.env), (0, []), r.out)
+                self.assertIn("::warning::", r.out)
+
+    def test_a_notice_that_cannot_be_posted_does_not_fail_a_publish_that_succeeded(self):
+        step = dict(steps(self.jobs["publish"]))["announce on Discord"]
+        ok_python = "echo '{\"username\": \"OpenTome\"}'"
+        ok_curl = "echo \"$@\" >> \"$CALLS\"; echo 'discord: 204'"
+        hook = "https://discord.invalid/hook"
+        r = run_step(step, {"python3": ok_python, "curl": ok_curl}, HOOK=hook)
+        self.assertEqual(r.code, 0, r.out)
+        self.assertNotIn("::warning::", r.out)
+        self.assertIn(hook, r.calls)
+        self.assertRegex(r.calls, r"(^| )-m \d+ ")                   # a hung connection must not hang the job
+        r = run_step(step, {"python3": "exit 1", "curl": ok_curl}, HOOK=hook)
+        self.assertEqual((r.code, r.calls), (0, ""), r.out)
+        self.assertIn("::warning::", r.out)
+        r = run_step(step, {"python3": ok_python, "curl": "exit 28"}, HOOK=hook)
+        self.assertEqual(r.code, 0, r.out)
+        self.assertIn("::warning::", r.out)
+
+    def test_a_build_says_on_its_page_what_a_publish_of_it_takes(self):
+        # the rule that surprises: a dispatch runs on main's head, so the build is publishable only while
+        # main's head is still the commit that was built
+        step = dict(steps(self.jobs["build"]))["how to publish this build"]
+        sha, commit = "5a" * 32, "c0ffee" + "0" * 34
+        r = run_step(step, {"python3": "echo '2 series, 4 editions, 1,234 volumes'",
+                            "sha256sum": "echo '%s  build/manga-metadata.sqlite'" % sha},
+                     GITHUB_REPOSITORY="opentomedb/opentome", GITHUB_RUN_ID="4242", GITHUB_SHA=commit)
+        self.assertEqual(r.code, 0, r.out)
+        self.assertIn("2 series, 4 editions, 1,234 volumes", r.summary)
+        self.assertIn("    " + sha, r.summary)
+        self.assertIn("-R opentomedb/opentome --ref main -f publish=true -f from_run=4242 -f sha256=" + sha,
+                      r.summary)
+        self.assertIn("main's head", r.summary)
+        self.assertIn(commit[:10], r.summary)
+        self.assertIn("build-only run", r.summary)
 
     def test_a_failure_in_either_job_is_reported(self):
         self.assertIn("    needs: [build, publish]\n", self.jobs["report-failure"])

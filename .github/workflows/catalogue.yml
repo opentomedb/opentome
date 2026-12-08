@@ -10,11 +10,13 @@
 # from the live sources, and a source edited between the two builds went out
 # unread. from_run without publish is a rehearsal: every check, nothing uploaded.
 #
-# Every step keys on the one before it: a rebuild that fails at any gate stops
-# the job, so the manifest, the upload and the publish never see a half-built or
-# stale artifact. Never add `if: always()` / `continue-on-error` to a step here --
-# the one exception is the source-cache save at the end, which ships nothing.
-# A failed build is reported by its own job (report-failure), not by a step of this one.
+# Every step of the build job keys on the one before it: a rebuild that fails at
+# any gate stops the job, so the manifest and the stored run artifact never come
+# from a half-built or stale file, and the publish job takes the artifact of a run
+# that succeeded and nothing else. Never add `if: always()` / `continue-on-error`
+# to a step of either job -- the one exception is the source-cache save at the end
+# of the build, which ships nothing. A failed build, publish or rehearsal is
+# reported by its own job (report-failure), not by a step of the job that failed.
 name: catalogue
 
 # A publish or a rehearsal says in its title which run's file it took and that file's sha256. The weekly
@@ -256,16 +258,17 @@ jobs:
       # After the upload, so nothing here can keep a gated build from being stored.
       - name: how to publish this build
         run: |
+          sha=$(sha256sum build/manga-metadata.sqlite | cut -d' ' -f1)
           {
             echo "### This build"
             echo
             echo "$(python3 export/notice.py words build/manga-metadata.sqlite). sha256 of manga-metadata.sqlite:"
             echo
-            echo "    $(sha256sum build/manga-metadata.sqlite | cut -d' ' -f1)"
+            echo "    $sha"
             echo
-            echo "A publish ships a build that was read, and builds nothing. To publish this one (from main, at this commit):"
+            echo "A publish ships a build that was read, and builds nothing. It runs on main's head, so this build can be published only while main's head is the commit it was built from (${GITHUB_SHA:0:10}): merge fast-forward and commit nothing after it, not even notes, until it is out. Once main has moved on, start a new build-only run on its head and read that one."
             echo
-            echo "    gh workflow run catalogue.yml -R $GITHUB_REPOSITORY --ref main -f publish=true -f from_run=$GITHUB_RUN_ID -f sha256=<the sha256 above>"
+            echo "    gh workflow run catalogue.yml -R $GITHUB_REPOSITORY --ref main -f publish=true -f from_run=$GITHUB_RUN_ID -f sha256=$sha"
           } >> "$GITHUB_STEP_SUMMARY"
       # Saves the source cache, also when a gate after stage 3f failed: that run's LoC / BnF / DNB
       # fetches reach the next run instead of being re-requested from a gateway that throttled us.
@@ -301,10 +304,9 @@ jobs:
       # docs/carried-ids.md: a cold-start build is published only with cold_start at publish time too
       OPENTOME_COLD_START: ${{ inputs.cold_start && '1' || '0' }}
     steps:
+      # Nothing but the checkout runs before the step that holds the release token: the scripts need
+      # only the runner's own python3 (standard library), so no action sets one up here.
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       # Dispatch inputs reach the shell through the environment, never inside a command line, and
       # every rule about them is in the script.
       - name: the build that was read
@@ -314,16 +316,20 @@ jobs:
           SHA256: ${{ inputs.sha256 }}
           PUBLISH_INPUT: ${{ inputs.publish }}
         run: python3 export/fetch_build.py --run="$FROM_RUN" --sha256="$SHA256" --publish="$PUBLISH_INPUT" --commit="$GITHUB_SHA" --ref="$GITHUB_REF" --out=build
-      # The release this publish replaces, as it is right now (anonymous: the release is public).
-      # A download that fails leaves CARRY_SHA256 unset, and publish.sh then refuses everything but a
-      # deliberate cold start.
+      # The release this publish replaces, as it is right now (anonymous: the release is public): the
+      # sha256 its manifest names. version.json is the last upload of a publish and the file Mangarr
+      # goes by, so a publish that stopped half way can be run again, and publish.sh recognises one
+      # that already happened ("ALREADY PUBLISHED"). A manifest that cannot be read leaves CARRY_SHA256
+      # unset, and publish.sh then refuses everything but a deliberate cold start.
       - name: the live release
         run: |
-          if curl -fsSL --retry 3 -m 300 -o "$RUNNER_TEMP/live.sqlite" \
-               https://github.com/opentomedb/mangarr-metadata/releases/download/metadata/manga-metadata.sqlite; then
-            echo "CARRY_SHA256=$(sha256sum "$RUNNER_TEMP/live.sqlite" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          sha=$(curl -fsSL --retry 3 -m 120 -A "OpenTome-CI/1.0" \
+                  https://github.com/opentomedb/mangarr-metadata/releases/download/metadata/version.json \
+                | jq -r '.sha256 // empty' 2>/dev/null || true)
+          if [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "CARRY_SHA256=$sha" >> "$GITHUB_ENV"
           else
-            echo "::warning::the live release could not be downloaded: without its sha256 only a cold-start build can be published"
+            echo "::warning::the live release's manifest could not be read: without the sha256 it names, only a cold-start build can be published"
           fi
       - name: publish
         if: ${{ inputs.publish }}
@@ -345,8 +351,9 @@ jobs:
         env:
           HOOK: ${{ secrets.DISCORD_CATALOGUE_WEBHOOK }}
         run: |
-          body=$(python3 export/notice.py discord build/manga-metadata.sqlite)
-          curl -sS -o /dev/null -w 'discord: %{http_code}\n' -A "OpenTome-CI/1.0" -H 'Content-Type: application/json' --data "$body" "$HOOK" \
+          body=$(python3 export/notice.py discord build/manga-metadata.sqlite) \
+            || { echo "::warning::the publish notice could not be written, so nothing was posted to Discord"; exit 0; }
+          curl -sS -m 30 -o /dev/null -w 'discord: %{http_code}\n' -A "OpenTome-CI/1.0" -H 'Content-Type: application/json' --data "$body" "$HOOK" \
             || echo "::warning::the publish notice could not be posted to Discord"
 
   # A red build must be seen. The Sunday builds of 2026-10-25 and 2026-11-01 failed at a gate and
@@ -399,7 +406,8 @@ jobs:
   # and records what changed and whether an automatic publish WOULD have shipped it or held it -- as a run
   # artifact (release-check-*) and the job summary. It publishes nothing, uploads nothing to a release and posts
   # nothing. It ships nothing, so unlike every step of the build job it may fail without failing the run:
-  # continue-on-error keeps a broken check from turning a Sunday red (report-failure watches the build only).
+  # continue-on-error keeps a broken check from turning a Sunday red (report-failure watches the build and the
+  # publish job, never this one).
   release-check:
     needs: build
     if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.from_run != '')) }}

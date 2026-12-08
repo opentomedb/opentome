@@ -2,6 +2,7 @@
 """export/fetch_build.py: a publish ships the file of the build-only run that was read. No network: the GitHub
 calls are passed in. Invented data only."""
 import contextlib, hashlib, io, json, os, sys, tempfile, unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -64,6 +65,8 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(len(r), 1)
         self.assertIn(OTHER[:10], r[0])
         self.assertIn(COMMIT[:10], r[0])
+        # a dispatch runs on a branch's head and nowhere else: the way out is a new build, and the text says so
+        self.assertIn("build-only run", r[0])
 
     def test_the_artifact_name_carries_run_number_and_attempt(self):
         self.assertEqual(F.artifact_name(run_json(run_number=171, run_attempt=2)), "catalogue-171-2")
@@ -133,17 +136,54 @@ class FetchTests(unittest.TestCase):
         self.assertIn("version.json", str(c.exception))
         self.assertFalse(os.path.exists(os.path.join(self.out, "manga-metadata.sqlite")))
 
-    def test_an_existing_catalogue_file_is_never_overwritten(self):
+    def test_a_directory_that_already_holds_anything_is_refused(self):
+        # publish.sh uploads what it finds beside the catalogue file: a report left by an earlier build would
+        # go out with this one, and a local build must never be overwritten
+        for left_over in ("manga-metadata.sqlite", "anilist-resolve-report.tsv"):
+            with self.subTest(left_over=left_over):
+                out = os.path.join(self.tmp.name, "holds-" + left_over)
+                os.makedirs(out)
+                mine = os.path.join(out, left_over)
+                with open(mine, "wb") as f:
+                    f.write(b"from an earlier build")
+                calls = []
+                with self.assertRaises(F.Refused) as c:
+                    F.fetch("9001", COMMIT, out, SHA, gh_json=self.gh(), download=downloader(calls=calls))
+                self.assertIn("not empty", str(c.exception))
+                self.assertEqual(calls, [])
+                self.assertEqual(os.listdir(out), [left_over])
+                with open(mine, "rb") as f:
+                    self.assertEqual(f.read(), b"from an earlier build")
+
+    def test_an_empty_directory_will_do(self):
         os.makedirs(self.out)
-        mine = os.path.join(self.out, "manga-metadata.sqlite")
-        with open(mine, "wb") as f:
-            f.write(b"a local build")
-        calls = []
-        with self.assertRaises(F.Refused):
-            F.fetch("9001", COMMIT, self.out, SHA, gh_json=self.gh(), download=downloader(calls=calls))
-        self.assertEqual(calls, [])
-        with open(mine, "rb") as f:
-            self.assertEqual(f.read(), b"a local build")
+        self.assertEqual(F.fetch("9001", COMMIT, self.out, SHA, gh_json=self.gh(), download=downloader())[0], SHA)
+
+    def test_a_failure_while_placing_the_files_leaves_no_catalogue_file(self):
+        real_move = F.shutil.move
+
+        def move(src, dst):
+            if os.path.basename(src) == "version.json":
+                raise OSError("disk full")
+            return real_move(src, dst)
+        with mock.patch.object(F.shutil, "move", move):
+            with self.assertRaises(F.Refused) as c:
+                F.fetch("9001", COMMIT, self.out, SHA, gh_json=self.gh(), download=downloader())
+        self.assertIn("disk full", str(c.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "manga-metadata.sqlite")))
+
+    def test_a_catalogue_file_damaged_on_its_way_in_is_removed_and_refused(self):
+        real_move = F.shutil.move
+
+        def move(src, dst):
+            real_move(src, dst)
+            if os.path.basename(dst) == "manga-metadata.sqlite":
+                with open(dst, "ab") as f:
+                    f.write(b"!")
+        with mock.patch.object(F.shutil, "move", move):
+            with self.assertRaises(F.Refused):
+                F.fetch("9001", COMMIT, self.out, SHA, gh_json=self.gh(), download=downloader())
+        self.assertFalse(os.path.exists(os.path.join(self.out, "manga-metadata.sqlite")))
 
     def test_values_that_are_not_a_run_id_a_hash_or_a_commit_are_refused_before_any_request(self):
         for run_id, commit, sha in (("9001; rm -rf x", COMMIT, SHA), ("", COMMIT, SHA), ("9001", "main", SHA),
@@ -158,6 +198,43 @@ class FetchTests(unittest.TestCase):
             raise F.Refused("gh api: HTTP 404")
         with self.assertRaises(F.Refused):
             F.fetch("9001", COMMIT, self.out, SHA, gh_json=boom, download=downloader())
+
+
+class GhTests(unittest.TestCase):
+    """The real calls, against a stand-in `gh` on the PATH."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def gh(self, script):
+        path = os.path.join(self.tmp.name, "gh")
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + script + "\n")
+        os.chmod(path, 0o755)
+        return mock.patch.dict(os.environ, {"PATH": self.tmp.name + os.pathsep + os.environ["PATH"]})
+
+    def test_an_answer_is_read_as_json(self):
+        with self.gh("echo '{\"id\": 9001}'"):
+            self.assertEqual(F.gh_json("repos/x/y/actions/runs/9001"), {"id": 9001})
+
+    def test_an_answer_that_is_not_json_is_a_refusal(self):
+        with self.gh("echo '<html>Bad gateway</html>'"):
+            with self.assertRaises(F.Refused) as c:
+                F.gh_json("repos/x/y/actions/runs/9001")
+        self.assertIn("repos/x/y/actions/runs/9001", str(c.exception))
+
+    def test_a_failing_call_is_a_refusal_that_says_why(self):
+        with self.gh("echo 'gh: Not Found (HTTP 404)' >&2; exit 1"):
+            with self.assertRaises(F.Refused) as c:
+                F.gh_json("repos/x/y/actions/runs/1")
+        self.assertIn("HTTP 404", str(c.exception))
+
+    def test_a_download_that_fails_is_a_refusal(self):
+        with self.gh("echo 'no artifact matches' >&2; exit 1"):
+            with self.assertRaises(F.Refused) as c:
+                F.download("9001", "catalogue-165-1", self.tmp.name)
+        self.assertIn("catalogue-165-1", str(c.exception))
 
 
 class MainTests(unittest.TestCase):
