@@ -174,7 +174,10 @@ first; no second review.
    approved.
 4. Publish what was read: let a publish dispatch take a named build-only run's artifact (same commit, gates
    already green) instead of building again, or have the publish run fail when its artifact differs from that
-   run's in more than new volumes. Workflow design, so ask a plain "build it?" first.
+   run's in more than new volumes. Workflow design, so ask a plain "build it?" first. Every build already
+   uploads `catalogue-<run>-<attempt>` (the release-check job downloads it), so the dispatch needs little more
+   than an input naming the run, a same-commit check and the file's sha. Suggested to Nick on 12-08 as the first
+   round, with the publish notice's wording (item 1) in the same file; no answer yet.
 5. AniList ids for Japanese-only series through the infobox names (meta `local_name_from_infobox` lists the
    lines; about 170 have no id). Its own round with its bindings read before they ship: ask a plain "build it?"
    first.
@@ -192,7 +195,15 @@ first; no second review.
 9. Status: 573 lines marked ongoing have had no dated volume for two years (659 before, by the same count), 295
    for five (361). What is left is the designed rule "ended at home, the licensed edition behind ->
    ongoing" and infoboxes with no end date; changing the rule (or using `stalled` for a licence that stopped)
-   is a product decision.
+   is a product decision. The 573 by kind, counted on the live file on 12-08 (origin = the work's main
+   Japanese / Korean / Chinese line of the same medium): 272 are origin lines the infobox still calls ongoing;
+   100 are licensed lines two or more volumes behind an original that ended (Voyeur en 3 of 11, Lycanthrope
+   Leo en 1 of 4; some are split lines such as Dragon Ball en 15 of 42); 78 are one volume behind; 75 caught
+   up; 46 two or more behind an original not marked ended; 2 have no origin line. Mangarr keeps watching a
+   stalled series and reads an unknown status as none, so `stalled` for the 100 needs no app change and a new
+   value would. Suggested to Nick on 12-08 (yes to `stalled` for the 100, in one data round with items 6 and
+   10); Grok and Gemini, asked with a scrubbed brief, both put the Search Console step and item 4 first, both
+   say no to German-only works for now, and both accept `stalled`. No answer yet, nothing built.
 10. Side effects of the merges, cosmetic: the DanMachi French list keeps its id and eleven spin-off lines under
    the title "DanMachi"; Psycho-Pass's main line and aliases; character names as aliases on the Magia Record
    work; the Saiunkoku "manga" line whose rows 1-4 are the side-story novels; 22 aliases that are still list
