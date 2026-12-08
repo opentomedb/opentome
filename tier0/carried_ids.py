@@ -63,7 +63,8 @@ resolve forever through id_redirect. Two stages keep it, for any market, any ent
          main line), numbers mean nothing -- the main line's vol 1 is another book -- so only a
          unique ISBN in the market claims it; else it retires to the line.
       Lines and volumes of works in corrections/excluded.json are retired on purpose and get
-      no row (an excluded work has no successor). Anything else left without a present
+      no row (an excluded work has no successor); so are the lines a `keep_lines` entry takes
+      from its work. Anything else left without a present
       target is an orphan: reported here, and export/test_artifact.py run_ids fails on it.
       Ids 3e (build_dnb.redirects) already redirected are left as they are.
 """
@@ -387,8 +388,10 @@ def exported_volumes(db):
     return out
 
 
-def redirects(db, carry, excluded=None):
-    """Stage 7b. -> report dict (counts by entity / reason / market, orphans, exempt)."""
+def redirects(db, carry, excluded=None, kept=None):
+    """Stage 7b. -> report dict (counts by entity / reason / market, orphans, exempt).
+    excluded: the works corrections/excluded.json removes whole; kept: {work: [line]} for the works it
+    reduces to their kept lines -- every other carried line of such a work is retired on purpose too."""
     C = read_carry(carry)
     rep = {"rows": collections.Counter(), "by_market": collections.Counter(), "orphans": [],
            "excluded": 0, "carried_rows": 0, "written": [], "stale": [], "ambiguous": [], "repointed": []}
@@ -397,6 +400,9 @@ def redirects(db, carry, excluded=None):
     if excluded is None:
         from corrections import load_exclusions
         excluded = set(load_exclusions())
+    if kept is None:
+        from corrections import load_kept_lines
+        kept = load_kept_lines()
     for o, n, e, r in C["redirects"]:
         rep["carried_rows"] += db.execute("INSERT OR IGNORE INTO id_redirect VALUES(?,?,?,?,?)",
                                           (o, n, e or "release_line", r, NOW)).rowcount
@@ -432,7 +438,7 @@ def redirects(db, carry, excluded=None):
 
     carried_works = {w for w, _, _ in C["lines"].values() if w}
     new_works, new_lines = works_now - carried_works, set(lines_now) - set(C["lines"])
-    exempt_lines = {t for t, (w, _, _) in C["lines"].items() if w in excluded}
+    exempt_lines = {t for t, (w, _, _) in C["lines"].items() if w in excluded or (w in kept and t not in kept[w])}
     by_isbn = collections.defaultdict(list)          # (market, isbn) -> [volume]
     for v, (l, _, i) in vols_now.items():
         if i:

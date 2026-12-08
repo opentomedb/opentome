@@ -184,5 +184,14 @@
     "source_url": "https://d-nb.info/1170180698",
     "reason": "DNB 1170180698: 'China mit dem spitzen Stift : das Reich der Mitte im Spiegel österreichischer Karikaturen', Gerd Kaminski (ed.), BACOPA 2019, 249 S., German-Chinese -- a history of Austrian caricatures about China, 1830-2019 (subjects Karikatur / China <Motiv> / Österreich / Geschichte 1830-2019). The Chinese parallel text (041 chi) is why the Korean/Chinese library round read it as a manhua. Not a Chinese comic. The work is this one record.",
     "checked": "2026-12-07"
+  },
+  {
+    "work": "w_80704d7f33e4",
+    "keep_lines": [
+      "rl_fb1b8363081d"
+    ],
+    "source_url": "https://en.wikipedia.org/wiki/Rick_and_Morty_(comics)",
+    "reason": "The article describes itself as an 'American comic book series based on Rick and Morty' (Oni Press, 2015-2026). Its headings 'Volume 1' to 'Volume 12', 'Maximum Trio' and 'Uncollected issue' are collections of that American comic and loaded as 15 'manga' lines with 83 volumes; none is a manga. The one section that is, 'Rick and Morty: The Manga (2023-2026)' (two volumes, 978-1-63715-241-6 and 978-1-63715-771-8), is the kept line. Keyed on what stays so that a later 'Volume 13' heading goes without a new entry.",
+    "checked": "2026-12-07"
   }
 ]

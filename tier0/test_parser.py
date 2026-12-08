@@ -1233,6 +1233,54 @@ try:
 except SystemExit:
     eq("exclusion: stale work rejected", True, True)
 
+# ---- exclusion that keeps lines (2026-12-07: an American comic series whose article also lists one manga) ----
+cdb.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_k','Kuro Comics','x','x')")
+for _rid, _vid in (("rl_k1", "v_k1"), ("rl_k2", "v_k2"), ("rl_k3", "v_k3")):
+    cdb.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)"
+                " VALUES(?,'w_k','manga','EN','en','x','x')", (_rid,))
+    cdb.execute("INSERT INTO volume(id,release_line_id,number,created_at,updated_at) VALUES(?,?,'1','x','x')", (_vid, _rid))
+    cdb.execute("INSERT INTO composition(volume_id,contains,ref_list) VALUES(?,'volume','[1]')", (_vid,))
+    cdb.execute("INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)"
+                " VALUES('volume',?,'release_date','2020-01-01','wikipedia','facts_only','x')", (_vid,))
+    cdb.execute("INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)"
+                " VALUES('release_line',?,'line_name','Kuro Comics','wikipedia','facts_only','x')", (_rid,))
+cdb.execute("INSERT INTO work_title(work_id,language,title,kind) VALUES('w_k','en','Kuro Comics','official')")
+KEEP = {"work": "w_k", "keep_lines": ["rl_k2"], "source_url": "https://example.test/comics", "checked": "2026-12-07"}
+for _bad, _why in (([], "an empty list"), ("rl_k2", "not a list"), (["w_k"], "not a line id"), ([7], "not text")):
+    try:
+        corr.apply_exclusions(cdb, entries=[dict(KEEP, keep_lines=_bad)], verbose=False)
+        eq("keep_lines %s rejected" % _why, "no error", "ValueError")
+    except ValueError:
+        eq("keep_lines %s rejected" % _why, True, True)
+try:
+    corr.apply_exclusions(cdb, entries=[dict(KEEP, keep_lines=["rl_x1b"])], verbose=False)
+    eq("keep_lines: a kept line that is not a line of the work is stale", "no error", "SystemExit")
+except SystemExit:
+    eq("keep_lines: a kept line that is not a line of the work is stale", True, True)
+eq("keep_lines: a refused entry removed nothing",
+   cdb.execute("SELECT COUNT(*) FROM release_line WHERE work_id='w_k'").fetchone()[0], 3)
+eq("keep_lines: one entry applied", corr.apply_exclusions(cdb, entries=[KEEP], verbose=False), 1)
+eq("keep_lines: the work stays", cdb.execute("SELECT 1 FROM work WHERE id='w_k'").fetchone(), (1,))
+eq("keep_lines: its titles stay", cdb.execute("SELECT COUNT(*) FROM work_title WHERE work_id='w_k'").fetchone()[0], 1)
+eq("keep_lines: only the kept line is left",
+   [r[0] for r in cdb.execute("SELECT id FROM release_line WHERE work_id='w_k'")], ["rl_k2"])
+eq("keep_lines: the other lines' volumes, compositions and claims went with them",
+   (cdb.execute("SELECT COUNT(*) FROM volume WHERE id IN ('v_k1','v_k3')").fetchone()[0],
+    cdb.execute("SELECT COUNT(*) FROM composition WHERE volume_id IN ('v_k1','v_k3')").fetchone()[0],
+    cdb.execute("SELECT COUNT(*) FROM claim WHERE entity_id IN ('v_k1','v_k3','rl_k1','rl_k3')").fetchone()[0]), (0, 0, 0))
+eq("keep_lines: the kept line's volume, composition and claims are untouched",
+   (cdb.execute("SELECT COUNT(*) FROM volume WHERE id='v_k2'").fetchone()[0],
+    cdb.execute("SELECT COUNT(*) FROM composition WHERE volume_id='v_k2'").fetchone()[0],
+    cdb.execute("SELECT COUNT(*) FROM claim WHERE entity_id IN ('v_k2','rl_k2')").fetchone()[0]), (1, 1, 2))
+eq("keep_lines: applied again (a rebuilt work with nothing else to lose) is no error",
+   corr.apply_exclusions(cdb, entries=[KEEP], verbose=False), 1)
+import json, tempfile as _tf
+_xd = _tf.mkdtemp(prefix="opentome-excl-")
+with open(os.path.join(_xd, "excluded.json"), "w", encoding="utf8") as _f:
+    json.dump([EXCLUSION[0], KEEP], _f)
+eq("load_exclusions: whole works only", corr.load_exclusions(_xd), ["w_x"])
+eq("load_kept_lines: the works that keep lines", corr.load_kept_lines(_xd), {"w_k": ["rl_k2"]})
+
 # split_arcs groups on the PRE-round identity (heading cleanup final review, I1): records that fell
 # through a heading share no arc-stem group with the work's own records in the same article.
 def _arc_shape(order):

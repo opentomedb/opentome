@@ -671,8 +671,50 @@ load(db, "Drops of God", [{"volume": "1", "line": "Drops of God (Reprint)", "med
 eq("scope: no absorbed work, no merge", K.merge_absorbed(db, carry), [])
 db.close()
 
+# ---- a work excluded.json reduces to its kept lines: what it loses is retired on purpose --------
+WP = "en:Partly"
+KEPT_LINE, LOST_LINE = "Partly: The Manga", "Partly (Volume 1)"
+p_before = catalogue("part1", [(WN, "Undated", [("JP", "manga", "Undated", vols(8, 2))]),
+                             (WP, "Partly", [("EN", "manga", KEPT_LINE, vols(11, 2)),
+                                             ("EN", "manga", LOST_LINE, vols(12, 2))])])
+p_carry = artifact(p_before)
+p_after = catalogue("part2", [(WN, "Undated", [("JP", "manga", "Undated", vols(8, 2))]),
+                            (WP, "Partly", [("EN", "manga", KEPT_LINE, vols(11, 2))])])
+kept = {_id("w_", WP): [rl(WP, "EN", KEPT_LINE)]}
+db = sqlite3.connect(p_after)
+rep = K.redirects(db, p_carry, excluded=set(), kept=kept)
+eq("kept lines: the line the work lost and its volumes get no row and are no orphans",
+   (rep["excluded"], sum(rep["rows"].values()), rep["orphans"]), (3, 0, []))
+db.close()
+db = sqlite3.connect(catalogue("part3", [(WN, "Undated", [("JP", "manga", "Undated", vols(8, 2))]),
+                                         (WP, "Partly", [("EN", "manga", KEPT_LINE, vols(11, 2))])]))
+rep = K.redirects(db, p_carry, excluded=set(), kept={})
+eq("... without the entry the lost line is not passed over (retired to the work's main line)",
+   (rep["excluded"], sorted(set(e for _, _, e, _ in rep["written"]))), (0, ["release_line", "volume"]))
+db.close()
+# the export records the entry, and the gate reads it from the artifact
+with open(os.path.join(corr.DIR, "excluded.json"), "w", encoding="utf8") as f:
+    __import__("json").dump([{"work": _id("w_", WP), "keep_lines": kept[_id("w_", WP)],
+                              "source_url": "https://example.test/comics", "checked": "2026-12-07"}], f)
+try:
+    db = sqlite3.connect(p_after)
+    rep = K.redirects(db, p_carry)
+    db.close()
+    eq("kept lines: read from corrections/excluded.json when not given", (rep["excluded"], rep["orphans"]), (3, []))
+    art_part = artifact(p_after, p_carry)
+    A = sqlite3.connect(art_part)
+    eq("the export records the kept lines (meta.excluded_kept_lines)",
+       __import__("json").loads(A.execute("SELECT value FROM meta WHERE key='excluded_kept_lines'").fetchone()[0]), kept)
+    eq("contract: no line of the reduced work beyond its kept lines", TA.kept_line_strays(A, kept), [])
+    eq("contract: a line that is not kept and still ships is named",
+       TA.kept_line_strays(A, {_id("w_", WP): ["rl_other"]}), [rl(WP, "EN", KEPT_LINE)])
+    A.close()
+    eq("gate: the ids a reduced work lost are retired on purpose", ids_ok(art_part, p_carry), [])
+finally:
+    os.remove(os.path.join(corr.DIR, "excluded.json"))
+
 # ---- the gate (export/test_artifact.py run_ids), every market ------------------------------------
-def tiny(name, series, volumes, redirects=(), excluded=()):
+def tiny(name, series, volumes, redirects=(), excluded=(), kept=None):
     path = os.path.join(TMP, "gate-" + name + ".sqlite")
     A = sqlite3.connect(path)
     A.executescript("""CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
@@ -683,6 +725,8 @@ def tiny(name, series, volumes, redirects=(), excluded=()):
     A.executemany("INSERT INTO volumes VALUES(?,?)", volumes)
     A.executemany("INSERT INTO id_redirect VALUES(?,?,?)", [tuple(r) + (None,) * (3 - len(r)) for r in redirects])
     A.execute("INSERT INTO meta VALUES('excluded_works', ?)", (__import__("json").dumps(list(excluded)),))
+    if kept is not None:
+        A.execute("INSERT INTO meta VALUES('excluded_kept_lines', ?)", (__import__("json").dumps(kept),))
     A.commit()
     return path
 
@@ -700,6 +744,17 @@ eq("gate: a work id gone without a redirect fails",
 eq("gate: an excluded work takes its line and volumes with it",
    ids_ok(tiny("g3", keep, [(1, "v_fr%03d" % i) for i in range(150)] + [(2, "v_ja1")], excluded=["w_x"]),
           gate_carry), [])
+gate_part = tiny("gp", [(1, "rl_fr", "w_a", "fr"), (2, "rl_ja", "w_a", "ja"), (3, "rl_x", "w_x", "en"), (4, "rl_xm", "w_x", "en")],
+                 [(1, "v_fr001"), (2, "v_ja1"), (3, "v_x1"), (4, "v_xm1")], redirects=[("rl_xold", "rl_x")])
+keep_m = [(1, "rl_fr", "w_a", "fr"), (2, "rl_ja", "w_a", "ja"), (4, "rl_xm", "w_x", "en")]
+eq("gate: a reduced work's other line, its volume and an id redirected to it go with it",
+   ids_ok(tiny("gp1", keep_m, [(1, "v_fr001"), (2, "v_ja1"), (4, "v_xm1")], kept={"w_x": ["rl_xm"]}), gate_part), [])
+eq("gate: ... not without the record",
+   ids_ok(tiny("gp2", keep_m, [(1, "v_fr001"), (2, "v_ja1"), (4, "v_xm1")]), gate_part)[:1],
+   ["carried ids (every market: works, lines, volumes) neither present nor redirected"])
+eq("gate: ... and the kept line itself may not vanish",
+   ids_ok(tiny("gp3", keep_m[:2], [(1, "v_fr001"), (2, "v_ja1")], kept={"w_x": ["rl_xm"]}), gate_part)[:1],
+   ["carried ids (every market: works, lines, volumes) neither present nor redirected"])
 eq("gate: 150 French volumes retired to their line in one build fails the every-market cap",
    ids_ok(tiny("g4", keep, [(2, "v_ja1")], redirects=[("v_fr%03d" % i, "rl_fr") for i in range(150)],
                excluded=["w_x"]), gate_carry),

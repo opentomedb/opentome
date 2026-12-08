@@ -821,6 +821,66 @@ class CheckTests(unittest.TestCase):
         code, out = self.check(d)
         self.assertEqual(code, 0, out)
 
+    # -- an exclusion that keeps lines (2026-12-07: an American comic series whose article also lists one manga)
+    KEEP = {"work": "w_aaaaaaaaaaaa", "keep_lines": ["rl_aaaaaaaaaaaa"], "source_url": "https://example.org/comics",
+            "checked": "2026-12-07"}
+
+    def excluded(self, *entries, **files):
+        d = self.corrections(**files)
+        with open(os.path.join(d, "excluded.json"), "w", encoding="utf8") as f:
+            json.dump(list(entries), f)
+        return d
+
+    def test_keep_lines_resolves(self):
+        code, out = self.check(self.excluded(self.KEEP))
+        self.assertEqual(code, 0, out)
+
+    def test_keep_lines_a_line_of_another_work_is_stale(self):
+        code, out = self.check(self.excluded(dict(self.KEEP, keep_lines=["rl_aaaaaaaaaaaa", "rl_cccccccccccc"])))
+        self.assertEqual(code, 1)
+        self.assertIn("STALE CORRECTION", out)
+        self.assertIn("rl_cccccccccccc", out)
+
+    def test_keep_lines_work_not_published_is_stale_even_when_recorded_as_excluded(self):
+        # a reduced work stays in the artifact, so meta.excluded_works never vouches for it
+        db = sqlite3.connect(self.art)
+        db.execute("INSERT INTO meta VALUES ('excluded_works', ?)", (json.dumps(["w_gone0000001"]),))
+        db.commit(); db.close()
+        code, out = self.check(self.excluded(dict(self.KEEP, work="w_gone0000001")))
+        self.assertEqual(code, 1)
+        self.assertIn("STALE CORRECTION", out)
+        self.assertIn("w_gone0000001", out)
+
+    def test_keep_lines_malformed_fails_without_a_traceback(self):
+        for bad in ([], "rl_aaaaaaaaaaaa", ["w_aaaaaaaaaaaa"]):
+            with self.subTest(keep_lines=bad):
+                code, out = self.check(self.excluded(dict(self.KEEP, keep_lines=bad)))
+                self.assertEqual(code, 1, out)
+                self.assertIn("excluded.json[0]", out)
+                self.assertIn("keep_lines", out)
+
+    def test_an_entry_on_what_a_reduced_work_loses_fails(self):
+        src = {"source_url": "https://example.org/x", "checked": "2026-12-07"}
+        cases = (
+            ("an alias on a line that goes", "aliases.json", [dict(ALIAS, line="rl_bbbbbbbbbbbb")], "rl_bbbbbbbbbbbb"),
+            ("a line override on a line that goes", "lines.json", [dict(src, line="rl_eeeeeeeeeeee", name="Example Renamed")],
+             "rl_eeeeeeeeeeee"),
+            ("a line added to the work: it would not be a kept line", "lines.json", [dict(LINE)], "w_aaaaaaaaaaaa"),
+        )
+        for what, name, entries, key in cases:
+            with self.subTest(what=what):
+                d = self.excluded(self.KEEP)
+                with open(os.path.join(d, name), "w", encoding="utf8") as f:
+                    json.dump(entries, f)
+                code, out = self.check(d)
+                self.assertEqual(code, 1, out)
+                self.assertIn("%s[0]: %s belongs to what excluded.json removes from work w_aaaaaaaaaaaa" % (name, key), out)
+
+    def test_an_entry_on_a_kept_line_and_its_volumes_passes(self):
+        d = self.excluded(self.KEEP, aliases=[dict(ALIAS)], volumes=[dict(VOL), dict(VOL, volume="978-1-234-56799-9")])
+        code, out = self.check(d)
+        self.assertEqual(code, 0, out)
+
     # -- anilist.json (2026-09-24, the Worst wrong bind): a hand-checked AniList id per line
     def anilist(self, *pins):
         d = self.corrections()

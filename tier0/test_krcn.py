@@ -3633,6 +3633,13 @@ eq("a carried KR/CN line of a work excluded.json removes is not absent: it was r
     mutate_art=["INSERT INTO meta VALUES('excluded_works','[\"w_old\"]');"], fx=krcn_fx(), carry=refresh), _GONE), False)
 eq("... the exclusion of another work exempts nothing", has(krcn_fails(
     mutate_art=["INSERT INTO meta VALUES('excluded_works','[\"w_other\"]');"], fx=krcn_fx(), carry=refresh), _GONE), True)
+# 2026-12-07: an entry with keep_lines reduces a work to the lines it names; the others are retired on purpose too
+eq("a carried KR/CN line a keep_lines entry takes from its work is not absent either", has(krcn_fails(
+    mutate_art=["INSERT INTO meta VALUES('excluded_kept_lines','{\"w_old\": [\"rl_kept\"]}');"], fx=krcn_fx(), carry=refresh),
+    _GONE), False)
+eq("... while a kept line that is absent still counts", has(krcn_fails(
+    mutate_art=["INSERT INTO meta VALUES('excluded_kept_lines','{\"w_old\": [\"rl_old\"]}');"], fx=krcn_fx(), carry=refresh),
+    _GONE), True)
 many = {"works": ["w_%02d" % i for i in range(21)], "created": ["w_%02d" % i for i in range(21)], "lines": {}}
 eq("flood gate: 21 new library works in a refresh build fail", has(krcn_fails(
     mutate_art=["UPDATE meta SET value='%s' WHERE key='krcn_ids';" % json.dumps(many)], fx=krcn_fx(), carry=refresh),

@@ -277,6 +277,31 @@ because one of its lines is bad -- *Arrietty (Comics)*, a real Japanese
 Studio Ghibli film comic that also came in through a list-of-volumes page,
 stays.
 
+**A work that is out of scope except for one of its lines** takes `keep_lines`,
+a list of the line ids that stay:
+
+```json
+  {
+    "work": "w_80704d7f33e4",
+    "keep_lines": ["rl_fb1b8363081d"],
+    "source_url": "https://en.wikipedia.org/wiki/Rick_and_Morty_(comics)",
+    "reason": "an American comic series; the article's one manga section is the kept line",
+    "checked": "2026-12-07"
+  }
+```
+
+Every other line of the work goes, with its volumes, exactly as above; the
+work itself, its titles and its kept lines stay. It is keyed on what stays so
+that a heading the article gains later ("Volume 13") goes without a new entry
+-- which also means a line the work gains for any other reason is removed
+until it is listed, so use it only where everything else in the article is
+out of scope. A kept line that is not a line of the work is a stale
+correction and stops the build (a kept line is keyed on its name: when the
+article renames the heading, the id changes and the entry has to follow).
+The artifact records these entries in `meta.excluded_kept_lines`
+(`{work: [line]}`), which is how the ids gate knows the lost lines were
+retired on purpose. No line can be added to such a work by `lines.json`.
+
 An exclusion strands every other correction keyed on the work. An entry in
 `aliases.json`, `anilist.json`, `volumes.json` or `lines.json` that names the
 excluded work, one of its lines or one of its volumes (by id or ISBN) can

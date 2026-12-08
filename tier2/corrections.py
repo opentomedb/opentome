@@ -410,12 +410,37 @@ def load_alias_removals(directory=None):
     return out
 
 
+def _kept_lines(e, i):
+    """An excluded.json entry's `keep_lines` (the work goes EXCEPT these lines) -> [line id]; None for an entry
+    that removes the whole work. ValueError unless it is a non-empty list of line ids."""
+    if "keep_lines" not in e:
+        return None
+    keep = e["keep_lines"]
+    if not isinstance(keep, list) or not keep or not all(isinstance(k, str) and k.startswith("rl_") for k in keep):
+        raise ValueError("excluded.json[%d]: keep_lines must be a non-empty list of line ids (rl_...)" % i)
+    return keep
+
+
 def load_exclusions(directory=None):
-    """-> [work_id] after validation (corrections/excluded.json)."""
+    """-> [work_id] of the works removed WHOLE, after validation (corrections/excluded.json). An entry with
+    `keep_lines` leaves its work in the catalogue: load_kept_lines."""
     out = []
     for i, e in enumerate(_read("excluded.json", directory or DIR)):
         _require(e, EXCLUDED_KEYS, "excluded.json", i)
-        out.append(e["work"])
+        if _kept_lines(e, i) is None:
+            out.append(e["work"])
+    return out
+
+
+def load_kept_lines(directory=None):
+    """-> {work_id: [line id]} for the excluded.json entries with `keep_lines`: every other line of the work is
+    removed (an American comic series whose article also lists one manga, 2026-12-07)."""
+    out = {}
+    for i, e in enumerate(_read("excluded.json", directory or DIR)):
+        _require(e, EXCLUDED_KEYS, "excluded.json", i)
+        keep = _kept_lines(e, i)
+        if keep is not None:
+            out[e["work"]] = keep
     return out
 
 
@@ -488,18 +513,34 @@ def apply_exclusions(db, entries=None, verbose=True):
     compositions, and every claim/override/external_id attached to any of
     those entities plus the work itself. Aliases and volumes "go with the
     line": once the release_line row is gone, nothing later in the pipeline
-    (export's own alias fan-out included) has anything left to read."""
+    (export's own alias fan-out included) has anything left to read.
+
+    An entry with `keep_lines` removes every line of the work EXCEPT the listed
+    ones and leaves the work itself (its titles, claims and relations) in place:
+    'Rick and Morty (comics)' is an American comic series whose article also
+    lists one manga (2026-12-07). Keyed on what stays, so a heading the article
+    gains later ("Volume 13") goes without a new entry. A kept line that is not
+    a line of the work is a STALE CORRECTION."""
     c = db.cursor()
     entries = _read("excluded.json") if entries is None else entries
-    n = 0
+    n = reduced = lines_removed = 0
     for i, e in enumerate(entries):
         _require(e, EXCLUDED_KEYS, "excluded.json", i)
-        wid = e["work"]
+        wid, keep = e["work"], _kept_lines(e, i)
         if not c.execute("SELECT 1 FROM work WHERE id=?", (wid,)).fetchone():
             print("\n  STALE CORRECTION -- excluded.json[%d]: work %s is not in the catalogue"
                   % (i, wid), flush=True)
             raise SystemExit(1)
         line_ids = [r[0] for r in c.execute("SELECT id FROM release_line WHERE work_id=?", (wid,))]
+        if keep is not None:
+            stray = [k for k in keep if k not in line_ids]
+            if stray:
+                print("\n  STALE CORRECTION -- excluded.json[%d]: kept line %s is not a line of work %s"
+                      % (i, stray[0], wid), flush=True)
+                raise SystemExit(1)
+            line_ids = [r for r in line_ids if r not in keep]
+            reduced += 1
+            lines_removed += len(line_ids)
         vol_ids = []
         if line_ids:
             qs = ",".join("?" * len(line_ids))
@@ -519,6 +560,9 @@ def apply_exclusions(db, entries=None, verbose=True):
             c.execute("DELETE FROM override WHERE entity='release_line' AND entity_id IN (%s)" % qs, line_ids)
             c.execute("DELETE FROM external_id WHERE entity='release_line' AND entity_id IN (%s)" % qs, line_ids)
             c.execute("DELETE FROM release_line WHERE id IN (%s)" % qs, line_ids)
+        n += 1
+        if keep is not None:
+            continue
         c.execute("DELETE FROM claim WHERE entity='work' AND entity_id=?", (wid,))
         c.execute("DELETE FROM override WHERE entity='work' AND entity_id=?", (wid,))
         c.execute("DELETE FROM external_id WHERE entity='work' AND entity_id=?", (wid,))
@@ -526,10 +570,12 @@ def apply_exclusions(db, entries=None, verbose=True):
         c.execute("DELETE FROM chapter WHERE work_id=?", (wid,))
         c.execute("DELETE FROM work_relation WHERE from_work_id=? OR to_work_id=?", (wid, wid))
         c.execute("DELETE FROM work WHERE id=?", (wid,))
-        n += 1
     db.commit()
     if verbose:
-        print("  excluded works removed             %8s" % format(n, ","))
+        print("  excluded works removed             %8s" % format(n - reduced, ","))
+        if reduced:
+            print("  works reduced to their kept lines  %8s  (%s lines removed)"
+                  % (format(reduced, ","), format(lines_removed, ",")))
     return n
 
 
@@ -1571,9 +1617,23 @@ def check(directory=DIR, artifact=None):
         n_anilist += 1
 
     n_excluded = 0
+    reduced = {}                                         # work -> its kept lines (an entry with keep_lines)
     for i, e in entries("excluded.json", EXCLUDED_KEYS):
         work = str(e["work"]).strip()
-        if work not in excluded_recorded and not exists("SELECT 1 FROM series WHERE tome_work_id=?", work):
+        try:
+            keep = _kept_lines(e, i)
+        except ValueError as err:
+            problems.append(str(err))
+            continue
+        if keep is not None:
+            # a reduced work stays published, so meta.excluded_works never vouches for it; each kept line is one of its lines
+            if not exists("SELECT 1 FROM series WHERE tome_work_id=?", work):
+                stale.append(("excluded.json", i, "work %s" % work))
+            for line in keep:
+                if db.execute("SELECT 1 FROM series WHERE tome_id=? AND tome_work_id=?", (line, work)).fetchone() is None:
+                    stale.append(("excluded.json", i, "kept line %s of work %s" % (line, work)))
+            reduced[work] = keep
+        elif work not in excluded_recorded and not exists("SELECT 1 FROM series WHERE tome_work_id=?", work):
             stale.append(("excluded.json", i, "work %s" % work))
         n_excluded += 1
 
@@ -1602,14 +1662,17 @@ def check(directory=DIR, artifact=None):
         gone_works = set()
     gone = {}                                            # key an entry may carry -> the excluded work it belongs to
     for wid in sorted(gone_works - {""}):
-        gone[wid] = wid
+        keep = reduced.get(wid, ())                      # a reduced work: its kept lines and their volumes stay
+        gone[wid] = wid                                  # (a line ADDED to it would not be one of them)
         for line, in db.execute("SELECT tome_id FROM series WHERE tome_work_id=?", (wid,)).fetchall():
-            gone[line] = wid
+            if line not in keep:
+                gone[line] = wid
         for table in ("volumes", "volumes_special"):
             cols = "v.isbn13" if table == "volumes_special" else "v.tome_id, v.isbn13"
-            for row in db.execute("SELECT %s FROM %s v JOIN series s USING(gcd_series_id) WHERE s.tome_work_id=?"
+            for row in db.execute("SELECT s.tome_id, %s FROM %s v JOIN series s USING(gcd_series_id) WHERE s.tome_work_id=?"
                                   % (cols, table), (wid,)).fetchall():
-                gone.update((k, wid) for k in row if k)
+                if row[0] not in keep:
+                    gone.update((k, wid) for k in row[1:] if k)
     if gone:
         for name, keys in (("aliases.json", ("line",)), ("anilist.json", ("line",)), ("volumes.json", ("volume",)),
                            ("lines.json", ("line", "work"))):
@@ -1622,7 +1685,11 @@ def check(directory=DIR, artifact=None):
                     k = str(e.get(key, "")).strip() if isinstance(e, dict) else ""
                     if k and not k.startswith(("w_", "rl_", "v_")):
                         k = re.sub(r"[^0-9Xx]", "", k)             # a volume keyed on its ISBN, as the apply path strips it
-                    if k in gone:
+                    if k in gone and gone[k] in reduced:
+                        problems.append("%s[%d]: %s belongs to what excluded.json removes from work %s (everything but "
+                                        "its keep_lines) -- the entry can never apply and the build stops on it: remove it"
+                                        % (name, i, k, gone[k]))
+                    elif k in gone:
                         problems.append("%s[%d]: %s belongs to a work excluded.json removes (%s) -- the entry can never "
                                         "apply and the build stops on it: remove it" % (name, i, k, gone[k]))
     for reason in problems:

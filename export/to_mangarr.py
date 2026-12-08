@@ -43,7 +43,7 @@ sys.path.insert(0, os.path.join(ROOT, "tier0"))
 sys.path.insert(0, os.path.join(ROOT, "tier2"))
 from build_corpus import work_title, FR_LIST_ARTICLE, CONTRACTED_ARTICLE
 from release_lines import GENERIC, HELD
-from corrections import load_aliases, load_alias_removals, load_exclusions, NO_COVER
+from corrections import load_aliases, load_alias_removals, load_exclusions, load_kept_lines, NO_COVER
 from line_status import line_status
 sys.path.insert(0, os.path.join(ROOT, "export"))
 from display_names import plan_names, lookup_holds, _family, DISAMBIG
@@ -1593,6 +1593,8 @@ def export(src_path, out_path, carry_ids_from=None):
         # after a publish actually removes it from `series` (see corrections/
         # README.md, "excluded.json") instead of reporting it stale forever.
         ("excluded_works", json.dumps(load_exclusions())),
+        # ... and the works an entry reduces to their kept lines: {work: [line]} (the ids gate exempts the rest)
+        ("excluded_kept_lines", json.dumps(load_kept_lines(), sort_keys=True)),
         # Publishing is gated on this being exactly "opentome": merge_aliases.py
         # overwrites it with the name of any artifact it merged aliases from, so
         # a build that is not clean-room fails the check rather than passing it

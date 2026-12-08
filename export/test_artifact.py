@@ -114,6 +114,12 @@ def value_source_misses(db):
     return out
 
 
+def kept_line_strays(db, kept):
+    """Lines of a work corrections/excluded.json reduces to its kept lines ({work: [line]}) that still ship."""
+    return sorted(t for w, keep in kept.items()
+                  for (t,) in db.execute("SELECT tome_id FROM series WHERE tome_work_id=?", (w,)) if t not in keep)
+
+
 def run(path):
     db = sqlite3.connect(path)
     g = lambda q: db.execute(q).fetchone()[0]
@@ -329,6 +335,9 @@ def run(path):
         hit = db.execute("SELECT 1 FROM series WHERE tome_work_id=?", (wid,)).fetchone()
         missing_excluded += bool(hit)
     rule("excluded works still present in the artifact", missing_excluded)
+    strays = kept_line_strays(db, corr.load_kept_lines())
+    rule("lines of a work excluded.json reduces to its kept lines still present in the artifact", len(strays),
+         str(strays[:5]))
 
     # Open Library's "no cover" placeholder (id -1, a 404 on archive.org) must never ship as a
     # cover: tier1/covers.py drops it at the source (2026-09-24, 15 volumes).
@@ -647,6 +656,16 @@ def run_ids(path, carry):
     work_of.update({t: work_of.get(s) for t, (s, _) in vols.items()})
     work_of.update({t: work_of.get(n, n) for t, n in carried_red.items() if t not in work_of})
     exempt = {t for t in old if (work_of.get(t) or t) in excluded}
+    # a work excluded.json reduces to its kept lines (meta.excluded_kept_lines, {work: [line]}): its other
+    # lines, their volumes and the ids the carry redirected to them are retired on purpose; the work is not
+    try:
+        kept = json.loads(db.execute("SELECT value FROM meta WHERE key='excluded_kept_lines'").fetchone()[0])
+    except (sqlite3.OperationalError, TypeError, ValueError):
+        kept = {}
+    line_of = {t: t for t in lines}
+    line_of.update({t: s for t, (s, _) in vols.items()})
+    line_of.update({t: line_of.get(n) for t, n in carried_red.items() if t not in line_of})
+    exempt |= {t for t in old if line_of.get(t) and work_of.get(t) in kept and line_of[t] not in kept[work_of[t]]}
     lost = [t for t in old if t and t not in present and red.get(t) not in present and t not in exempt]
     rule("carried ids (every market: works, lines, volumes) neither present nor redirected", len(lost), str(lost[:5]))
     # A redirect keeps an id resolvable; it does not make losing the volume right. More than a
@@ -1287,7 +1306,9 @@ def run_krcn(path, catalogue, carry=None):
         # German library records of 2026-12-07 that are not comics were the first excluded works of this stage)
         try:
             excluded = set(json.loads(_meta(db, "excluded_works") or "[]"))
-            retired = {t for t, w in C.execute("SELECT tome_id, tome_work_id FROM series") if w in excluded}
+            kept = json.loads(_meta(db, "excluded_kept_lines") or "{}")       # a reduced work: all but its kept lines
+            retired = {t for t, w in C.execute("SELECT tome_id, tome_work_id FROM series")
+                       if w in excluded or (w in kept and t not in kept[w])}
         except (sqlite3.OperationalError, TypeError, ValueError):
             retired = set()
         gone = sorted(t for t in carried_ids.get("lines", {}) if t not in art_ids and t not in red and t not in retired)
