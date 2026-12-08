@@ -235,7 +235,9 @@ CREATE TABLE resolution (
     value       TEXT NOT NULL,
     confidence  REAL NOT NULL,          -- 0.0 - 1.0
     basis       TEXT NOT NULL,          -- agreed | single_source | semantic_variance
-                                        -- | escalated | manual_override
+                                        -- | escalated | manual_override | ... (tier2/resolve.py names them
+                                        -- all; witness_confirmed: an ISBN the registry confirmed in place
+                                        -- of one it refuted, 2026-12-08)
     n_agree     INTEGER,
     n_sources   INTEGER,
     notes       TEXT,

@@ -508,30 +508,41 @@ def run_line_order():
 
 # ---- an ISBN a witness refuted for the row (2026-12-08) ------------------------------------------------------
 # tier1/bnf_witness.py and tier1/registry_witness.py record `isbn_refuted` ('<isbn>|<reason>') when a library's or
-# the registry's record shows the ISBN to be another book's. Where another article gives the row a different
-# ISBN, that one is resolved; where the refuted one is all the row has, it stays and stage 6b holds it and says
-# why. Measured on the catalogue of 2026-12-08: of 74 Japanese rows refuted, 12 carried another article's ISBN
-# and were left with none (precedence took the refuted one, then the hold emptied the row) -- two of them rows
-# that had shipped the right ISBN until two duplicate lines merged.
+# the registry's record shows the ISBN to be another book's. The registry witness also records which OTHER ISBN the
+# row's claims carry is the row's book by the registry (`isbn_confirmed`, '<isbn>[,<isbn>]'). Where the value
+# precedence picks is the refuted one and a confirmed one is on the row, the confirmed one is resolved. In every
+# other case nothing changes: the refuted ISBN stays and stage 6b holds it and says why.
+# Measured on the first full build (2026-12-08): of 74 Japanese rows refuted, 12 carried another article's ISBN
+# and ended with none (precedence took the refuted one, the hold emptied the row); the registry confirms all 12.
 A, B, C = "9784000000019", "9784000000026", "9784000000033"
 REFUTED_CASES = [
-    # (name, [(source, via, value)], [(the refutation's source, the refuted ISBN)], resolved value, basis)
-    ("the refuted ISBN outranks another article's: the other one is resolved",
-     [("publisher", "en", A), ("wikipedia", "fr", B)], [("openbd", A)], B, "single_source"),
-    ("the refuted ISBN is all the row has: it stays (stage 6b holds it)",
-     [("wikipedia", "en", A)], [("openbd", A)], A, "single_source"),
+    # (name, [(source, via, value)], [(the refutation's source, the refuted ISBN)], [confirmed], resolved value,
+    #  basis, the row's ISBN after the write-back)
+    ("precedence picks the refuted ISBN and the witness confirmed another the row carries: that one is resolved",
+     [("publisher", "en", A), ("wikipedia", "fr", B)], [("openbd", A)], [B], B, "witness_confirmed", B),
+    ("... another is on the row but nothing is confirmed: the refuted ISBN stays, as it always did (6b holds it)",
+     [("publisher", "en", A), ("wikipedia", "fr", B)], [("openbd", A)], [], A, "conflict", A),
+    ("the refuted ISBN is all the row has: it stays",
+     [("wikipedia", "en", A)], [("openbd", A)], [], A, "single_source", A),
     ("two articles carry the refuted ISBN and none another: it stays",
-     [("wikipedia", "en", A), ("wikipedia", "fr", A)], [("openbd", A)], A, "agreed"),
-    ("a cell typed with hyphens is the same ISBN",
-     [("wikipedia", "en", "978-4-00-000001-9"), ("wikipedia", "fr", B)], [("openbd", A)], B, "single_source"),
-    ("a library's refutation counts the same (the French witness files it under opentome)",
-     [("publisher", "fr", A), ("wikipedia", "en", B)], [("opentome", A)], B, "single_source"),
-    ("of three the refuted one goes; the two left are resolved as always (the English article first)",
-     [("publisher", "en", A), ("wikipedia", "fr", B), ("wikipedia", "en", C)], [("openbd", A)], C, "conflict"),
-    ("no refutation on this row (the same ISBN is refuted on other rows): precedence as before",
-     [("publisher", "en", A), ("wikipedia", "fr", B)], [], A, "conflict"),
-    ("the refuted ISBN is not the one precedence takes: nothing changes but the count of voices",
-     [("publisher", "en", B), ("wikipedia", "en", A)], [("openbd", A)], B, "single_source"),
+     [("wikipedia", "en", A), ("wikipedia", "fr", A)], [("openbd", A)], [], A, "agreed", A),
+    ("cells typed with hyphens are the same ISBNs",
+     [("wikipedia", "en", "978-4-00-000001-9"), ("wikipedia", "fr", "978-4-00-000002-6")], [("openbd", A)], [B],
+     "978-4-00-000002-6", "witness_confirmed", B),
+    ("of two other ISBNs only the confirmed one is taken, not the one article order would take next",
+     [("publisher", "en", A), ("wikipedia", "en", C), ("wikipedia", "fr", B)], [("openbd", A)], [B], B, "witness_confirmed", B),
+    ("two confirmed (two editions in one month): precedence among them as always, the English article first",
+     [("publisher", "en", A), ("wikipedia", "fr", B), ("wikipedia", "en", C)], [("openbd", A)], [B, C], C, "witness_confirmed", C),
+    ("the ISBN precedence picks is not the refuted one: nothing changes, the basis included",
+     [("publisher", "en", B), ("wikipedia", "en", A)], [("openbd", A)], [B], B, "conflict", B),
+    ("two articles outvote the refuted one: nothing changes (a majority, as on any row)",
+     [("wikipedia", "en", A), ("wikipedia", "fr", B), ("wikipedia", "de", B)], [("openbd", A)], [B], B, "majority", B),
+    ("a library's refutation, nothing confirmed (the French witness confirms nothing): the refuted ISBN stays",
+     [("publisher", "fr", A), ("wikipedia", "en", B)], [("opentome", A)], [], A, "conflict", A),
+    ("a confirmation on a row with no refutation decides nothing",
+     [("publisher", "en", A), ("wikipedia", "fr", B)], [], [B], A, "conflict", A),
+    ("a confirmed ISBN none of the row's claims carries decides nothing",
+     [("publisher", "en", A), ("wikipedia", "fr", B)], [("openbd", A)], [C], A, "conflict", A),
 ]
 
 
@@ -542,7 +553,7 @@ def run_refuted():
     db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_r','R','x','x')")
     db.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) "
                "VALUES('rl_r','w_r','manga','JP','ja','x','x')")
-    def volume(vid, num, claims, refuted):
+    def volume(vid, num, claims, refuted, confirmed):
         db.execute("INSERT INTO volume(id,release_line_id,number,isbn13,created_at,updated_at) VALUES(?,?,?,?,'x','x')",
                    (vid, "rl_r", str(num), A))
         for src, via, val in claims:
@@ -551,25 +562,39 @@ def run_refuted():
         for src, isbn in refuted:
             db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at,via)
                           VALUES('volume',?,'isbn_refuted',?,?,'open','2026-01-01','')""", (vid, isbn + "|series:Other Thing", src))
-    for i, (name, claims, refuted, want, basis) in enumerate(REFUTED_CASES):
-        volume("v_ref%04d" % i, i, claims, refuted)
+        if confirmed:
+            db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at,via)
+                          VALUES('volume',?,'isbn_confirmed',?,'openbd','noncommercial','2026-01-01','')""", (vid, ",".join(confirmed)))
+    for i, (name, claims, refuted, confirmed, want, basis, row) in enumerate(REFUTED_CASES):
+        volume("v_ref%04d" % i, i, claims, refuted, confirmed)
     # a correction's ISBN is a person's: it stands even when it is the refuted one (sanity never holds it either)
-    volume("v_ref_override", 100, [("publisher", "en", A), ("wikipedia", "fr", B)], [("openbd", A)])
+    volume("v_ref_override", 100, [("publisher", "en", A), ("wikipedia", "fr", B)], [("openbd", A)], [B])
     db.execute("INSERT INTO override(entity,entity_id,field,value,reason,author,created_at) VALUES('volume','v_ref_override','isbn13',?,'x','x','x')", (A,))
     db.commit()
     resolve(db)
-    for i, (name, claims, refuted, want, basis) in enumerate(REFUTED_CASES):
+    for i, (name, claims, refuted, confirmed, want, basis, row) in enumerate(REFUTED_CASES):
         vid = "v_ref%04d" % i
         got = db.execute("SELECT value, basis FROM resolution WHERE entity_id=? AND field='isbn13'", (vid,)).fetchone()
-        row = db.execute("SELECT isbn13 FROM volume WHERE id=?", (vid,)).fetchone()[0]
-        ok = got == (want, basis) and row == want
+        now = db.execute("SELECT isbn13 FROM volume WHERE id=?", (vid,)).fetchone()[0]
+        ok = got == (want, basis) and now == row
         fails += not ok
-        print(f"{name:<96}{want:<15}{str(got):<34}{row}  {'' if ok else '<-- FAIL'}")
+        print(f"{name:<108}{want:<19}{str(got):<42}{now}  {'' if ok else '<-- FAIL'}")
     got = db.execute("SELECT value, basis FROM resolution WHERE entity_id='v_ref_override' AND field='isbn13'").fetchone()
     ok = got == (A, "manual_override")
     fails += not ok
-    print(f"{'a correction stands, refuted or not':<96}{A:<15}{str(got):<34}  {'' if ok else '<-- FAIL'}")
-    n = len(REFUTED_CASES) + 1
+    print(f"{'a correction stands, refuted or not':<108}{A:<19}{str(got):<42}  {'' if ok else '<-- FAIL'}")
+    # what the confirmed resolution says about itself: how sure, how many claims carry it, and every claim it weighed
+    got = db.execute("SELECT confidence, n_agree, n_sources, notes FROM resolution WHERE entity_id='v_ref0005' AND field='isbn13'").fetchone()
+    want = (0.9, 1, 3, f"publisher@en={A} | wikipedia@en={C} | wikipedia@fr={B}")
+    ok = got == want
+    fails += not ok
+    print(f"{'a confirmed resolution: confidence, claims carrying it, sources, and the claims it weighed':<108}{'':<19}{str(got):<42}  {'' if ok else '<-- FAIL want ' + str(want)}")
+    # the refutation and the confirmation are claims themselves: resolving them must not disturb anything
+    got = db.execute("SELECT COUNT(*) FROM resolution WHERE field IN ('isbn_refuted', 'isbn_confirmed')").fetchone()[0]
+    ok = got == sum(bool(r) for _, _, r, _, _, _, _ in REFUTED_CASES) + sum(bool(c) for _, _, _, c, _, _, _ in REFUTED_CASES) + 2
+    fails += not ok
+    print(f"{'the two witness claims are resolved as plain single claims':<108}{'':<19}{str(got):<42}  {'' if ok else '<-- FAIL'}")
+    n = len(REFUTED_CASES) + 3
     print(f"{n-fails}/{n} passed (refuted ISBNs)")
     return fails
 

@@ -72,15 +72,18 @@ def isbn13_valid(s):
     return (10 - chk % 10) % 10 == int(s[12])
 
 
-def openbd_records(isbns, size=80):
+def openbd_records(isbns, size=80, failed=None):
     """openBD accepts comma-separated ISBNs -- batch to keep it polite. -> {isbn: its record's summary (title,
-    series, pubdate, ...)} for the ISBNs the registry holds."""
+    series, pubdate, ...)} for the ISBNs the registry holds. A request that got no answer is skipped; a caller
+    that must tell "no record" from "not asked" passes a list as `failed` and finds those ISBNs in it."""
     out = {}
     for i in range(0, len(isbns), size):
         chunk = isbns[i:i + size]
         url = "https://api.openbd.jp/v1/get?isbn=" + ",".join(chunk)
         d = _fetch(url, interval=0.5)
         if isinstance(d, dict):
+            if failed is not None:
+                failed.extend(chunk)
             continue
         for isbn, rec in zip(chunk, d):
             if rec:

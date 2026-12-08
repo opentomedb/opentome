@@ -61,9 +61,14 @@
 #   5b. corrections    hand-checked values (corrections/), applied after clean
 #                      so clean cannot undo them and before resolve so the
 #                      confidence layer reports them as manual_override
-#   6. resolve         claims -> values + confidence, written back onto the volume rows. An ISBN a witness
-#                      refuted for the row (stage 4) is left out where another claim gives the row a
-#                      different one; where it is all the row has it stays, for 6b to hold
+#   6a. registry, again for a row whose ISBN the registry refuted (stage 4): which OTHER ISBN its claims
+#                      carry is the row's own book by the registry's record (`isbn_confirmed`; one
+#                      small request, cached; stops the build if the registry does not answer). Before
+#                      EACH resolve: the 6c merges bring a folded row's claims with them
+#                      (tier1/registry_witness.py confirm)
+#   6. resolve         claims -> values + confidence, written back onto the volume rows. Where precedence
+#                      picks an ISBN a witness refuted for the row and the row carries one the registry
+#                      confirmed (6a), that one is resolved; otherwise the refuted one stays, for 6b
 #   6b. sanity         an ISBN a library record or the registry refuted (stage 4), an ISBN of another
 #                      market's group, one ISBN on two volumes of a line, a year typo
 #                      between its neighbours or on the newest numbered volume: held (row nulled, opentome claim,
@@ -220,9 +225,11 @@ echo "== 4c. merged works ==";     python3 tier0/carried_ids.py merge "$DB" "$ID
 echo "== 4c2. round C merges =="; python3 tier0/round_c_merge.py "$DB" "$ID_CARRY" --names
 echo "== 5. clean ==";             python3 tier2/clean.py "$DB"
 echo "== 5b. corrections ==";      python3 tier2/corrections.py "$DB"
+echo "== 6a. registry: the other ISBN of a refuted row =="; python3 tier1/registry_witness.py "$DB"
 echo "== 6. resolve ==";           python3 tier2/resolve.py "$DB"
 echo "== 6b. sanity ==";           python3 tier2/sanity.py "$DB" build
 echo "== 6c. duplicate-line merges =="; python3 tier0/round_c_merge.py "$DB" "$ID_CARRY" --resolved
+echo "== 6a. registry (again) =="; python3 tier1/registry_witness.py "$DB"
 echo "== 6. resolve (again) ==";   python3 tier2/resolve.py "$DB"
 echo "== 6b. sanity (again) ==";   python3 tier2/sanity.py "$DB" build
 echo "== 7. audit ==";             python3 tier2/audit.py "$DB"

@@ -332,14 +332,23 @@ def resolve(db, verbose=False):
     ov = {(e, eid, f): v for e, eid, f, v in
           c.execute("SELECT entity, entity_id, field, value FROM override")}
     # An ISBN a witness refuted for the row is another book's (`isbn_refuted`, '<isbn>|<reason>': the French
-    # national library's record, tier1/bnf_witness.py; Japan's registry's, tier1/registry_witness.py). Where
-    # another claim gives the row a different ISBN, the refuted one is left out and the rest is resolved as
-    # always; where it is all the row has, it stays, and stage 6b holds it and says why (tier2/sanity.py rule D).
-    # Measured 2026-12-08: of 74 Japanese rows refuted, 12 carried another article's ISBN and ended with none --
-    # precedence took the refuted one and the hold emptied the row.
-    refuted = {}
-    for vid, value in c.execute("SELECT entity_id, value FROM claim WHERE entity='volume' AND field='isbn_refuted'"):
-        refuted.setdefault(vid, set()).add(value.partition("|")[0])
+    # national library's record, tier1/bnf_witness.py; Japan's registry's, tier1/registry_witness.py). The registry
+    # witness also says which OTHER ISBN the row's claims carry is the row's book by its record (`isbn_confirmed`,
+    # '<isbn>[,<isbn>]'; its pass runs right before this one, every time: tier0/rebuild_all.sh stage 6a).
+    # Where the value precedence picks is the refuted one and a confirmed one is on the row,
+    # the confirmed one is resolved (basis `witness_confirmed`). In every other case nothing changes: the refuted
+    # ISBN stays, and stage 6b holds it and says why (tier2/sanity.py rule D).
+    # Measured on the first full build (2026-12-08): of 74 Japanese rows refuted, 12 carried another article's
+    # ISBN and ended with none -- precedence took the refuted one and the hold emptied the row. The registry
+    # confirms all 12. An ISBN nobody confirmed is not taken: another article disagreeing is not proof by itself.
+    refuted, confirmed = {}, {}
+    for vid, field, value in c.execute("""SELECT entity_id, field, value FROM claim WHERE entity='volume'
+                                          AND field IN ('isbn_refuted', 'isbn_confirmed')"""):
+        if field == "isbn_refuted":
+            refuted.setdefault(vid, set()).add(value.partition("|")[0])
+        else:
+            confirmed.setdefault(vid, set()).update(i for i in value.split(",") if i)
+    isbn_digits = lambda v: re.sub(r"[- ]", "", v or "")
 
     def label(cl):
         return cl[1] + ("@" + cl[2] if cl[2] else "")
@@ -350,11 +359,17 @@ def resolve(db, verbose=False):
             out.append((e, eid, f, ov[(e, eid, f)], 1.0, "manual_override", 1, 1, None))
             stats["manual_override"] = stats.get("manual_override", 0) + 1
             continue
-        if e == "volume" and f == "isbn13" and eid in refuted:
-            claims = [cl for cl in claims if re.sub(r"[- ]", "", cl[0] or "") not in refuted[eid]] or claims
         vals = {v for v, _, _ in claims}
         best = pick(claims)
         n_src = len({(s, via) for _, s, via in claims})
+        if e == "volume" and f == "isbn13" and eid in refuted and isbn_digits(best[0]) in refuted[eid]:
+            sure = [cl for cl in claims if isbn_digits(cl[0]) in confirmed.get(eid, ())]
+            if sure:
+                best = pick(sure)
+                out.append((e, eid, f, best[0], 0.90, "witness_confirmed", sum(1 for v, _, _ in claims if v == best[0]),
+                            n_src, " | ".join(f"{label(cl)}={cl[0]}" for cl in claims)))
+                stats["witness_confirmed"] = stats.get("witness_confirmed", 0) + 1
+                continue
         if len(vals) == 1:
             basis, conf = ("agreed", 0.97) if n_src > 1 else ("single_source", 0.70)
             n_agree = len(claims)

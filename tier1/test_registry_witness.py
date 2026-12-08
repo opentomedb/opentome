@@ -170,6 +170,174 @@ bare = dict(RECORDS, **{I(104): {"title": "クロ バウンド 4", "series": "",
 eq("refute: a registry date that is only a year is not a month", sorted(W.refute(library(), bare, verbose=False)), ["v_rl_quest_6"])
 
 
+# ---- the other ISBN a refuted row carries (2026-12-08, after the first full build) -----------------------------
+# Of 74 rows refuted, 12 carried a different ISBN from another article. confirm() may CONFIRM such an ISBN: the
+# registry's record for it names the row's work, its month is the row's own, and no other Japanese row lists it
+# (another work's, or another volume of this one). It supplies nothing -- the ISBN is the article's claim -- it
+# only says which claim is the registered book (tier2/resolve.py takes a confirmed ISBN in place of a refuted
+# one, and no other). It is a pass of its own, run before each resolve: two of the 12 rows got their other ISBN
+# only when a duplicate line was folded into theirs, after the enrichment.
+def isbn_claim(db, vid, isbn, source="wikipedia", via="fr"):
+    db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via)
+                  VALUES('volume',?,'isbn13',?,?,NULL,'facts_only','x',?)""", (vid, isbn, source, via))
+
+confirmed = lambda db: sorted(db.execute("""SELECT entity_id, value, source, source_url, licence, via FROM claim
+                                            WHERE entity='volume' AND field='isbn_confirmed'""").fetchall())
+OWN4 = {"title": "クロ クエスト 4", "series": "ランタン文庫", "pubdate": "2019-08"}     # row 4's own book, dated like the row
+def other(alt=I(4), record=OWN4, via="fr", source="wikipedia", typed=None):
+    """library(), refuted, where the English article types Kuro Bound 4's ISBN on row 4 and another claim gives
+    the row `alt`. -> (db, what the registry answers when asked, the ISBNs it was asked)."""
+    db = library()
+    isbn_claim(db, "v_rl_quest_4", I(104), via="en")
+    isbn_claim(db, "v_rl_quest_4", typed or alt, source=source, via=via)
+    W.refute(db, RECORDS, verbose=False)
+    asked = []
+    def fetch(isbns):
+        asked.append(list(isbns))
+        return {alt: record} if record and alt in isbns else {}
+    return db, fetch, asked
+
+db, fetch, asked = other()
+eq("confirm: the refutation itself confirms nothing and asks nothing more", (confirmed(db), asked), ([], []))
+eq("confirm: the other ISBN's record names the row's work, in the row's own month: the row and its ISBN are returned",
+   W.confirm(db, fetch, verbose=False), {"v_rl_quest_4": [I(4)]})
+eq("confirm: ... and recorded -- the registry's claim, its licence, the record as its source",
+   confirmed(db), [("v_rl_quest_4", I(4), "openbd", URL + I(4), "noncommercial", "")])
+eq("confirm: the registry is asked once, about the other ISBN only", asked, [[I(4)]])
+eq("confirm: its claim carries the licence of its source",
+   [(s, l) for _, _, s, _, l, _ in confirmed(db) if LICENCE.get(s) != l], [])
+eq("confirm: it claims no date for the row (the registry was asked which book this is, nothing else)",
+   db.execute("SELECT COUNT(*) FROM claim WHERE entity_id='v_rl_quest_4' AND field='release_date' AND source='openbd'").fetchone()[0], 0)
+before = (claims(db), confirmed(db))
+W.confirm(db, fetch, verbose=False)
+eq("confirm: a second pass changes nothing", (claims(db), confirmed(db)), before)
+
+db, fetch, asked = other(record=None)
+eq("confirm: the registry has no record for the other ISBN: not confirmed",
+   (W.confirm(db, fetch, verbose=False), confirmed(db), asked), ({}, [], [[I(4)]]))
+db, fetch, asked = other(record={"title": "エクストラ デイズ 4", "series": "", "pubdate": "2019-08"})
+W.confirm(db, fetch, verbose=False)
+eq("confirm: its record names another book: not confirmed", confirmed(db), [])
+db, fetch, asked = other(record=dict(OWN4, pubdate="2015-01"))
+W.confirm(db, fetch, verbose=False)
+eq("confirm: its record names the work but is dated years from the row (another volume, a reprint): not confirmed",
+   confirmed(db), [])
+db, fetch, asked = other(record=dict(OWN4, pubdate="2019-09"))
+W.confirm(db, fetch, verbose=False)
+eq("confirm: one month apart is the row's book", [c[1] for c in confirmed(db)], [I(4)])
+db, fetch, asked = other(record=dict(OWN4, pubdate="2019-10"))
+W.confirm(db, fetch, verbose=False)
+eq("confirm: two months apart is not", confirmed(db), [])
+db, fetch, asked = other(record=dict(OWN4, pubdate="2019"))
+W.confirm(db, fetch, verbose=False)
+eq("confirm: a record dated to the year only says nothing", confirmed(db), [])
+db, fetch, asked = other(record=dict(OWN4, pubdate=None))
+W.confirm(db, fetch, verbose=False)
+eq("confirm: nor does a record with no date", confirmed(db), [])
+
+db, fetch, asked = other()
+vol(db, "rl_files", 4, I(4), wikipedia="2019-08-20")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: another work's Japanese line lists that ISBN as its own row: not confirmed", confirmed(db), [])
+db, fetch, asked = other()
+vol(db, "rl_files", 4, I(999), wikipedia="2019-08-20")
+isbn_claim(db, "v_rl_files_4", I(4), via="de")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: ... or one of its articles claims it for a row there: not confirmed", confirmed(db), [])
+db, fetch, asked = other()
+vol(db, "rl_files", 4, I(999), wikipedia="2019-08-20")
+isbn_claim(db, "v_rl_files_4", "978-4-00-000000-4" if I(4) == "9784000000004" else I(4), via="de")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: ... however that article types it (hyphens)", confirmed(db), [])
+db, fetch, asked = other()
+vol(db, "rl_twin_fr", 4, I(4), wikipedia="2019-08-20")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: another work's FRENCH line listing it does not count (a Japanese ISBN in a French table)",
+   [c[1] for c in confirmed(db)], [I(4)])
+db, fetch, asked = other()
+vol(db, "rl_twin_fr", 4, I(998), wikipedia="2019-08-20")
+isbn_claim(db, "v_rl_twin_fr_4", I(4), via="fr")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: ... nor does an article's claim on another work's French row", [c[1] for c in confirmed(db)], [I(4)])
+
+# Another volume of the row's own work. A cell pasted up one row gives row 4 the ISBN of volume 5; were it taken,
+# the line would hold it twice, the lower number would keep it (tier2/sanity.py rule B) and volume 5 would ship
+# without its own ISBN. The record names the work, and two volumes out in one month pass the date test.
+db, fetch, asked = other()
+vol(db, "rl_quest", 44, I(4), wikipedia="2019-08-02")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: another volume of the row's own work carries that ISBN: not confirmed (it is that volume's)", confirmed(db), [])
+db, fetch, asked = other()
+vol(db, "rl_quest", 44, I(997), wikipedia="2019-08-02")
+isbn_claim(db, "v_rl_quest_44", I(4), via="de")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: ... or an article claims it for another volume of the work: not confirmed", confirmed(db), [])
+db, fetch, asked = other()
+db.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) VALUES('rl_quest_b','w_quest','manga','JP','jp','x','x')")
+vol(db, "rl_quest_b", 4, I(4), wikipedia="2019-08-02")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: the same volume number on a second Japanese line of the work (a duplicate line, not folded yet) is "
+   "the same book: confirmed", [c[1] for c in confirmed(db)], [I(4)])
+
+db, fetch, asked = other(typed="978-4-00-000000-4" if I(4) == "9784000000004" else I(4))
+W.confirm(db, fetch, verbose=False)
+eq("confirm: an ISBN typed with hyphens is the same ISBN", ([c[1] for c in confirmed(db)], asked), ([I(4)], [[I(4)]]))
+db, fetch, asked = other(typed="4000000041")
+W.confirm(db, fetch, verbose=False)
+eq("confirm: a claim that is not thirteen digits is never asked about", (confirmed(db), asked), ([], []))
+db, fetch, asked = other(alt=I(104), record=None)
+W.confirm(db, fetch, verbose=False)
+eq("confirm: a second article carrying the refuted ISBN itself is not another ISBN", (confirmed(db), asked), ([], []))
+db, fetch, asked = other()
+eq("confirm: with nothing to ask the registry through, nothing is confirmed", (W.confirm(db, None, verbose=False), confirmed(db)), ({}, []))
+
+db, fetch, asked = other()
+isbn_claim(db, "v_rl_quest_4", I(5), via="de")
+two = {I(4): OWN4, I(5): dict(OWN4, title="クロ クエスト 4 新装版")}
+W.confirm(db, lambda isbns: {i: two[i] for i in isbns if i in two}, verbose=False)
+eq("confirm: two other ISBNs, both the row's book by the record (two editions in one month): both are named, in order",
+   confirmed(db), [("v_rl_quest_4", I(4) + "," + I(5), "openbd", URL + I(4), "noncommercial", "")])
+
+db = library()
+isbn_claim(db, "v_rl_quest_1", I(1), via="en")
+isbn_claim(db, "v_rl_quest_1", I(4), via="fr")
+W.refute(db, RECORDS, verbose=False)
+asked = []
+W.confirm(db, lambda isbns: asked.append(list(isbns)) or {}, verbose=False)
+eq("confirm: a row that is not refuted is never looked at, whatever its articles disagree on", (confirmed(db), asked), ([], []))
+db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via)
+              VALUES('volume','v_rl_quest_1','isbn_refuted',?,'opentome',NULL,'open','x','')""", (I(1) + "|series:Other Thing",))
+W.confirm(db, lambda isbns: asked.append(list(isbns)) or {I(4): OWN4}, verbose=False)
+eq("confirm: nor is a row a LIBRARY refuted (the French witness: the registry holds no French books)", (confirmed(db), asked), ([], []))
+db = library()
+W.refute(db, RECORDS, verbose=False)
+asked = []
+W.confirm(db, lambda isbns: asked.append(list(isbns)) or {}, verbose=False)
+eq("confirm: refuted rows with no other ISBN: the registry is not asked", (confirmed(db), asked), ([], []))
+
+# Rows folded together after the refutation (stage 6c: a duplicate line merges into the work's own, and the
+# dropped row's claims move to the kept one). Assassination Classroom 1 and 3 on 2026-12-08: the refuted ISBN came
+# from one line's row and the right one from the other's, and they met only after the merge.
+db = library()
+isbn_claim(db, "v_rl_quest_4", I(104), via="en")
+W.refute(db, RECORDS, verbose=False)
+fetch = lambda isbns: {I(4): OWN4} if I(4) in isbns else {}
+eq("confirm: before the fold the row carries no other ISBN", W.confirm(db, fetch, verbose=False), {})
+isbn_claim(db, "v_rl_quest_4", I(4), via="fr")
+eq("confirm: the pass after the fold confirms the ISBN the folded row brought", W.confirm(db, fetch, verbose=False), {"v_rl_quest_4": [I(4)]})
+db.execute("DELETE FROM claim WHERE entity_id='v_rl_quest_4' AND field='isbn13' AND value=?", (I(4),))
+eq("confirm: a confirmation is withdrawn once the row no longer carries that ISBN",
+   (W.confirm(db, fetch, verbose=False), confirmed(db)), ({}, []))
+isbn_claim(db, "v_rl_quest_4", I(4), via="fr")
+W.confirm(db, fetch, verbose=False)
+vol(db, "rl_files", 4, I(4), wikipedia="2019-08-20")
+eq("confirm: ... or once another work's row turns up with it", (W.confirm(db, fetch, verbose=False), confirmed(db)), ({}, []))
+db, fetch, asked = other()
+W.confirm(db, fetch, verbose=False)
+db.execute("DELETE FROM claim WHERE entity_id='v_rl_quest_4' AND field='isbn_refuted'")
+eq("confirm: ... or once the row is no longer refuted", (W.confirm(db, fetch, verbose=False), confirmed(db)), ({}, []))
+
+
 # ---- inside the enrichment ---------------------------------------------------------------------------------
 asked = []
 def fake_fetch(url, interval=0.35, retries=3, fresh=False):
@@ -195,6 +363,58 @@ before = (claims(db), dated(db))
 E.enrich_openbd(db)
 eq("enrich_openbd: a second pass changes nothing (a refuted row is still without the other book's date)",
    (claims(db), dated(db)), before)
+
+RECORDS[I(4)] = OWN4
+db = library()
+isbn_claim(db, "v_rl_quest_4", I(104), via="en")
+isbn_claim(db, "v_rl_quest_4", I(4), via="fr")
+del asked[:]
+E.enrich_openbd(db)
+eq("enrich_openbd: the enrichment refutes and stops there -- one request, nothing confirmed (the pass before resolve does that)",
+   (len(asked), [c[0] for c in claims(db)], confirmed(db)), (1, ["v_rl_quest_4", "v_rl_quest_6"], []))
+
+# ---- the pass, as the build runs it: python3 tier1/registry_witness.py DB ------------------------------------
+import tempfile
+path = os.path.join(tempfile.mkdtemp(), "t.db")
+disk = sqlite3.connect(path)
+db.backup(disk)
+disk.close()
+del asked[:]
+eq("the pass: exit 0", W.main([path]), 0)
+disk = sqlite3.connect(path)
+eq("the pass: it asks the registry about the other ISBN through the project's client, and its claim is saved",
+   ([u.split("isbn=")[1] for u in asked], [c[:2] for c in confirmed(disk)]), ([I(4)], [("v_rl_quest_4", I(4))]))
+eq("the pass: no date of the registry's is claimed for the row", [v for v in dated(disk) if v == "v_rl_quest_4"], [])
+disk.close()
+
+# The registry does not answer (an outage; the request is new, so the cache has nothing). Carrying on would
+# ship those rows without the ISBN an article gives them, and say nothing: the pass stops the build instead.
+failed = []
+V._fetch = lambda url, interval=0.35, retries=3, fresh=False: {"_error": "timed out"}
+eq("openbd_records: an unanswered request is skipped as before, and named when the caller asks",
+   (V.openbd_records([I(4), I(5)]), V.openbd_records([I(4), I(5)], failed=failed), failed), ({}, {}, [I(4), I(5)]))
+disk = sqlite3.connect(path)
+disk.execute("DELETE FROM claim WHERE field='isbn_confirmed'")
+disk.commit()
+disk.close()
+eq("the pass: the registry does not answer -> exit 1, the build stops", W.main([path]), 1)
+disk = sqlite3.connect(path)
+eq("the pass: ... and nothing is confirmed", confirmed(disk), [])
+disk.close()
+V._fetch = fake_fetch
+eq("the pass: wrong arguments -> exit 2", W.main([]), 2)
+del RECORDS[I(4)]
+
+# ---- the build runs the pass before EVERY resolve -----------------------------------------------------------
+# A resolve that runs without it reads no confirmation: the refuted ISBN wins, the hold empties the row, and the
+# ISBN the row should ship is lost without a word (after the 6c merges: two rows on 2026-12-08).
+script = open(os.path.join(os.path.dirname(HERE), "tier0", "rebuild_all.sh"), encoding="utf8").read().splitlines()
+runs = [l for l in script if not l.lstrip().startswith("#")]
+resolves = [i for i, l in enumerate(runs) if 'tier2/resolve.py "$DB"' in l and "--dates" not in l]
+eq("rebuild_all.sh: resolve runs twice (stage 6, and again after the 6c merges)", len(resolves), 2)
+eq("rebuild_all.sh: the confirmation pass is the command right before each of them",
+   [i for i in resolves if 'python3 tier1/registry_witness.py "$DB"' not in runs[i - 1]
+    and not ('python3 tier1/registry_witness.py "$DB"' in runs[i] and runs[i].index("registry_witness.py") < runs[i].index("tier2/resolve.py"))], [])
 
 print("\n%d FAILED: %s" % (len(FAILS), FAILS) if FAILS else "\nall registry witness tests passed")
 sys.exit(1 if FAILS else 0)
