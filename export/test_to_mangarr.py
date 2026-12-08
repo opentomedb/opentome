@@ -526,6 +526,16 @@ def run():
     eq("DE line: local_name from the DNB line name", got["rl_de"][1], "Angriff der Titanen")
     eq("EN line: country EN, no local_name", got["rl_en"], ("EN", None))
     eq("JP line of a work with no ja article: local_name from the infobox's Japanese title", got["rl_jp"], ("JP", "カンテラ港"))
+    # ...and it is a name to show, not a title to look the series up by: the AniList binder searches a line by its
+    # native title, and a work's infobox title was ruled out of search (it names the work, and another work's
+    # edition may carry the same one). The artifact says which names these are (review 2026-12-08).
+    _m = {}
+    fixture_local_names(meta=_m)
+    eq("meta local_name_from_infobox: the lines named by the infobox's title", json.loads(_m.get("local_name_from_infobox", "null")), ["rl_jp"])
+    _m = {}
+    got = fixture_local_names(ja_title="カンテラ港物語", meta=_m)
+    eq("meta local_name_from_infobox: a line named by its Japanese article is not one of them",
+       (got["rl_jp"], json.loads(_m.get("local_name_from_infobox", "null"))), (("JP", "カンテラ港物語"), []))
     # 2026-12-07: three German lines named by hand (Bibimtoon, Fünfzehn Schnüre Käsch, Kaikan phrase: special)
     # kept the library's series name as their German display name.
     got = fixture_local_names(hand_set_de="Der Zaunkönig")
@@ -1397,10 +1407,11 @@ def fixture_export_fixes():
     return x
 
 
-def fixture_local_names(hand_set_de=None):
+def fixture_local_names(hand_set_de=None, ja_title=None, meta=None):
     """One work with an EN, a FR and a DE line; a fr official work title and a DNB line
     name. hand_set_de: a name override (corrections/lines.json) on the DE line, as stage 5b writes it.
-    Returns {tome_id: (country, local_name)}."""
+    ja_title: an official Japanese title of the work (its Japanese article's). meta: a dict to fill with the
+    artifact's meta rows. Returns {tome_id: (country, local_name)}."""
     tmp = tempfile.mkdtemp(prefix="opentome-localname-")
     src_path, out_path = (os.path.join(tmp, n) for n in ("pipeline.db", "artifact.sqlite"))
     db = sqlite3.connect(src_path)
@@ -1420,6 +1431,8 @@ def fixture_local_names(hand_set_de=None):
         db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at)
                       VALUES('release_line','rl_de','line_name',?,'correction','https://d-nb.info/2','open','x')""",
                    (hand_set_de,))
+    if ja_title:
+        db.execute("INSERT INTO work_title(work_id,language,title,kind) VALUES('w_aot','ja',?,'official')", (ja_title,))
     db.commit(); db.close()
     real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-")
     try:
@@ -1428,6 +1441,8 @@ def fixture_local_names(hand_set_de=None):
         corr.DIR = real_dir
     out = sqlite3.connect(out_path)
     rows = {t: (c, n) for t, c, n in out.execute("SELECT tome_id, country, local_name FROM series")}
+    if meta is not None:
+        meta.update(out.execute("SELECT key, value FROM meta"))
     out.close()
     return rows
 

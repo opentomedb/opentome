@@ -1048,10 +1048,16 @@ def jp_lines(db, skip=()):
     """The Japanese is_main lines still without an id whose work has, in the line's family (comic / novel),
     no English line and no bound line; never an artbook, never an unbind-pinned tome_id (skip). -> [line] by
     tome_id, each with its official aliases (ja, then en, then the rest; stored order) and its alias-kind
-    aliases, and the resolver fields (pick / via / term / kind / rejected) initialised."""
+    aliases, and the resolver fields (pick / via / term / kind / rejected) initialised. `search_native` is off for
+    a line whose local_name the export took from the work's infobox (meta local_name_from_infobox): that one is a
+    name to show, not a title to look the line up by (jp_terms)."""
     rows = db.execute("""SELECT gcd_series_id, tome_id, name, local_name, language, medium, COALESCE(is_main, 0),
                                 anilist_id, tome_work_id, volume_count, year_began
                          FROM series WHERE tome_work_id IS NOT NULL""").fetchall()
+    try:
+        shown_only = set(json.loads(db.execute("SELECT value FROM meta WHERE key='local_name_from_infobox'").fetchone()[0]))
+    except (sqlite3.OperationalError, TypeError, ValueError):       # an artifact from before the row: every name searched
+        shown_only = set()
     en, bound = set(), set()
     for sid, t, n, loc, lang, med, main, aid, w, vc, yb in rows:
         if lang == "en":
@@ -1070,8 +1076,8 @@ def jp_lines(db, skip=()):
         official = ([a for a, l, k in als if k == "official" and l == "ja"]
                     + [a for a, l, k in als if k == "official" and l == "en"]
                     + [a for a, l, k in als if k == "official" and l not in ("ja", "en")])
-        out.append(dict(id=sid, tome_id=t, work=w, name=n, local_name=loc, medium=med, novel=med in NOVEL_MEDIUMS,
-                        volume_count=vc, year_began=yb, official=official,
+        out.append(dict(id=sid, tome_id=t, work=w, name=n, local_name=loc, search_native=t not in shown_only,
+                        medium=med, novel=med in NOVEL_MEDIUMS, volume_count=vc, year_began=yb, official=official,
                         aliases=[a for a, l, k in als if k == "alias"], anilist_id=None,
                         pick=None, via=None, term=None, kind=None, rejected=[]))
     return out
@@ -1206,8 +1212,9 @@ def jp_counts(lines):
 
 
 def jp_terms(ln):
-    """-> [(term, own_name, kind)] in order: the line's name (own name), its native title, its official aliases,
-    then up to ALIAS_LIMIT of its alias-kind aliases (alias_terms); one term per key, empty keys dropped."""
+    """-> [(term, own_name, kind)] in order: the line's name (own name), its native title (unless the infobox
+    gave it: jp_lines' search_native), its official aliases, then up to ALIAS_LIMIT of its alias-kind aliases
+    (alias_terms); one term per key, empty keys dropped."""
     out, seen = [], set()
 
     def add(t, own, kind):
@@ -1219,7 +1226,8 @@ def jp_terms(ln):
             return True
         return False
     add(ln["name"], True, "name")
-    add(ln["local_name"], False, "native")
+    if ln.get("search_native", True):
+        add(ln["local_name"], False, "native")
     for a in ln["official"]:
         add(a, False, "official")
     n = 0

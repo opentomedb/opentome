@@ -1039,6 +1039,7 @@ def export(src_path, out_path, carry_ids_from=None):
     alias_rows = []
     line_format = dict(src.execute("SELECT id, format FROM release_line"))
     named_omni = []
+    infobox_named = []
     # every line's integer volumes with their resolved page counts: an edition line that may or may not collect is
     # measured against its work's main line of the market, else the origin line (collects_by_count)
     line_vols = collections.defaultdict(list)
@@ -1163,6 +1164,11 @@ def export(src_path, out_path, carry_ids_from=None):
         lang = MARKET_LANG.get(market, market.lower())
         out_name, out_medium = ((planned[rid]["name"], planned[rid]["medium"]) if rid in planned
                                 else (lname or wtitle, medium))
+        named = (market, is_main, dnb_line_name.get(rid), official_titles.get((wid, lang)),
+                 bnf_line_name.get(rid) if rid in born else None)
+        local = local_name_for(*named, native_titles.get(wid))
+        if local is not None and local_name_for(*named) is None:
+            infobox_named.append(rid)               # the infobox's title: a name to show, never a search term (meta)
         out.execute("""INSERT OR REPLACE INTO series
             (gcd_series_id,name,year_began,publisher,language,is_omnibus,volume_count,status,
              orig_series_id,medium,dated_count,is_main,tome_id,tome_work_id,parent_series_id,author,
@@ -1171,10 +1177,7 @@ def export(src_path, out_path, carry_ids_from=None):
             (sid, out_name, min(years) if years else w_year, publisher,
              lang, flagged, len(ints_written), mangarr_status,
              orig_sid, out_medium, dated, is_main, rid, wid, parent_sid, work_authors.get(wid),
-             market, local_name_for(market, is_main, dnb_line_name.get(rid),
-                                    official_titles.get((wid, lang)),
-                                    bnf_line_name.get(rid) if rid in born else None,
-                                    native_titles.get(wid))))
+             market, local))
         out.execute("INSERT OR REPLACE INTO id_map VALUES(?,?, 'release_line')", (rid, sid))
         n_series += 1
         alias_rows.append((sid, rid, wid, is_main, lname, wtitle))
@@ -1595,6 +1598,9 @@ def export(src_path, out_path, carry_ids_from=None):
         ("excluded_works", json.dumps(load_exclusions())),
         # ... and the works an entry reduces to their kept lines: {work: [line]} (the ids gate exempts the rest)
         ("excluded_kept_lines", json.dumps(load_kept_lines(), sort_keys=True)),
+        # The Japanese main lines whose local_name is the work's infobox title (no Japanese article names them):
+        # a name to show. export/resolve_anilist.py searches a line by its native title and leaves these out.
+        ("local_name_from_infobox", json.dumps(sorted(infobox_named))),
         # Publishing is gated on this being exactly "opentome": merge_aliases.py
         # overwrites it with the name of any artifact it merged aliases from, so
         # a build that is not clean-room fails the check rather than passing it

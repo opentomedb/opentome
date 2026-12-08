@@ -257,7 +257,8 @@ its fate). The contract test and the measure gate read them.
 `series.anilist_id` on a Japanese `is_main` line of a family (comic / novel) whose work has no English line
 in that family is the resolver's **own binding** (`export/resolve_anilist.py resolve_jp()`, stage 8a, after the
 English lines and the KR/CN lift, before the pins and the spread), not a copy. The line's name, its native
-title (`local_name`), its official aliases, then up to three aliases are searched under AniList's
+title (`local_name`; not one the export took from the work's infobox, meta `local_name_from_infobox`,
+2026-12-08: that is a name to show), its official aliases, then up to three aliases are searched under AniList's
 `countryOfOrigin: "JP"` in the cache families `jp-manga` / `jp-novel` (the family's format) and ranked by exact
 title equality only (the KR/CN strict mode: no substring or ceiling tier, the 4x volume ceiling for every
 term), then a year guard (the candidate's start year within 3 of `year_began` when both are known) and a

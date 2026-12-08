@@ -6,7 +6,7 @@ verdicts that must keep holding) is private: export/private/test_resolve_anilist
 with its pages in export/private/fixtures/anilist/, fetched by CI from the private cache repo
 and never committed here. It imports this file and adds its own checks.
 """
-import os, sqlite3, sys
+import json, os, sqlite3, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("ANILIST_CACHE", os.path.join(HERE, "private", "fixtures", "anilist"))
@@ -346,9 +346,10 @@ eq("--spread again: header-only tsv",
 
 
 # ---- the JP binding: Japanese main lines with no English line in their family -----------------
-def jp_db(series, aliases=()):
+def jp_db(series, aliases=(), infobox=None):
     """In-memory artifact: series rows (sid, tome_id, name, local_name, language, medium, is_main, anilist_id,
-    work, volume_count, year_began); series_alias rows (sid, alias, language, kind)."""
+    work, volume_count, year_began); series_alias rows (sid, alias, language, kind); infobox: the tome_ids meta
+    local_name_from_infobox lists (None: an artifact without the row)."""
     db = sqlite3.connect(":memory:")
     db.execute("""CREATE TABLE series (gcd_series_id INTEGER PRIMARY KEY, tome_id TEXT, name TEXT, local_name TEXT,
                   language TEXT, medium TEXT, is_main INTEGER, anilist_id INTEGER, tome_work_id TEXT,
@@ -356,6 +357,9 @@ def jp_db(series, aliases=()):
     db.execute("CREATE TABLE series_alias (gcd_series_id INTEGER, alias TEXT, language TEXT, kind TEXT)")
     db.executemany("INSERT INTO series VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)", series)
     db.executemany("INSERT INTO series_alias VALUES (?,?,?,?)", aliases)
+    if infobox is not None:
+        db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        db.execute("INSERT INTO meta VALUES ('local_name_from_infobox', ?)", (json.dumps(sorted(infobox)),))
     return db
 
 _jdb = jp_db([
@@ -392,6 +396,20 @@ eq("jp_terms: order and kinds, alias capped at ALIAS_LIMIT", R.jp_terms(_jl[0]),
     ("GS Mikami", False, "alias"), ("Ghost Sweeper", False, "alias"), ("GS Mikami Gokuraku", False, "alias")])
 eq("jp_terms: a local_name key-equal to the name is one term; an alias key-equal to the name is dropped",
    R.jp_terms(_jl[2]), [("Same Key", True, "name")])
+# 2026-12-08: a local_name the export took from the work's infobox (meta local_name_from_infobox: a Japanese main
+# line whose work has no Japanese article) is a name to show. It is not searched: the line is looked up as it was
+# before it had one (the infobox names the work, and 1,223 lines gained such a name in one build).
+_jdb.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+_jdb.execute("INSERT INTO meta VALUES ('local_name_from_infobox', ?)", (json.dumps(["rl_j1"]),))
+_jm = R.jp_lines(_jdb, skip={"rl_j8"})
+eq("jp_terms: a local_name from the infobox is no search term", R.jp_terms(_jm[0]), [
+    ("Ghost Sweeper Mikami", True, "name"),
+    ("GS美神", False, "official"), ("Ghost Sweeper Mikami: Gokuraku Daisakusen!!", False, "official"),
+    ("GS Mikami", False, "alias"), ("Ghost Sweeper", False, "alias"), ("GS Mikami Gokuraku", False, "alias")])
+eq("jp_lines: ...and the line still carries it (the report shows it)", _jm[0]["local_name"], "GS美神 極楽大作戦!!")
+eq("jp_terms: a line the row does not list keeps its native term", R.jp_terms(_jm[1]),
+   [("Novel Side", True, "name"), ("小説", False, "native")])
+_jdb.execute("DROP TABLE meta")
 eq("JP_HEADER", R.JP_HEADER, ["work", "line", "name", "local_name", "medium", "volume_count", "year_began",
                                "anilist_id", "title", "via", "term", "note"])
 
@@ -421,10 +439,10 @@ except R.OfflineMiss as e:
 jp_page("Novel JP", [media(3, romaji="Novel JP", fmt="NOVEL")], novel=True)
 eq("search: jp-novel is its own family", R.search(["Novel JP"], True, country="JP")["Novel JP"][0]["id"], 3)
 
-def jp_resolve(rows, aliases=(), pages=(), skip=()):
+def jp_resolve(rows, aliases=(), pages=(), skip=(), infobox=None):
     for term, m, novel in pages:
         jp_page(term, m, novel)
-    db = jp_db(rows, aliases)
+    db = jp_db(rows, aliases, infobox)
     lines = R.resolve_jp(R.jp_lines(db, skip))
     return db, {ln["tome_id"]: (ln["pick"]["id"] if ln["pick"] else None, ln["via"], ln["term"], ln["kind"]) for ln in lines}, lines
 
@@ -467,6 +485,13 @@ eq("resolve_jp: official before alias, alias capped at ALIAS_LIMIT, the 4th alia
    got["rl_k"], (20, "primary", "Walk Three", "alias"))
 eq("year_ok", [R.year_ok(media(1, year=y), 2000) for y in (1996, 1997, 2003, 2004, None)] + [R.year_ok(media(1, year=2020), None)],
    [False, True, True, False, True, True])
+_, got, _ = jp_resolve([
+    (1, "rl_sh", "Shown Only", "ヒョウジ", "ja", "manga", 1, None, "ws", 10, 2000),
+    (2, "rl_ar", "Article Named", "キジ", "ja", "manga", 1, None, "wt", 10, 2000),
+], pages=[("Shown Only", [], False), ("ヒョウジ", [media(21, native="ヒョウジ", volumes=10, year=2000)], False),
+          ("Article Named", [], False), ("キジ", [media(22, native="キジ", volumes=10, year=2000)], False)], infobox=["rl_sh"])
+eq("resolve_jp: a line is not bound by a name the infobox gave it; a name from the Japanese article binds as before",
+   (got["rl_sh"], got["rl_ar"]), ((None, None, None, None), (22, "primary", "キジ", "native")))
 
 _cdb, _cgot, _clines = jp_resolve([
     (1, "rl_p", "Taken", None, "ja", "manga", 1, None, "wp", 5, 2000),
