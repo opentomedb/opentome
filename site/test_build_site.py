@@ -768,6 +768,20 @@ class FindabilityTests(unittest.TestCase):
             self.assertEqual((self._site(tmp) / "robots.txt").read_text(encoding="utf-8"),
                              "User-agent: *\nAllow: /\n\nSitemap: https://opentomedb.com/sitemap.xml\n")
 
+    def test_home_page_alone_carries_the_search_console_tag(self):
+        """2026-12-08: Google Search Console proves who owns https://opentomedb.com/ by a tag in the home page's
+        head. Dropping or changing it un-verifies the property; no other page needs it."""
+        tag = '<meta name="google-site-verification" content="Bc1Qnz_J4IjIVUCTFG-NToaYhQ_AE21dWPlZHzPd5F0">'
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._site(tmp)
+            home = (out / "index.html").read_text(encoding="utf-8")
+            self.assertEqual(home[:home.index("</head>")].count(tag), 1)
+            self.assertEqual(home.count("google-site-verification"), 1)
+            others = [f for f in out.rglob("*.html") if f != out / "index.html"]
+            self.assertGreater(len(others), 5)
+            for f in others:
+                self.assertNotIn("google-site-verification", f.read_text(encoding="utf-8"), f)
+
     def test_every_page_has_one_description_one_address_and_the_card_tags(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = self._site(tmp)

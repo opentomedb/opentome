@@ -167,6 +167,9 @@ SITE_NAME = "OpenTomeDB"
 SITE_DESCRIPTION = ("OpenTome — a multi-market volume catalogue for manga, light novels, manhwa and webtoons: "
                     "per-volume release dates, ISBNs and stable ids, as one SQLite file.")
 _LISTED = []      # this build's pages that are their own canonical address, in the order written (sitemap.xml)
+# Google Search Console's proof of who owns https://opentomedb.com/ (the maintainer's HTML-tag token, 2026-12-08).
+# It goes in the home page's head only. Dropping or changing it un-verifies the property.
+GOOGLE_SITE_VERIFICATION = "Bc1Qnz_J4IjIVUCTFG-NToaYhQ_AE21dWPlZHzPd5F0"
 
 
 @functools.lru_cache(maxsize=None)
@@ -1284,7 +1287,8 @@ def build(db_path, manifest_path, out_dir, sources=None):
     # home
     written.append(page(
         out_dir, "index.html", "home.html", "OpenTomeDB — the open manga and light-novel volume database",
-        "home", sha256=e(manifest["sha256"]), size=e(human_size(manifest["size"])),
+        "home", head=f'<meta name="google-site-verification" content="{e(GOOGLE_SITE_VERIFICATION)}">',
+        sha256=e(manifest["sha256"]), size=e(human_size(manifest["size"])),
         size_bytes=fmt(manifest["size"]), generated=e(generated[:10]),
         counts_table=counts_table(lines, groups), n_lines=fmt(len(lines)),
         n_works=fmt(len({r["tome_work_id"] for r in lines})),
