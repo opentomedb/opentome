@@ -168,8 +168,12 @@ first; no second review.
    the publish notice calls the 13,235 editions "series" (the announce step of `catalogue.yml` counts the
    export's `series` table), while the announcement and the site say 5,031 series and 13,235 editions.
 2. Nick: German-only works (release 2 of the german-only debate) and the residue audit -- go or no-go. With
-   it: the 7 held German sets and the 13 German lines without a creator. Still his as well: the Search Console
-   login (entry 20), and the English digital-first dates (about 200 volumes shipped as if print, entry 20).
+   it: the 7 held German sets and the 13 German lines without a creator. Still his as well: the English
+   digital-first dates (about 200 volumes shipped as if print, entry 20). Search Console (entry 20): on 12-08
+   Nick added the property https://opentomedb.com/ and sent its HTML-tag token; the home page carries the tag
+   since 95e4ff6 (`GOOGLE_SITE_VERIFICATION` in `site/build_site.py`, home page only, pinned by
+   `test_home_page_alone_carries_the_search_console_tag`; pages run 48105971389, live 16:27Z). Left for him:
+   press Verify and submit `sitemap.xml`. The tag has to stay: dropping it un-verifies the property.
 3. Nick: the auto-publish decision after the shadow checks of 12-13, 12-20 and 12-27. Real auto-publish is NOT
    approved.
 4. Publish what was read: let a publish dispatch take a named build-only run's artifact (same commit, gates
