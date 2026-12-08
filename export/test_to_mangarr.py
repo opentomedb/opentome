@@ -501,6 +501,23 @@ def run():
     eq("JP main line: the native official title", local_name_for("JP", True, None, ["天空のエスカフローネ"]),
        "天空のエスカフローネ")
     eq("first usable official title wins", local_name_for("FR", True, None, ["{{x}}", "Naruto"]), "Naruto")
+    # 2026-12-07: 1,365 Japanese main lines had no Japanese name -- their work has no Japanese article, but the
+    # main article's infobox gives the title in Japanese script (work.native_title) for 1,226 of them.
+    eq("JP main line, no ja article: the infobox's Japanese title",
+       local_name_for("JP", True, None, None, native_title="カンテラ港"), "カンテラ港")
+    eq("JP main line: the ja article's title still wins over the infobox",
+       local_name_for("JP", True, None, ["カンテラ港物語"], native_title="カンテラ港"), "カンテラ港物語")
+    eq("JP main line: an unusable ja article title falls back to the infobox",
+       local_name_for("JP", True, None, ["{{x}}"], native_title="カンテラ港"), "カンテラ港")
+    eq("JP side line: no infobox title (it names the work, not the arc)",
+       local_name_for("JP", False, None, None, native_title="カンテラ港"), None)
+    eq("FR main line: the Japanese title is no French name", local_name_for("FR", True, None, None, native_title="カンテラ港"), None)
+    eq("KR main line: none either", local_name_for("KR", True, None, None, native_title="カンテラ港"), None)
+    eq("a Korean title in the infobox's Japanese field is not a Japanese name",
+       local_name_for("JP", True, None, None, native_title="랜턴 항구"), None)
+    eq("an infobox title with markup left in it is not used",
+       local_name_for("JP", True, None, None, native_title="カンテラ港 <small>(かんてらみなと)</small>"), None)
+    eq("a Japanese title in Latin letters is a Japanese title", local_name_for("JP", True, None, None, native_title="LANTERN"), "LANTERN")
 
     # ---- end to end: country + local_name land in the artifact --------------------
     got = fixture_local_names()
@@ -508,6 +525,7 @@ def run():
     eq("FR line: local_name from the fr official title", got["rl_fr"][1], "L'Attaque des Titans")
     eq("DE line: local_name from the DNB line name", got["rl_de"][1], "Angriff der Titanen")
     eq("EN line: country EN, no local_name", got["rl_en"], ("EN", None))
+    eq("JP line of a work with no ja article: local_name from the infobox's Japanese title", got["rl_jp"], ("JP", "カンテラ港"))
     # 2026-12-07: three German lines named by hand (Bibimtoon, Fünfzehn Schnüre Käsch, Kaikan phrase: special)
     # kept the library's series name as their German display name.
     got = fixture_local_names(hand_set_de="Der Zaunkönig")
@@ -1387,8 +1405,9 @@ def fixture_local_names(hand_set_de=None):
     src_path, out_path = (os.path.join(tmp, n) for n in ("pipeline.db", "artifact.sqlite"))
     db = sqlite3.connect(src_path)
     db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
-    db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_aot','Attack on Titan','x','x')")
-    for rid, market, lang in (("rl_en", "EN", "en"), ("rl_fr", "FR", "fr"), ("rl_de", "DE", "de")):
+    db.execute("""INSERT INTO work(id,primary_title,native_title,created_at,updated_at)
+                  VALUES('w_aot','Attack on Titan','カンテラ港','x','x')""")
+    for rid, market, lang in (("rl_en", "EN", "en"), ("rl_fr", "FR", "fr"), ("rl_de", "DE", "de"), ("rl_jp", "JP", "ja")):
         db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
                       VALUES(?,?,'manga',?,?,'x','x')""", (rid, "w_aot", market, lang))
         db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,

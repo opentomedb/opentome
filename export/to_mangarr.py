@@ -557,7 +557,11 @@ def local_title(raw):
     return t
 
 
-def local_name_for(market, is_main, dnb_line_name, official_titles, bnf_line_name=None):
+# Hangul: a manhwa's main article sometimes carries its Korean title in the infobox's Japanese field.
+_HANGUL = re.compile(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]")
+
+
+def local_name_for(market, is_main, dnb_line_name, official_titles, bnf_line_name=None, native_title=None):
     """The line's title in its own language (Mangarr names a new non-English series by it).
     Measured rules (2026-09-24, build/opentome.db): EN lines need none (the name is English);
     a DE line takes its DNB line_name -- the German publisher's series title (1,424 of 1,459 DE
@@ -566,7 +570,10 @@ def local_name_for(market, is_main, dnb_line_name, official_titles, bnf_line_nam
     of 1,493 FR lines have one; JP titles are native script); arcs and side lines take none,
     because the FR line_name claims are English cross-parses ("Dream Eater Merry"), not French
     titles. bnf_line_name (export fixes E4, 2026-09-28): passed for a LIBRARY-BORN FR line only -- its BnF
-    record's title IS the French title; used when the work has no official fr title."""
+    record's title IS the French title; used when the work has no official fr title.
+    native_title (2026-12-07): the work's title in Japanese script from its main article's infobox
+    (work.native_title). A JP main line takes it when no Japanese article names the work: 1,365 JP main lines
+    had no Japanese name, 1,226 of their works have one there."""
     lang = MARKET_LANG.get(market, market.lower())
     if lang == "en":
         return None
@@ -584,6 +591,8 @@ def local_name_for(market, is_main, dnb_line_name, official_titles, bnf_line_nam
         t = local_title(raw)
         if t:
             return t
+    if market == "JP" and native_title and not _HANGUL.search(native_title):
+        return local_title(native_title)
     return None
 
 
@@ -732,6 +741,7 @@ def export(src_path, out_path, carry_ids_from=None):
     # first year. Mangarr's MapGcdStatus reads completed|ongoing.
     work_facts = {wid: (status, year) for wid, status, year in src.execute(
         "SELECT id, status, year_started FROM work")}
+    native_titles = dict(src.execute("SELECT id, native_title FROM work WHERE native_title IS NOT NULL"))
     # The work's author (the main article's infobox `author`, a JSON list of
     # names): every line of the work carries the first one. Mangarr reads it as
     # the series' author; a pin there overrides it.
@@ -1163,7 +1173,8 @@ def export(src_path, out_path, carry_ids_from=None):
              orig_sid, out_medium, dated, is_main, rid, wid, parent_sid, work_authors.get(wid),
              market, local_name_for(market, is_main, dnb_line_name.get(rid),
                                     official_titles.get((wid, lang)),
-                                    bnf_line_name.get(rid) if rid in born else None)))
+                                    bnf_line_name.get(rid) if rid in born else None,
+                                    native_titles.get(wid))))
         out.execute("INSERT OR REPLACE INTO id_map VALUES(?,?, 'release_line')", (rid, sid))
         n_series += 1
         alias_rows.append((sid, rid, wid, is_main, lname, wtitle))
