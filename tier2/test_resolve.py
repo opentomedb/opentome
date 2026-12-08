@@ -435,9 +435,10 @@ def _order_db(vols):
     for num, claims in vols:
         db.execute("INSERT INTO volume(id,release_line_id,number,created_at,updated_at) VALUES(?,?,?,'x','x')",
                    ("v_o" + num, "rl_o", num))
-        for src, via, val in claims:
+        for src, via, val, *field in claims:
             db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at,via)
-                          VALUES('volume',?,'release_date',?,?,'open','2026-01-01',?)""", ("v_o" + num, val, src, via))
+                          VALUES('volume',?,?,?,?,'open','2026-01-01',?)""",
+                       ("v_o" + num, field[0] if field else "release_date", val, src, via))
     db.commit()
     return db
 
@@ -454,6 +455,30 @@ def run_order_bookkeeping():
     print(f"{'a moved day: the claims that carry it are counted, and the rule it overruled no longer is':<90}"
           f"{'' if got == want else '<-- FAIL ' + str(got)}")
     return int(got != want)
+
+
+def run_order_fields():
+    """The line's order is the order of its release dates, and judges release dates only: another date field of a
+    volume (an announced date) keeps the pick its own rule made, whatever the neighbours' release days are."""
+    fails = 0
+    P = "projected_date"
+    for name, num, claims, before, after in (
+            ("a day next to a library month in another date field: the line's release days do not move it", "4",
+             [("wikipedia", "en", "2004-02-10", P), ("wikipedia", "fr", "2003-02-02", P), ("openbd", "", "2003-03", P)],
+             ("3", "2003-07-10"), ("5", "2005-03-10")),
+            ("two articles' days in another date field: the line's release days do not move the pick", "10",
+             [("wikipedia", "en", "1995-07-28", P), ("publisher", "en", "2018-11-09", P), ("wikipedia", "fr", "2018-11-09", P)],
+             ("9", "2018-05-09"), ("11", "2019-05-09"))):
+        got = []
+        for neighbours in ([], [before, after]):
+            db = _order_db([(n, [("wikipedia", "en", d)]) for n, d in neighbours] + [(num, claims)])
+            stats = resolve(db)
+            got.append((db.execute("SELECT value, basis FROM resolution WHERE entity_id=? AND field=?", ("v_o" + num, P)).fetchone(),
+                        stats.get("line_order", 0)))
+        ok = got[0] == got[1] and got[1][1] == 0 and got[1][0] is not None
+        fails += not ok
+        print(f"{name:<110}{'' if ok else '<-- FAIL alone ' + str(got[0]) + ', among neighbours ' + str(got[1])}")
+    return fails
 
 
 def run_line_order():
@@ -482,4 +507,4 @@ def run_line_order():
 
 
 if __name__ == "__main__":
-    sys.exit(1 if (run() + run_round() + run_line_order() + run_order_bookkeeping()) else 0)
+    sys.exit(1 if (run() + run_round() + run_line_order() + run_order_bookkeeping() + run_order_fields()) else 0)

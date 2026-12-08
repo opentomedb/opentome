@@ -355,7 +355,7 @@ def resolve(db, verbose=False):
                 best = ruled
                 basis, conf = rule, {"month_backed": 0.85, "coarse_outranks": 0.60, "adjacent_month": 0.55,
                                      "first_printing": 0.50, "day_majority": 0.80}[rule]
-                if rule == "adjacent_month" and e == "volume":
+                if rule == "adjacent_month" and e == "volume" and f == "release_date":
                     adjacent.append((len(out), claims))
             elif basis == "agreed_coarse":
                 # The sources AGREE; one is merely less precise. Publish the
@@ -372,7 +372,7 @@ def resolve(db, verbose=False):
                 # (krcn-design §12: LoC and BnF years follow the same rule; enrich_bnf writes no
                 # dates, so no existing French resolution moves)
                 best = pick([cl for cl in claims if len(cl[0]) > 4])
-            if e == "volume":
+            if e == "volume" and f == "release_date":       # the line's order is its release days': no other field
                 disputed.append((len(out), claims))
             n_agree = sum(1 for v, _, _ in claims if v == best[0])
             if rule is None and n_agree > 1 and basis in ("conflict", "escalated", "minor_variance") \
