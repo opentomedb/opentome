@@ -17,8 +17,9 @@ unrelated works: 19 between two isekai light novels):
             Grok + Gemini debate): the spin-off's own article beside a section of the parent's list named
             otherwise, or a second article for one work. The Japanese registry's record of the shared ISBNs
             (openBD, kept at the enrichment as `registry_title`) is the witness: the work whose Japanese title
-            the records carry, every part of it in whatever order, on three or more shared ISBNs, keeps the
-            edition on its OWN line. The other line retires into it when it is a section of its work, or an
+            the records carry (three characters or more, every part of it in whatever order) on three or more
+            shared ISBNs keeps the edition on its OWN line. The other line retires into it when it is a section
+            of its work, or an
             own line whose work has no Japanese title or the same one (one work under two ids: the id other
             languages know survives -- the multi-language work, else the one with an English title; no such
             difference, held). Japanese lines only, the same medium,
@@ -63,13 +64,18 @@ def _jkey(s):
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", s or "")).casefold()
 
 
+MIN_TITLE = 3                   # a Japanese title shorter than this is inside too many others to name anything
+
+
 def registry_names(title, text):
     """The registry's record (its title and series, `text`) names the work titled `title` in Japanese: every
     space-separated part of the title is in the record, whatever the order -- the infobox writes
-    "<series>外伝 ソード・オラトリア", the registry "ソード・オラトリア : <series>外伝"."""
+    "<series>外伝 ソード・オラトリア", the registry "ソード・オラトリア : <series>外伝". A title of one or two
+    characters names nothing: "クロ" is in "クロスロード", a one-letter title in an imprint's name, and a line carrying
+    another series' pasted ISBNs would take that series' edition (no merge of 2026-12-07 rests on a title under 5)."""
     parts = [k for k in (_jkey(p) for p in (title or "").split()) if k]
     text = _jkey(text)
-    return bool(parts) and all(k in text for k in parts)
+    return sum(map(len, parts)) >= MIN_TITLE and all(k in text for k in parts)
 
 
 def same_edition(a, b):

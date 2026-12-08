@@ -162,6 +162,18 @@ eq("registry: the witness reads titles without width, case, spacing or punctuati
    [cw.registry_names("クロ！クエスト  外伝", "外伝:クロ!クエスト 1"), cw.registry_names("Kuro QUEST", "ｋｕｒｏ　ｑｕｅｓｔ"),
     cw.registry_names("クロ クエスト 外伝", "クロ クエスト 1"), cw.registry_names("", "クロ"), cw.registry_names("・", "クロ")],
    [True, True, False, False, False])
+# a title of one or two characters is inside too many others to name anything: "クロ" in "クロスロード", a one-letter
+# title in an imprint's name ("K" in "KCデラックス"); 73 works of the 12-07 catalogue have such a title (紅, 是, 蟲師, 銀魂)
+eq("registry: a title of one or two characters names nothing",
+   [cw.registry_names("クロ", "クロスロード 1"), cw.registry_names("K", "クロ 1 KCデラックス"), cw.registry_names("ク ロ", "クロ 1"),
+    cw.registry_names("クロス", "クロスロード 1")],
+   [False, False, False, True])
+SH = [line("a_own", "w_a", "Kuro Single"), line("b_own", "w_b", "Kuro Files"),
+      line("b_sec", "w_b", "Kuro Files (Crossroad)", wt="Kuro Files")]
+SH_V = {"a_own": V(1, 6, 300000), "b_own": V(1, 30), "b_sec": V(1, 6, 300000)}
+eq("registry: a work with a two-character title whose line carries another series' pasted ISBNs takes nothing",
+   runr(SH, {"w_a": ["Kuro Single"], "w_b": ["Kuro Files"]}, {"w_a": {"en", "ja"}, "w_b": {"en", "ja"}}, SH_V,
+        {"w_a": "クロ", "w_b": "クロ ファイル"}, reg(SH_V["b_sec"], "クロスロード %d")), ([], []))
 eq("registry: a section whose name is no title of the spin-off merges into the line the registry names",
    runr(RG, RG_T, RG_L, RG_V, RG_N, RG_R), ([("merge", "p_sec", "s_own", "registry")], []))
 eq("registry: without the registry's records nothing moves (as before)", run(RG, RG_T, RG_L, RG_V), ([], []))
@@ -197,7 +209,7 @@ eq("registry: an own line whose work has no Japanese title retires into the name
 eq("registry: an own line whose work has another Japanese title is held (its ISBNs may be the wrong ones)",
    runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ ミッシング"}, OW_R), ([], [("b_own", "other-title")]))
 eq("registry: both own lines named, by different titles: held",
-   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ"}, OW_R), ([], [("a_own", "two-owners")]))
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド", "w_b": "バウンド"}, OW_R), ([], [("a_own", "two-owners")]))
 eq("registry: one Japanese title on both works: the one-language work's line retires",
    runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ・バウンド"}, OW_R), ([("merge", "b_own", "a_own", "registry")], []))
 eq("registry: ... whichever id sorts first",
