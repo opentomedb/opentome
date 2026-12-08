@@ -39,17 +39,30 @@ def run():
 
     # rule 2, second way (2026-12-08) -- the work has ended and the licence stopped short of it: the line began
     # while the origin was still coming out, is two or more behind, and nothing has shipped in 36 months
+    # first_dated / origin_run_end: the line's first and the origin's last dated volume among the NUMBERED ones
     ended = lambda **kw: line_status(*kw.pop("args", ("ended", True, 28, "2009-12-01", 33, "2008-06-01", TODAY)),
-                                     **dict(dict(first_dated="2005-08-02", kept_up=True), **kw))
+                                     **dict(dict(first_dated="2005-08-02", origin_run_end="2008-06-01", kept_up=True), **kw))
     eq("a licence that outlived the original and stopped short", ended(), "stalled")
     eq("a list that may be behind its edition is not read this way", ended(kept_up=False), "ongoing")
     eq("... which is what the rule assumes unless told otherwise",
-       line_status("ended", True, 28, "2009-12-01", 33, "2008-06-01", TODAY, first_dated="2005-08-02"), "ongoing")
+       line_status("ended", True, 28, "2009-12-01", 33, "2008-06-01", TODAY, first_dated="2005-08-02",
+                   origin_run_end="2008-06-01"), "ongoing")
     eq("the line's first volume is unknown: as before", ended(first_dated=None), "ongoing")
     eq("a year-only first volume is unknown", ended(first_dated="2005"), "ongoing")
     eq("a month-precision first volume will do", ended(first_dated="2005-08"), "stalled")
     eq("began after the original ended (a re-edition in another format): left alone", ended(first_dated="2008-07-01"), "ongoing")
     eq("began in the month the original ended: still alongside it", ended(first_dated="2008-06-30"), "stalled")
+    # "the original ended" is its last NUMBERED volume. A fan book or a special years later is no part of the run:
+    # counted, a complete re-edition that began after volume 17 reads as begun "while the original was coming out"
+    eq("a special dated after the original's last numbered volume does not move its end: an edition that began "
+       "between the two began after the original ended",
+       ended(args=("ended", True, 9, "2016-06-01", 17, "2014-02-01", TODAY), first_dated="2012-03-01", origin_run_end="2009-08-01"),
+       "ongoing")
+    eq("... and with no special it is the same edition", 
+       ended(args=("ended", True, 9, "2016-06-01", 17, "2009-08-01", TODAY), first_dated="2012-03-01", origin_run_end="2009-08-01"),
+       "ongoing")
+    eq("the end of the original's numbered run is unknown: left alone", ended(origin_run_end=None), "ongoing")
+    eq("a year-only end is unknown", ended(origin_run_end="2008"), "ongoing")
     eq("36 months quiet exactly is not yet stalled",
        ended(args=("ended", True, 28, "2023-09-21", 33, "2008-06-01", TODAY)), "ongoing")
     eq("37 months quiet is",

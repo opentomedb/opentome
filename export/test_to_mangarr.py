@@ -260,6 +260,12 @@ def run():
     eq("export: a line of the same work in another medium is no sibling", (st["rl_f_en"], st["rl_f_en_ln"]), ("stalled", "stalled"))
     eq("export: neither guard touches the first way (the original kept going after the edition stopped)",
        (st["rl_e_en"], st["rl_e_en2"], st["rl_e_fr"]), ("stalled", "stalled", "stalled"))
+    eq("export: an edition its NAME calls an omnibus is a line of thick books, whether or not its books list what "
+       "they hold: left alone (and flagged as before)", (st["rl_h_en"], st["flagged"]), ("ongoing", ["rl_h_en"]))
+    eq("export: a special on the original's line, dated after its last numbered volume, does not keep the original "
+       "'still coming out': an edition that began after volume 8 is left alone", st["rl_i_en"], "ongoing")
+    eq("export: nor does an unnumbered first book make the edition begin earlier: its run starts with volume 1",
+       st["rl_j_en"], "ongoing")
 
     # ---- a redirected line keeps its consumer-facing integer (2026-09-24, DNB) --------
     # A DNB line whose source key changed (a parent record appeared) gets a new rl_ id and
@@ -1751,7 +1757,7 @@ def fixture_stalled():
     db = sqlite3.connect(src_path)
     db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
     works = {"w_a": "Sample Saga", "w_b": "Kuro Quest", "w_c": "Kuro Bound", "w_d": "Kuro Files", "w_e": "Kuro Gamble",
-             "w_f": "Kuro Twin", "w_g": "Kuro Single"}
+             "w_f": "Kuro Twin", "w_g": "Kuro Single", "w_h": "Kuro Renamed", "w_i": "Kuro Missing", "w_j": "Kuro Never"}
     for wid, title in works.items():
         db.execute("INSERT INTO work(id,primary_title,status,created_at,updated_at) VALUES(?,?,'ended','x','x')", (wid, title))
     # line: (work, market, language, medium, name, volumes, first year, years between volumes, pages each)
@@ -1774,7 +1780,13 @@ def fixture_stalled():
             "rl_f_en": ("w_f", "EN", "en", "manga", None, 5, 2005, 1, None),
             "rl_f_en_ln": ("w_f", "EN", "en", "light_novel", None, 5, 2005, 1, None),
             "rl_g_jp": ("w_g", "JP", "ja", "manga", None, 8, 2001, 1, None),
-            "rl_g_en": ("w_g", "EN", "en", "manga", None, 5, 2005, 1, None)}         # its volume 4 is taken out below
+            "rl_g_en": ("w_g", "EN", "en", "manga", None, 5, 2005, 1, None),         # its volume 4 is taken out below
+            "rl_h_jp": ("w_h", "JP", "ja", "manga", None, 8, 2001, 1, None),
+            "rl_h_en": ("w_h", "EN", "en", "manga", "Kuro Renamed (Omnibus)", 3, 2007, 1, None),   # 2007-2009, no contents listed
+            "rl_i_jp": ("w_i", "JP", "ja", "manga", None, 8, 2001, 1, None),         # and a special in 2013, added below
+            "rl_i_en": ("w_i", "EN", "en", "manga", None, 5, 2010, 1, None),         # began two years after volume 8
+            "rl_j_jp": ("w_j", "JP", "ja", "manga", None, 8, 2001, 1, None),
+            "rl_j_en": ("w_j", "EN", "en", "manga", None, 5, 2010, 1, None)}         # and a preview book in 2005, added below
     for rid, (wid, market, lang, medium, name, n_vols, year, step, pp) in rows.items():
         db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
                       VALUES(?,?,?,?,?,'x','x')""", (rid, wid, medium, market, lang))
@@ -1790,6 +1802,10 @@ def fixture_stalled():
                 db.execute("INSERT INTO resolution(entity,entity_id,field,value,confidence,basis) VALUES('volume',?,'page_count',?,1.0,'single_source')",
                            (vid, str(pp)))
     db.execute("DELETE FROM volume WHERE id='v_rl_g_en_4'")       # 1, 2, 3, 5: the list has a hole
+    for vid, rid, number, date in (("v_rl_i_jp_sp", "rl_i_jp", "8.5", "2013-06-15"),      # a fan book after the last volume
+                                   ("v_rl_j_en_pre", "rl_j_en", "0.5", "2005-06-15")):    # a preview before volume 1
+        db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,
+                                        created_at,updated_at) VALUES(?,?,?,?,'day','x','x')""", (vid, rid, number, date))
     db.commit()
     db.close()
     real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-", dir=tmp)
@@ -1800,6 +1816,7 @@ def fixture_stalled():
         corr.DIR = real_dir
     o = sqlite3.connect(out_path)
     got = dict(o.execute("SELECT tome_id, status FROM series"))
+    got["flagged"] = sorted(t for (t,) in o.execute("SELECT tome_id FROM series WHERE is_omnibus=1"))
     o.close()
     shutil.rmtree(tmp, ignore_errors=True)
     return got

@@ -928,6 +928,15 @@ def export(src_path, out_path, carry_ids_from=None):
                                           AND release_date_precision IN ('day','month')
                                         GROUP BY 1"""))
 
+    # The first and last dated volume of a line's own run: the numbered volumes, 1 and up. The second way to
+    # stall asks whether an edition began while the original was still coming out, and a fan book dated years
+    # after the last volume (or a preview before the first) is no part of either run (export/line_status.py).
+    run_dated_of = {rid: (first, last) for rid, first, last in src.execute(
+        """SELECT release_line_id, MIN(release_date), MAX(release_date) FROM volume
+           WHERE release_date IS NOT NULL AND release_date_precision IN ('day','month')
+             AND number GLOB '[0-9]*' AND number NOT GLOB '*[^0-9]*' AND CAST(number AS INTEGER) >= 1
+           GROUP BY 1""")}
+
     def origin_line(rid, wid, medium, market, lname, wtitle):
         """This licensed line's counterpart in the work's original market: an origin_line
         correction pin if this line has one, else the same-named line there, else that
@@ -1152,10 +1161,13 @@ def export(src_path, out_path, carry_ids_from=None):
             # arc to compare with.
             mangarr_status = line_status(
                 w_status, is_named, max(reach) if reach else None, last_dated_of.get(rid), int_max.get(orid),
-                last_dated_of.get(orid), TODAY, first_dated=first_dated_of.get(rid),
+                last_dated_of.get(orid), TODAY, first_dated=run_dated_of.get(rid, (None, None))[0],
+                origin_run_end=run_dated_of.get(orid, (None, None))[1],
                 sibling=siblings[(wid, market, planned[rid]["medium"] if rid in planned else medium)] > 1,
-                thick=thick_books(p for _, p in line_vols.get(rid, ())), kept_up=market in KEPT_UP_MARKETS,
-                holes=has_holes(n for n, _ in line_vols.get(rid, ())))
+                # thick books by their page counts, or by the line's own word: one flagged as an omnibus by its
+                # name or format lists no contents (is_omni is 0, so it comes here), and its 6 books may be all 18
+                thick=bool(flagged) or thick_books(p for _, p in line_vols.get(rid, ())),
+                kept_up=market in KEPT_UP_MARKETS, holes=has_holes(n for n, _ in line_vols.get(rid, ())))
         else:
             # Origin-market lines, omnibus lines and lines with no counterpart keep the
             # work's status, with the reach correction as before.

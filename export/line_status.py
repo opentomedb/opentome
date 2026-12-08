@@ -10,7 +10,9 @@ This rule reads the line's own dates against its original-market counterpart's.
                or (2026-12-08) the work has ended, the line began while the origin was still coming
                out, and nothing has shipped in 36 months -- a licence that outlived the original
                and stopped short of it. Only for a line whose volume list is kept up (kept_up:
-               KEPT_UP_MARKETS, the English lists)
+               KEPT_UP_MARKETS, the English lists). Known false positive, no signal tells it apart:
+               an edition complete in fewer books than the original with no gap in its numbers and
+               no word for it in its name (36 books for 38 volumes) reads like one dropped two short
     ongoing    shipped within 24 months, or a main line on hiatus / one volume behind
     None       nothing to decide from
 
@@ -66,7 +68,7 @@ def months_before(date_str, today, months):
 
 def line_status(work_status, is_named, max_vol, last_dated, origin_max, origin_last_dated, today,
                 months=STALLED_MONTHS, behind=STALLED_BEHIND, first_dated=None, sibling=False, thick=False,
-                kept_up=False, holes=False):
+                kept_up=False, holes=False, origin_run_end=None):
     # Only YYYY-MM or YYYY-MM-DD strings reach here (the exporter filters precision); a
     # shorter value is treated as unknown rather than crashing the export on one bad row.
     last_dated = last_dated if last_dated and len(last_dated) >= 7 else None
@@ -88,13 +90,18 @@ def line_status(work_status, is_named, max_vol, last_dated, origin_max, origin_l
     #     was still coming out. A line that began AFTER the origin ended is left alone: that group holds every
     #     complete edition in another format whose books list no contents (2-in-1 hardcovers at 9 of 17, a deluxe
     #     edition at 15 of 23) next to the licences dropped early, and no count tells them apart. So is a line with
-    #     a sibling in the same language and medium (the rest of the run may be there), a line of thick books, a
-    #     line whose numbering has a hole (has_holes), and a line whose list may be behind the edition
-    #     (KEPT_UP_MARKETS above).
+    #     a sibling in the same language and medium (the rest of the run may be there), a line of thick books
+    #     (by its page counts, or flagged an omnibus by its name or format: the caller's `thick`), a line whose
+    #     numbering has a hole (has_holes), and a line whose list may be behind the edition (KEPT_UP_MARKETS above).
+    #     "Began" and "ended" are read on the NUMBERED volumes (first_dated: the line's first; origin_run_end: the
+    #     origin's last). A fan book years after the last volume, or a preview before the first, is no part of
+    #     the run: counted, a complete re-edition that began after volume 17 reads as begun while the original
+    #     was still coming out (the origin's any-volume last date, origin_last_dated, stays the first way's).
     first_dated = first_dated if first_dated and len(first_dated) >= 7 else None
+    origin_run_end = origin_run_end if origin_run_end and len(origin_run_end) >= 7 else None
     if (work_status == "ended" and gap is not None and gap >= behind and last_dated
             and months_before(last_dated, today, ENDED_MONTHS)
-            and first_dated and origin_last_dated and first_dated[:7] <= origin_last_dated[:7]
+            and first_dated and origin_run_end and first_dated[:7] <= origin_run_end[:7]
             and kept_up and not sibling and not thick and not holes):
         return "stalled"
     # 3. still shipping
