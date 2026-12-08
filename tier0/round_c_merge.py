@@ -366,8 +366,11 @@ def cross_work_step(c, carried, carry_rehomed):
     # titles as alias titles: the English omnibus line keeps "Gambling Apocalypse: Kaiji" as an alias. One whose
     # OWN line merged into that work's line was the same work under a second id (the registry shape: "Félin pour
     # l'autre !" and "Cat + Crazy", 2026-12-07): its titles are that work's, of the kind they were -- the French
-    # main line is named by the work's official French title. A bibliography's lines are sections, so an author's
-    # name never becomes a title of the series its lines joined.
+    # main line is named by the work's official French title -- and so is what its article knew and the other did
+    # not, source and licence as they were ("Père et Fils" named the author, "Chichi Kogusa" did not; a field both
+    # give stays the survivor's). A bibliography's lines are sections, so an author's name never becomes a title of
+    # the series its lines joined; and a part ("... (1re partie)") whose renamed article no longer names the work is
+    # still a part when the carry replays its merge, never a second id of the work.
     left = {w for (w,) in c.execute("SELECT DISTINCT work_id FROM release_line")}
     for w in sorted(set(dest) - left):
         to = dest[w]
@@ -377,9 +380,13 @@ def cross_work_step(c, carried, carry_rehomed):
                 for lang, title in c.execute("SELECT language, title FROM work_title WHERE work_id=?", (w,)).fetchall():
                     c.execute("INSERT OR IGNORE INTO work_title(work_id, language, title, kind) VALUES(?,?,?,'alias')",
                               (t, lang, cross_work.base_title(title)))
-            elif w in as_itself:
+            elif w in as_itself and cross_work.base_title(titles[w][0]) == titles[w][0]:
                 c.execute("""INSERT OR IGNORE INTO work_title(work_id, language, title, kind)
                              SELECT ?, language, title, kind FROM work_title WHERE work_id=?""", (t, w))
+                fields = lambda wid: {f for (f,) in c.execute(
+                    "SELECT DISTINCT field FROM claim WHERE entity='work' AND entity_id=?", (wid,))}
+                c.executemany("UPDATE claim SET entity_id=? WHERE entity='work' AND entity_id=? AND field=?",
+                              [(t, w, f) for f in sorted(fields(w) - fields(t))])
         for t, col in (("claim", "entity_id"), ("override", "entity_id"), ("external_id", "entity_id")):
             if _table(c, t):
                 c.execute("DELETE FROM %s WHERE entity='work' AND %s=?" % (t, col), (w,))

@@ -597,6 +597,46 @@ eq("X registry, a bibliography emptied into the work: gone, and its name is not 
    (state(p, rl(JUK, "JP", "Sei Ito (Works)"))[0], work_of(p, rl(JUK, "FR", "Sei Ito (Works)")), titles_of(p, JUK), titles_of(p, TWK)),
    (False, _id("w_", TWK), [], [("en", "Kuro Twin", "official")]))
 
+
+def claims_of(path, key):
+    db = sqlite3.connect(path)
+    try:
+        return sorted(db.execute("SELECT field, value, source_url FROM claim WHERE entity='work' AND entity_id=?", (_id("w_", key),)))
+    finally:
+        db.close()
+def with_work_claims(path, rows):
+    db = sqlite3.connect(path)
+    for key, field, value, url in rows:
+        db.execute("INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via) "
+                   "VALUES('work',?,?,?,'wikipedia',?,'facts_only','x','')", (_id("w_", key), field, value, url))
+    db.commit(); db.close()
+    return path
+
+# ...and what its article knew and the survivor's did not goes with them, source as it was: the French article named
+# the author, the English one did not (Père et Fils / Chichi Kogusa, 2026-12-07: the French edition lost its author).
+# A field both articles give stays the survivor's.
+FR_URL, EN_URL = "https://fr.wikipedia.org/wiki/Kuro_Jumeau", "https://en.wikipedia.org/wiki/Kuro_Twin"
+p = with_work_claims(twin_works("x-registry-claims"), [(JUK, "author", '["Lamp, P."]', FR_URL), (JUK, "magazine", "Mensuel Kuro", FR_URL),
+                                                       (TWK, "magazine", "Monthly Kuro", EN_URL)])
+m.run(p)
+eq("X registry, one work under two ids: a fact only the retired work's article gave is the survivor's, with its source",
+   (claims_of(p, JUK), claims_of(p, TWK)), ([], [("author", '["Lamp, P."]', FR_URL), ("magazine", "Monthly Kuro", EN_URL)]))
+p = with_work_claims(twin_works("x-registry-bibliography-claims", french_title="Sei Ito",
+                                french_lines=[("JP", "manga", "Sei Ito (Works)", vols(57, 6)), ("FR", "manga", "Sei Ito (Works)", vols(58, 6))]),
+                     [(JUK, "author", '["Sei Ito"]', FR_URL)])
+m.run(p)
+eq("X registry, a bibliography emptied into the work: what its article says is no fact of that work",
+   (state(p, rl(JUK, "JP", "Sei Ito (Works)"))[0], claims_of(p, TWK)), (False, []))
+
+# a renamed fragment whose merge the carry replays is still a part of the work: its article's title ("Liste des
+# chapitres de Autre Nom (1re partie)") is no title of the work its lines joined (review 2026-12-08: the own-line
+# hand-over above took it for a second id of the work and made it an official French title)
+p = fragment_catalogue("x-carry-titles", vols(40, 40), vols(40, 41), part=OTHER)
+_before = titles_of(p, TK)
+m.run(p, carry_with([[jp_o, jp_t, "duplicate", "X", OTHER]], rehomed=[[fr_o, w_t]]))
+eq("X carry: a part's title is never handed over as the work's own",
+   (state(p, jp_o)[0], work_of(p, fr_o), titles_of(p, FK), titles_of(p, TK)), (False, w_t, [], _before))
+
 # a fragment's titles follow its lines (a one-language English article: the omnibus line keeps its English title)
 GK, KK = "en:Kuro Gamble: Files", "en:Kuro Gamble"
 p = catalogue("x-titles", [(GK, "Kuro Gamble: Files", [("JP", "manga", "Kuro Gamble: Files", vols(53, 5)),
