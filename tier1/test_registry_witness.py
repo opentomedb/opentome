@@ -7,6 +7,7 @@ sys.path.insert(0, HERE)
 import registry_witness as W
 import verify as V
 import enrich as E
+from load import LICENCE          # schema/ is on the path once registry_witness is imported
 
 FAILS = []
 def eq(label, got, want):
@@ -130,9 +131,14 @@ db = library()
 out = W.refute(db, RECORDS, verbose=False)
 eq("refute: the rows carrying another work's book, each with the work that owns it",
    out, {"v_rl_quest_4": (I(104), "w_bound"), "v_rl_quest_6": (I(201), "w_files")})
-eq("refute: one claim per refuted ISBN -- the ISBN, the registry's title for it, the record, the registry's licence",
-   claims(db), [("v_rl_quest_4", I(104) + "|series:クロ バウンド 4", "opentome", URL + I(104), "noncommercial", ""),
-                ("v_rl_quest_6", I(201) + "|series:ファイル : クロ 1", "opentome", URL + I(201), "noncommercial", "")])
+eq("refute: one claim per refuted ISBN -- the ISBN, the registry's title for it, the record; the registry is its source "
+   "(it quotes the registry and is derived from it), so it carries the registry's licence",
+   claims(db), [("v_rl_quest_4", I(104) + "|series:クロ バウンド 4", "openbd", URL + I(104), "noncommercial", ""),
+                ("v_rl_quest_6", I(201) + "|series:ファイル : クロ 1", "openbd", URL + I(201), "noncommercial", "")])
+# the audit (tier2/audit.py) fails a build on any claim whose licence is not its source's: a full rebuild stopped
+# there on 2026-12-08, when this claim was filed under 'opentome' with the registry's licence
+eq("refute: every claim it writes carries the licence of its source (schema/load.py LICENCE)",
+   [(s, l) for _, _, s, _, l, _ in claims(db) if LICENCE.get(s) != l], [])
 eq("refute: row 5 is dated like the registry's book (listed twice), 7 names nobody, 8's owner lists it in French only, "
    "9 has a bare year, 10's record carries no Japanese title of the other work",
    sorted(set("v_rl_quest_%d" % n for n in (5, 7, 8, 9, 10)) & set(out)), [])

@@ -1,12 +1,13 @@
 """Japan's book registry as a witness against an article's ISBN (2026-12-08).
 
 A Japanese volume takes its ISBN from a Wikipedia row. Some tables were started from another series' table and
-kept its ISBNs: thirteen rows of one light novel carried the ISBNs of another's volumes 1-13, Assassination
-Classroom's rows 1 and 3 Terra Formars' 1 and 3, World Trigger 5 Assassination Classroom 5's. The registry's
-record for an ISBN (openBD, which the enrichment already reads for its date: tier1/enrich.py) says whose book it
-is, in its title and series. This module names the rows whose record is another catalogue work's book. It only
-ever REFUTES: the ISBN is held (tier2/sanity.py rule D) and nothing is written in its place; the registry's date
-for that ISBN is the other book's and is not claimed for the row either.
+kept its ISBNs. The registry's record for an ISBN (openBD, which the enrichment already reads for its date:
+tier1/enrich.py) says whose book it is, in its title and series. This module names the rows whose record is
+another catalogue work's book. It never supplies a value: it REFUTES the row's ISBN, and the registry's date for
+that ISBN -- the other book's -- is not claimed for the row either (resolve had ranked that month above the
+article's own day). What becomes of the row is decided downstream, from the catalogue's own claims: where another
+article gives the row a different ISBN, resolve takes that one (tier2/resolve.py); where the refuted ISBN is all
+the row has, it is held (tier2/sanity.py rule D).
 
 The rule is the outcome of a two-round review (2026-12-08). A row's ISBN is another work's book when ALL hold:
   (a) the registry has a record for it, and the record names none of the Japanese titles of the row's work;
@@ -20,22 +21,36 @@ The rule is the outcome of a two-round review (2026-12-08). A row's ISBN is anot
       book, listed twice on purpose: a spin-off's volume under its parent and under its own article.
 A row the rule cannot judge stays as it is. "Names" is the comparison the twin check uses
 (tier0/cross_work.registry_names): every part of the title in the record's title and series, three characters or
-more. What (a) and (b) guarantee bounds the cost of a wrong hold: the registry's own title says the book is
+more. What (a) and (b) guarantee bounds the cost of a wrong refutation: the registry's own title says the book is
 another work's, and that work's line keeps the ISBN -- the worst case is the second listing of a book listed
-twice losing its ISBN.
+twice losing its ISBN, or taking the one another article types for it.
 
-Measured on the catalogue of 2026-12-08 (62,193 Japanese volumes with an ISBN, 57,590 with a record): 123 rows
-meet (a) and (b). 41 of them are dated within a month of the registry's month -- the double listings (Attack on
-Titan: Junior High, KonoSuba: An Explosion on This Wonderful World!, Umamusume: Cinderella Gray). 72 are more
-than a month away (46 by more than a year); with (c), 67 ISBNs on 36 lines are refuted, 63 of 66 checked at the
-very row number the other work lists the ISBN under. Tightenings the review proposed and withdrew once measured:
-the other work's own row dated like the registry (drops one plain paste because that article is two months off);
-a five-character floor for (c) (drops ten pastes; the seven short titles involved name 86 records on their own
-lines and one elsewhere, itself a paste); a neighbour that also names the other work not counting (changes
-nothing, and would spare a spin-off's line copied from its parent's table); withholding a whole line no row of
-which is registered under its work (its only matches were four legitimate double listings). Left uncaught, by
-design: a paste between books published in the same or the next month, a table copied with its dates, and lines
-of one or two volumes.
+The claim. `isbn_refuted` = '<isbn>|series:<the record's title>', its source_url the record. Its source is
+`openbd`, not `opentome`: it quotes the registry and is derived from it, so it carries the registry's licence and
+stays out of the commercially clean view (the audit fails a build on a claim whose licence is not its source's).
+
+What is judged is the ISBN the row has when the registry is asked (stage 4: the first article's), because that
+is the ISBN whose record was read. Resolve (stage 6) may write another one later -- the ISBN in the address of a
+cited publisher page outranks the typed cell. Two consequences: a refuted row can end with a different ISBN
+anyway (it then only loses the other book's date), and a row whose TYPED ISBN is right while the cited page's is
+another work's is not caught (two rows on 2026-12-08: the registry was never asked about the page's ISBN).
+On a resumed build (KEEP_DB=1) only the rows not yet dated are read, so fewer rows are judged; never more.
+
+Measured. A prototype on the catalogue's resolved ISBNs (2026-12-08: 62,193 Japanese volumes with an ISBN,
+57,590 with a record) found 123 rows meeting (a) and (b); 41 of them dated within a month of the registry's month
+-- the double listings (Attack on Titan: Junior High, KonoSuba: An Explosion on This Wonderful World!, Umamusume:
+Cinderella Gray) -- and 72 more than a month away (46 by more than a year). In the pipeline, the first full build
+(2026-12-08) refuted 75 rows on 40 lines, each read: thirteen rows of one light novel carried another's volumes
+1-13, Assassination Classroom's rows 1-3 Terra Formars' 1-3, World Trigger 5 and 6 Assassination Classroom 5's.
+After two pairs of duplicate lines merged that is 74 rows: 56 are left without an ISBN, 12 take the ISBN another
+article gives the row, 6 the one of a cited publisher page. Tightenings the review proposed and withdrew once
+measured (on the prototype): the other work's own row dated like the registry (drops one plain paste because that
+article is two months off); a five-character floor for (c) (drops ten pastes; the seven short titles involved
+name 86 records on their own lines and one elsewhere, itself a paste); a neighbour that also names the other work
+not counting (changes nothing, and would spare a spin-off's line copied from its parent's table); withholding a
+whole line no row of which is registered under its work (its only matches were four legitimate double listings).
+Left uncaught, by design: a paste between books published in the same or the next month, a table copied with its
+dates, and lines of one or two volumes.
 """
 import collections, datetime, os, sys
 
@@ -121,9 +136,12 @@ def refute(db, records, verbose=True):
         for vid, isbn in lines[rid]:
             if vid in found:
                 out[vid] = (isbn, found[vid])
+    # The claim is the registry's: it quotes the registry's title and is derived from its record, so its source is
+    # 'openbd' and it carries that source's licence (the audit fails a build on a claim whose licence is not its
+    # source's; a claim of ours, 'opentome', would put the registry's words into the commercially clean view).
     for vid, (isbn, _) in out.items():
         db.execute("""INSERT OR REPLACE INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via)
-                      VALUES('volume',?,'isbn_refuted',?,'opentome',?,?,?,'')""",
+                      VALUES('volume',?,'isbn_refuted',?,'openbd',?,?,?,'')""",
                    (vid, "%s|series:%s" % (isbn, (records[isbn].get("title") or "").strip()),
                     "https://api.openbd.jp/v1/get?isbn=" + isbn, LICENCE["openbd"], NOW))
     if verbose:

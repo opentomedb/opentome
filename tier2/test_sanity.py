@@ -102,6 +102,43 @@ eq("D before B: the row the library refuted loses the ISBN, the row it named kee
 eq("D before B: one hold, the library's", (held(db, "v_rl_7", "isbn_held"), held(db, "v_rl_8", "isbn_held"), rep["isbn duplicate in line"]),
    (["library:number:8"], [], 0))
 
+# --- D, Japan: the registry refuted the ISBN (tier1/registry_witness.py wrote `isbn_refuted` under its source, openbd)
+def registry_refuted(db, vid, isbn, title):
+    db.execute("INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via) "
+               "VALUES('volume',?,'isbn_refuted',?,'openbd',?,'noncommercial','x','')",
+               (vid, "%s|series:%s" % (isbn, title), "https://api.openbd.jp/v1/get?isbn=" + isbn))
+
+db = fresh(); line(db, "rl", "JP", "ja")
+for n in range(1, 7):
+    vol(db, "rl", n, "97840000001%02d" % n)
+registry_refuted(db, "v_rl_3", "9784000000103", "カンテラ港 3")
+registry_refuted(db, "v_rl_4", "9784000000999", "カンテラ港 4")          # refuted at the enrichment, a different ISBN resolved since
+registry_refuted(db, "v_rl_5", "9784000000105", "カンテラ港 5")          # ... and one a correction set by hand
+db.execute("INSERT INTO override(entity,entity_id,field,value,reason,author,created_at) VALUES('volume','v_rl_5','isbn13','9784000000105','x','x','x')")
+out = tempfile.mkdtemp(); rep = S.run(db, out)
+eq("D, registry: the refuted ISBN is held", isbn_of("v_rl_3"), None)
+eq("D, registry: the hold is our own claim and does not repeat the registry's title (the evidence claim has it, "
+   "under the registry's licence)",
+   db.execute("SELECT value, source, licence FROM claim WHERE entity_id='v_rl_3' AND field='isbn_held'").fetchall(),
+   [("registry:series", "opentome", "open")])
+eq("D, registry: the registry's record is still on file, as the registry's",
+   db.execute("SELECT value, source, licence FROM claim WHERE entity_id='v_rl_3' AND field='isbn_refuted'").fetchall(),
+   [("9784000000103|series:カンテラ港 3", "openbd", "noncommercial")])
+eq("D, registry: another ISBN than the refuted one is not held", (isbn_of("v_rl_4"), held(db, "v_rl_4", "isbn_held")), ("9784000000104", []))
+eq("D, registry: an ISBN a correction set is never held", (isbn_of("v_rl_5"), held(db, "v_rl_5", "isbn_held")), ("9784000000105", []))
+eq("D, registry: counted apart from the libraries'", (rep["isbn refuted by the registry"], rep["isbn refuted by a library"]), (1, 0))
+eq("D, registry: the report names whose book it is",
+   any("v_rl_3" in l and "9784000000103" in l and "registry:series:カンテラ港 3" in l for l in open(os.path.join(out, "isbn-held.tsv"), encoding="utf8")), True)
+eq("D, registry: no claim in the commercially clean view quotes the registry",
+   db.execute("SELECT COUNT(*) FROM clean_claim WHERE value LIKE '%カンテラ港%'").fetchone()[0], 0)
+eq("D, registry: a second pass holds nothing more", S.run(db, tempfile.mkdtemp())["isbn refuted by the registry"], 0)
+# a library's refutation is counted and worded as before
+db = fresh(); line(db, "rl", "FR", "fr"); vol(db, "rl", 1, "9782723400011"); vol(db, "rl", 3, "9782302002395")
+refuted(db, "v_rl_3", "9782302002395", "series:Copper Wren")
+rep = S.run(db, tempfile.mkdtemp())
+eq("D: a library's refutation beside it: counted and worded as before",
+   (rep["isbn refuted by a library"], rep["isbn refuted by the registry"], held(db, "v_rl_3", "isbn_held")), (1, 0, ["library:series:Copper Wren"]))
+
 # --- C: a year typo between its neighbours ------------------------------------------------------------------
 db = fresh(); line(db, "rl", "JP", "ja")
 vol(db, "rl", 4, date="2016-12-06"); vol(db, "rl", 5, date="2016-06-06"); vol(db, "rl", 6, date="2017-12-06")
