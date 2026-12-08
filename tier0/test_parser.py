@@ -28,6 +28,12 @@ eq("3-letter month", parse_date("Nov 3, 2021"), ("2021-11-03", "day"))
 eq("{{start date}}", parse_date("{{start date|2023|2|9}}"), ("2023-02-09", "day"))
 eq("{{Start date|df}}", parse_date("{{Start date|2023|2|9|df=y}}"), ("2023-02-09", "day"))
 eq("{{dts}} numeric", parse_date("{{dts|2020|4|21}}"), ("2020-04-21", "day"))
+# 2026-12-07: {{end date}} was never expanded, so an infobox `last` written with it read as absent and the
+# work as ongoing (53 works: a series that ended in 1994 among them).
+eq("{{end date}}", parse_date("{{end date|2017|7|28}}"), ("2017-07-28", "day"))
+eq("{{End date|y|m}} is a month", parse_date("{{End date|1994|4}}"), ("1994-04", "month"))
+eq("{{end date|df=yes|...}}", parse_date("{{end date|df=yes|1997|02|28}}"), ("1997-02-28", "day"))
+eq("{{end-date}} text", parse_date("{{end-date|April 21, 2020}}"), ("2020-04-21", "day"))
 eq("{{dts}} text", parse_date("{{dts|April 21, 2020}}"), ("2020-04-21", "day"))
 eq("fr {{date|d|mois|y}}", parse_date("{{date|16|juillet|2010}}", FR_MONTHS), ("2010-07-16", "day"))
 eq("fr {{Date|d mois y}}", parse_date("{{Date|16 septembre 2010}}", FR_MONTHS), ("2010-09-16", "day"))
@@ -842,6 +848,9 @@ eq("publisher_en: a stray '}}' with a cited current publisher after it",
 eq("publisher_en: English anime network", MA._publisher_en("{{English anime network |US=[[Central Park Media|CPM Press]]}}"), "CPM Press")
 eq("publisher_en: a bare region label is never a publisher", MA._publisher_en("{{English publisher|NA = }}"), None)
 eq("infobox ongoing when no last", MA.parse_main(IB.replace("| last = September 18, 2014\n", "")).get("status"), "ongoing")
+eq("infobox: a last written as {{end date}} ends the work",
+   (lambda f: (f.get("status"), f.get("last")))(MA.parse_main(IB.replace("| last = September 18, 2014\n", "| last = {{end date|2014|9|18}}\n"))),
+   ("ended", "2014-09-18"))
 
 # ---- line corrections ------------------------------------------------
 import importlib.util, sqlite3

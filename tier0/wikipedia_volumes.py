@@ -359,7 +359,7 @@ def _month_index(word, months):
 
 
 _DATE_TPL = re.compile(
-    r"\{\{\s*(start date|start-date|dts|date-|date rapide|date)\s*((?:\|[^{}]*)?)\}\}", re.I)
+    r"\{\{\s*(start date|start-date|end date|end-date|dts|date-|date rapide|date)\s*((?:\|[^{}]*)?)\}\}", re.I)
 
 
 def _expand_date_template(v):
@@ -368,6 +368,8 @@ def _expand_date_template(v):
     Forms seen in the corpus (counts from a full cache re-parse):
       {{start date|2023|2|9}}        1,383   -> 2023-02-09
       {{dts|2020|4|21}}                211   -> 2020-04-21
+      {{end date|2017|7}}                    -> 2017-07   (an infobox `last`; unread until 2026-12-07,
+                                                which left 53 finished works "ongoing")
       {{date|16|juillet|2010}}               -> 16 juillet 2010   (the only form
                                                 the old code handled)
       {{Date|16 septembre 2010}}     3,147   -> 16 septembre 2010
