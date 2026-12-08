@@ -182,6 +182,7 @@ suite "wiki refresh" tier0/test_wiki_refresh.py
 suite audit       tier2/test_audit.py
 suite "wikidata names" tier0/test_wikidata_names.py
 suite "publish notice" export/test_notice.py
+suite "fetch build" export/test_fetch_build.py
 echo "== 0b. wikipedia refresh =="; python3 tier0/wiki_refresh.py
 echo "== 1. work identity ==";     python3 tier0/work_identity.py ${ID_CARRY:+"$ID_CARRY"}
 echo "== 2. corpus en+fr ==";      python3 tier0/build_corpus.py "$DB"
