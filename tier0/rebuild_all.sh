@@ -32,7 +32,9 @@
 #                      warm: 1 (the LoC canary); CI: LOC/BNF_REFRESH_DAYS=28 (tier0/build_krcn.py)
 #   4b. covers         ISBN-keyed cover URLs from the cached openBD /
 #                      Open Library responses -- zero requests
-#   4. enrichment      openBD (JP) / Open Library (EN, FR) / BnF (FR)
+#   4. enrichment      openBD (JP) / Open Library (EN, FR) / BnF (FR). The BnF record of a French volume's
+#                      ISBN is also a witness: an ISBN it shows to be another book's is recorded
+#                      (`isbn_refuted`, tier1/bnf_witness.py) and nothing is claimed through it
 #   4b2. comic medium  a 'manga' line of a Korean / Chinese work (origin market KR -> manhwa, CN / TW ->
 #                      manhua: the export's pick_origin, to_mangarr.origin_markets) is retagged in place; a
 #                      line that becomes the same line as another (work, market, medium, name) folds into it
@@ -55,7 +57,8 @@
 #                      so clean cannot undo them and before resolve so the
 #                      confidence layer reports them as manual_override
 #   6. resolve         claims -> values + confidence, written back onto the volume rows
-#   6b. sanity         an ISBN of another market's group, one ISBN on two volumes of a line, a year typo
+#   6b. sanity         an ISBN a library record refuted (stage 4), an ISBN of another market's group, one
+#                      ISBN on two volumes of a line, a year typo
 #                      between its neighbours or on the newest numbered volume: held (row nulled, opentome claim,
 #                      build/isbn-held.tsv and build/date-order.tsv); every other out-of-order date pair
 #                      reported (tier2/sanity.py)
@@ -168,6 +171,7 @@ suite "display names" export/test_display_names.py
 suite dnb         tier0/test_dnb.py
 suite "carried ids" tier0/test_carried_ids.py
 suite "cover uploads" tier1/test_cover_uploads.py
+suite "bnf witness" tier1/test_bnf_witness.py
 suite "comic medium" tier0/test_comic_medium.py
 suite krcn        tier0/test_krcn.py
 suite "round C merge" tier0/test_round_c_merge.py

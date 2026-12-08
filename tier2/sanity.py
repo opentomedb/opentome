@@ -11,6 +11,13 @@ A. An ISBN whose registration group belongs to another market than the line's (k
    belonged to one of them -- the group's.
 B. One ISBN on several volumes of a line stays on the lowest-numbered volume and is held on the others
    (`duplicate-of:<number>`): 7 of TypNull's 7 examples and the copy-paste-down shape of the sources.
+D. An ISBN a library record refuted is held (`library:<reason>`). The enrichment recorded it as an `isbn_refuted`
+   claim, '<isbn>|<reason>', when it read the French national library's record for the volume's ISBN and found
+   another book: another series' (`series:<its title>`), or the ISBN of another row of the line that carries it
+   too (`number:<that row>`); tier1/bnf_witness.py has the rule and what was measured. Applied BEFORE A and B, so
+   that of two rows sharing an ISBN the one the library named keeps it (B alone keeps the lower row; the library
+   named the higher one six times out of 40, 2026-12-07). Only the refuted ISBN itself is held: a different one
+   resolved since, or one a correction set (`override`), stands.
 C. A day-precision date that is earlier than both its dated neighbours while its plus-one-year value falls back
    between them is a year typo and is held (`date_held` = `year-typo:<value>`; the row's date and precision are
    nulled). So is the newest NUMBERED volume's date (whole numbers; a special such as 'SS' or '10.5' sorts after
@@ -110,8 +117,23 @@ def run(db, build_dir=None, verbose=True, today=None):
     """today: the build's day (ISO), for the newest-volume rule of C; the UTC day when not given."""
     today = today or NOW[:10]
     c = db.cursor()
-    rep = {"isbn market": 0, "isbn duplicate in line": 0, "date year typo": 0, "date out of order (reported)": 0}
+    rep = {"isbn refuted by a library": 0, "isbn market": 0, "isbn duplicate in line": 0, "date year typo": 0,
+           "date out of order (reported)": 0}
     isbn_rows, date_rows = [], []
+
+    # --- D. an ISBN the library's own record refuted (first: B must not keep it on the wrong row). A correction's
+    # ISBN (override) is a person's: never held
+    set_by_hand = {vid for (vid,) in c.execute("SELECT entity_id FROM override WHERE entity='volume' AND field='isbn13'")}
+    for vid, rid, num, isbn, value in c.execute("""SELECT v.id, v.release_line_id, v.number, v.isbn13, k.value FROM claim k
+            JOIN volume v ON v.id=k.entity_id WHERE k.entity='volume' AND k.field='isbn_refuted' AND k.source='opentome'
+              AND v.isbn13 IS NOT NULL""").fetchall():
+        refuted, _, reason = value.partition("|")
+        if isbn != refuted or vid in set_by_hand:
+            continue
+        c.execute("UPDATE volume SET isbn13=NULL WHERE id=?", (vid,))
+        _claim(c, vid, "isbn_held", "library:" + reason)
+        isbn_rows.append((vid, rid, num, isbn, "library:" + reason))
+        rep["isbn refuted by a library"] += 1
 
     # --- A. registration group vs the line's market
     for vid, rid, num, isbn, market in c.execute("""SELECT v.id, rl.id, v.number, v.isbn13, rl.market FROM volume v

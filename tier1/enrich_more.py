@@ -18,13 +18,13 @@ the KR/CN round's LoC client pages through (tier0/loc_sru.py, docs/krcn-design.m
 """
 import datetime, json, os, re, sqlite3, sys, time
 import urllib.parse, urllib.request, urllib.error
-import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "schema"))
 from verify import _fetch                      # disk-cached + throttled
 from load import LICENCE                       # one licence table, not per-file guesses
+import bnf_witness                             # the library's record against the article's ISBN
 
 import os
 
@@ -305,6 +305,9 @@ def enrich_openlibrary(db, batch=50, limit=None, market="EN", plan=False):
             continue                       # a failed fetch writes nothing -- not even negatives
         for x in chunk:
             _put(x, d.get("ISBN:" + x), refresh=True)   # refresh: x may be a stale negative
+    # an ISBN the French library showed to be another book's (tier1/bnf_witness.py): what Open Library has under
+    # it is that book's too. Only the claims are skipped: the lookup above is unchanged, so no batch moves.
+    refuted = {vid for (vid,) in db.execute("SELECT entity_id FROM claim WHERE entity='volume' AND field='isbn_refuted'")}
     hit = ins = 0
     for isbn in isbns:
         rec = ol_entry(isbn)
@@ -313,6 +316,8 @@ def enrich_openlibrary(db, batch=50, limit=None, market="EN", plan=False):
         hit += 1
         iso, prec = parse_ol_date(rec.get("publish_date"), market)
         for vid in by[isbn]:
+            if vid in refuted:
+                continue
             if iso:
                 _claim(db, vid, "release_date", iso, "openlibrary", f"https://openlibrary.org/isbn/{isbn}")
                 ins += 1
@@ -321,9 +326,6 @@ def enrich_openlibrary(db, batch=50, limit=None, market="EN", plan=False):
                        f"https://openlibrary.org/isbn/{isbn}")
     db.commit()
     return len(isbns), hit, ins
-
-
-BNF_NS = {"x": "info:lc/xmlns/marcxchange-v2", "s": "http://www.loc.gov/zing/srw/"}
 
 
 def enrich_bnf(db, limit=None):
@@ -335,25 +337,25 @@ def enrich_bnf(db, limit=None):
     if limit:
         rows = rows[:limit]
     print(f"  BnF: {len(rows):,} FR volumes (one SRU call each)", flush=True)
-    hit = ins = 0
+    found = {}                                               # volume -> its ISBN's record
     for n, (vid, isbn) in enumerate(rows, 1):
         url = ("https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve"
                "&recordSchema=unimarcxchange&maximumRecords=1&query=" +
                urllib.parse.quote(f'bib.isbn all "{isbn}"'))
-        raw = _fetch_xml(url)
-        if not raw:
+        rec = bnf_witness.parse_record(_fetch_xml(url), isbn)
+        if rec:
+            found[vid] = rec
+        if n % 200 == 0:
+            print(f"    {n:,}/{len(rows):,}  found={len(found):,}", flush=True)
+    # The record of another book says nothing about this volume (tier1/bnf_witness.py): what the library refutes
+    # is recorded first and nothing is claimed through it. A partial run (limit) sees half-lines and judges none.
+    refuted = bnf_witness.refute(db, found) if not limit else {}
+    ins = 0
+    for vid, isbn in rows:
+        rec = found.get(vid)
+        if rec is None or vid in refuted:
             continue
-        try:
-            root = ET.fromstring(raw)
-        except Exception:
-            continue
-        rec = root.find(".//x:record", BNF_NS)
-        if rec is None:
-            continue
-        hit += 1
-        g = lambda t, c: next((s.text for df in rec.findall(f".//x:datafield[@tag='{t}']", BNF_NS)
-                               for s in df.findall("x:subfield", BNF_NS) if s.get("code") == c), None)
-        vol, ext = g("200", "h"), g("215", "a")
+        vol, ext = rec["h"], rec["extent"]
         src = f"https://catalogue.bnf.fr/api/SRU?query=bib.isbn+all+%22{isbn}%22"
         if vol:
             _claim(db, vid, "volume_number", vol.strip(), "bnf", src)
@@ -363,11 +365,8 @@ def enrich_bnf(db, limit=None):
             if m:
                 _claim(db, vid, "page_count", m.group(1), "bnf", src)
                 ins += 1
-        if n % 200 == 0:
-            db.commit()
-            print(f"    {n:,}/{len(rows):,}  found={hit:,} claims={ins:,}", flush=True)
     db.commit()
-    return len(rows), hit, ins
+    return len(rows), len(found), ins
 
 
 _last = [0.0]
@@ -412,7 +411,7 @@ if __name__ == "__main__":
         raise SystemExit(0)
     if which in ("ol", "both"):
         print("openlibrary:", enrich_openlibrary(db, limit=lim, market="EN"))
+    if which in ("bnf", "both"):         # before the French Open Library pass, which skips what the library refuted
+        print("bnf:", enrich_bnf(db, limit=lim))
     if which in ("olfr", "both"):
         print("openlibrary FR:", enrich_openlibrary(db, limit=lim, market="FR"))
-    if which in ("bnf", "both"):
-        print("bnf:", enrich_bnf(db, limit=lim))

@@ -64,6 +64,44 @@ eq("B: a fractional number sorts by value (7.5 keeps, 10 loses)",
    (("9780316346184",), (None,)))
 eq("B: counted", rep["isbn duplicate in line"], 2)
 
+# --- D: an ISBN a library record refuted (tier1/bnf_witness.py wrote `isbn_refuted` at the enrichment) ------------
+def refuted(db, vid, isbn, reason, ark="ark:/12148/cb1"):
+    db.execute("INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via) "
+               "VALUES('volume',?,'isbn_refuted',?,'opentome',?,'open','x','')", (vid, "%s|%s" % (isbn, reason), "https://catalogue.bnf.fr/" + ark))
+
+isbn_of = lambda vid: db.execute("SELECT isbn13 FROM volume WHERE id=?", (vid,)).fetchone()[0]
+db = fresh(); line(db, "rl", "FR", "fr")
+vol(db, "rl", 1, "9782723400011"); vol(db, "rl", 2, "9782723400028"); vol(db, "rl", 3, "9782302002395"); vol(db, "rl", 4, "9782723400042")
+vol(db, "rl", 5, "9782723400059"); vol(db, "rl", 6, "9782723400066")
+refuted(db, "v_rl_3", "9782302002395", "series:Copper Wren")
+refuted(db, "v_rl_4", "9782723400998", "series:Copper Wren")            # refuted at the enrichment, a different ISBN resolved since
+refuted(db, "v_rl_5", "9782723400059", "series:Copper Wren")            # ... and one a correction set by hand
+db.execute("INSERT INTO override(entity,entity_id,field,value,reason,author,created_at) VALUES('volume','v_rl_5','isbn13','9782723400059','x','x','x')")
+out = tempfile.mkdtemp(); rep = S.run(db, out)
+eq("D: the refuted ISBN is held", isbn_of("v_rl_3"), None)
+eq("D: the hold is a claim that names the library's reason", held(db, "v_rl_3", "isbn_held"), ["library:series:Copper Wren"])
+eq("D: the record that refuted it is still on file", held(db, "v_rl_3", "isbn_refuted"), ["9782302002395|series:Copper Wren"])
+eq("D: another ISBN than the refuted one is not held", (isbn_of("v_rl_4"), held(db, "v_rl_4", "isbn_held")), ("9782723400042", []))
+eq("D: an ISBN a correction set is never held", (isbn_of("v_rl_5"), held(db, "v_rl_5", "isbn_held")), ("9782723400059", []))
+eq("D: counted", rep["isbn refuted by a library"], 1)
+eq("D: reported", any("v_rl_3" in l and "9782302002395" in l and "library:series:Copper Wren" in l for l in open(os.path.join(out, "isbn-held.tsv"))), True)
+rep2 = S.run(db, tempfile.mkdtemp())
+eq("D: a second pass holds nothing more", (rep2["isbn refuted by a library"], isbn_of("v_rl_1")), (0, "9782723400011"))
+db.execute("UPDATE volume SET isbn13='9782302002395' WHERE id='v_rl_3'")     # resolve wrote the claim back between two passes
+eq("D: ... and holds it again once resolve has written it back", (S.run(db, tempfile.mkdtemp())["isbn refuted by a library"], isbn_of("v_rl_3")), (1, None))
+
+# one ISBN on two rows: the library says it is the HIGHER row's, so B's "the lower row keeps it" must not run first
+db = fresh(); line(db, "rl", "FR", "fr")
+for n in range(1, 7):
+    vol(db, "rl", n, "97827234000%02d" % n)
+vol(db, "rl", 7, "9782302083349"); vol(db, "rl", 8, "9782302083349")
+refuted(db, "v_rl_7", "9782302083349", "number:8")
+rep = S.run(db, tempfile.mkdtemp())
+eq("D before B: the row the library refuted loses the ISBN, the row it named keeps it",
+   (isbn_of("v_rl_7"), isbn_of("v_rl_8")), (None, "9782302083349"))
+eq("D before B: one hold, the library's", (held(db, "v_rl_7", "isbn_held"), held(db, "v_rl_8", "isbn_held"), rep["isbn duplicate in line"]),
+   (["library:number:8"], [], 0))
+
 # --- C: a year typo between its neighbours ------------------------------------------------------------------
 db = fresh(); line(db, "rl", "JP", "ja")
 vol(db, "rl", 4, date="2016-12-06"); vol(db, "rl", 5, date="2016-06-06"); vol(db, "rl", 6, date="2017-12-06")
