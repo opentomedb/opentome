@@ -29,10 +29,8 @@ def counts(path):
 
 
 def words(path):
-    series, editions, volumes = counts(path)
-    return "%s series, %s edition%s, %s volume%s" % (
-        format(series, ","), format(editions, ","), "" if editions == 1 else "s",
-        format(volumes, ","), "" if volumes == 1 else "s")
+    """The same words export/publish.sh writes in the release notes (export/test_publish.py keeps them equal)."""
+    return "%s series, %s editions, %s volumes" % tuple(format(n, ",") for n in counts(path))
 
 
 def label(path):

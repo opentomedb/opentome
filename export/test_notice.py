@@ -38,10 +38,6 @@ class NoticeTests(unittest.TestCase):
     def test_words_name_series_editions_and_volumes_with_thousands_separators(self):
         self.assertEqual(N.words(self.art), "2 series, 4 editions, 1,234 volumes")
 
-    def test_one_of_each_is_singular(self):
-        one = artifact(os.path.join(self.tmp.name, "one.sqlite"), [(1, "w_a")], {1: 1})
-        self.assertEqual(N.words(one), "1 series, 1 edition, 1 volume")
-
     def test_discord_body_names_the_label_and_the_counts(self):
         self.assertEqual(N.discord_body(self.art), {"username": "OpenTome", "embeds": [{
             "title": "Catalogue published: opentome-2026-12-08", "color": 0x7a43b6,

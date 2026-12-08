@@ -4,6 +4,7 @@
 # public distribution, which needs an explicit go-ahead every time.
 #
 #   bash export/publish.sh            # dry run: print the manifest, change nothing
+#   REHEARSE=1 bash export/publish.sh # every check a publish makes, then stop: nothing is uploaded
 #   PUBLISH=1 bash export/publish.sh  # upload
 #   PUBLISH=1 ROLLBACK_TO=opentome-YYYY-MM-DD bash export/publish.sh
 #                                     # re-point the alias at an earlier build (below)
@@ -39,6 +40,17 @@ need_gh() {
     gh auth status >/dev/null 2>&1 || { echo "gh is not authenticated and GH_TOKEN is unset" >&2; exit 1; }
   fi
 }
+
+# Three ways to run. The dry run prints the manifest and only REPORTS what a publish would refuse: the weekly
+# build runs it, and must not fail over a source outage. REHEARSE=1 makes every check a publish makes and
+# fails where the publish would be refused, then stops before the first upload (the catalogue workflow's
+# publish job without publish=true). PUBLISH=1 uploads. Never both: a rehearsal that uploads is not one.
+if [ "${PUBLISH:-0}" = "1" ] && [ "${REHEARSE:-0}" = "1" ]; then
+  echo "refusing: PUBLISH=1 and REHEARSE=1 are both set. A rehearsal uploads nothing: set one of them." >&2
+  exit 1
+fi
+ENFORCE=0
+if [ "${PUBLISH:-0}" = "1" ] || [ "${REHEARSE:-0}" = "1" ]; then ENFORCE=1; fi
 
 if [ -n "${ROLLBACK_TO:-}" ]; then
   case "$ROLLBACK_TO" in
@@ -93,6 +105,10 @@ if [ "$PROV" != "opentome" ]; then
 fi
 
 SHA="$(shasum -a 256 "$ART" | cut -d' ' -f1)"
+# The build's size in the site's words: a series is a work, an edition is a release line. The `series` table
+# holds one row per edition, so its row count is the editions. export/notice.py says the same in the publish
+# notice; export/test_publish.py keeps the two equal.
+COUNTS="$(sqlite3 "$ART" "SELECT printf('%,d series, %,d editions, %,d volumes', (SELECT COUNT(DISTINCT tome_work_id) FROM series), (SELECT COUNT(*) FROM series), (SELECT COUNT(*) FROM volumes))" 2>/dev/null || true)"
 SIZE="$(wc -c < "$ART" | tr -d ' ')"
 URL="https://github.com/$REPO/releases/download/$TAG/manga-metadata.sqlite"
 
@@ -111,8 +127,7 @@ echo "artifact    $ART"
 echo "version     $VERSION"
 echo "sha256      $SHA"
 echo "size        $SIZE bytes"
-echo "series      $(sqlite3 "$ART" 'SELECT COUNT(*) FROM series')"
-echo "volumes     $(sqlite3 "$ART" 'SELECT COUNT(*) FROM volumes')"
+echo "counts      ${COUNTS:-(not counted)}"
 echo "licence     $(q licence)"
 echo
 echo "manifest -> build/version.json"
@@ -126,7 +141,7 @@ DEGRADED="$(q dnb_degraded)"
 if [ -n "$DEGRADED" ]; then
   echo
   echo "DNB DEGRADED: $DEGRADED" >&2
-  if [ "${PUBLISH:-0}" = "1" ]; then
+  if [ "$ENFORCE" = "1" ]; then
     echo "refusing: meta.dnb_degraded is set -- rebuild once DNB answers, then publish that build." >&2
     exit 1
   fi
@@ -147,7 +162,7 @@ for SRC_FLAG in loc_degraded bnf_degraded; do
   if [ -n "$VAL" ]; then
     echo
     echo "$SRC_FLAG: $VAL" >&2
-    if [ "${PUBLISH:-0}" = "1" ]; then
+    if [ "$ENFORCE" = "1" ]; then
       echo "refusing: meta.$SRC_FLAG is set -- rebuild once the source answers, then publish that build." >&2
       exit 1
     fi
@@ -161,7 +176,7 @@ KRCN_ROWS="$(sqlite3 "$ART" "SELECT COUNT(*) FROM meta, json_each(meta.value, '\
 if [ "$KRCN_ROWS" != "0" ] && [ -z "$(q krcn_ids)" ]; then
   echo
   echo "KRCN IDS: meta.krcn_lines has staged KR/CN lines ($KRCN_ROWS roles) but meta.krcn_ids is absent" >&2
-  if [ "${PUBLISH:-0}" = "1" ]; then
+  if [ "$ENFORCE" = "1" ]; then
     echo "refusing: meta.krcn_ids is absent -- the next build could not carry the library-born ids." >&2
     exit 1
   fi
@@ -194,12 +209,17 @@ echo "carried     ${CARRIED:-(none)}${CARRIED_SHA:+  sha256 $CARRIED_SHA}"
 if [ -n "$carry_refusal" ]; then
   echo
   echo "ID CARRY: $carry_refusal" >&2
-  if [ "${PUBLISH:-0}" = "1" ]; then
+  if [ "$ENFORCE" = "1" ]; then
     echo "refusing: $carry_refusal" >&2
     exit 1
   fi
 fi
 
+if [ "${REHEARSE:-0}" = "1" ]; then
+  echo
+  echo "REHEARSAL. Every check a publish makes passed. Nothing was uploaded."
+  exit 0
+fi
 if [ "${PUBLISH:-0}" != "1" ]; then
   echo
   echo "DRY RUN. Nothing was uploaded. This publishes a dataset PUBLICLY:"
@@ -219,9 +239,7 @@ if gh release view "$VERSION" --repo "$REPO" >/dev/null 2>&1; then
   gh release upload "$VERSION" "${ASSETS[@]}" --repo "$REPO" --clobber
 else
   gh release create "$VERSION" --repo "$REPO" --title "OpenTome $VERSION" \
-    --notes "$(printf 'OpenTome %s: %s series, %s volumes.\n\nLicence: %s' \
-               "$VERSION" "$(sqlite3 "$ART" 'SELECT COUNT(*) FROM series')" \
-               "$(sqlite3 "$ART" 'SELECT COUNT(*) FROM volumes')" "$(q licence)")" \
+    --notes "$(printf 'OpenTome %s: %s.\n\nLicence: %s' "$VERSION" "$COUNTS" "$(q licence)")" \
     "${ASSETS[@]}"
 fi
 
