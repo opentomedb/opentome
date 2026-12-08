@@ -18,6 +18,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -52,6 +53,8 @@ PIPELINE_PATHS = ("tier0", "tier1", "tier2", "export", "schema", "corrections", 
 CHANGE_KEYS = ("filled", "overwritten", "titles_changed", "renamed", "rekeyed", "merged", "retired",
                "restructured", "anilist", "new_library_works")
 GIT_TIMEOUT = 60               # seconds; a stalled git or gh call means "unknown", never a hung job
+# the published file's sha256 in a publish run's title (catalogue.yml `run-name`), as it was typed
+_TITLE_SHA256 = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", re.I)
 
 
 def _empty(v):
@@ -277,9 +280,12 @@ def gh_api(path):
     return json.loads(out)
 
 
-def live_build_commit(gh_json, live_label):
+def live_build_commit(gh_json, live_label, live_sha=None):
     """The commit the live release was built from: the head_sha of the newest successful dispatched catalogue
-    run whose `publish` step succeeded -- if live_label's date is that run's creation day or the next (a
+    run whose `publish` step succeeded. Since 2026-12-08 a publish ships the file of a build-only run of the
+    same commit (the `publish` job; export/fetch_build.py) and the run's title names that file's sha256: the
+    run counts when that is the live file's sha256, however old the file is. A run from before -- no hash in
+    its title, the step in the `build` job -- counts when live_label's date is its creation day or the next (a
     build that started before midnight UTC). Anything else (a workstation publish, a rollback, an API
     failure) -> None: unknown, which holds."""
     try:
@@ -287,9 +293,13 @@ def live_build_commit(gh_json, live_label):
         for run in gh_json(RUNS_API).get("workflow_runs", []):
             jobs = gh_json("repos/%s/actions/runs/%s/jobs" % (REPO, run["id"])).get("jobs", [])
             published = any(step.get("name") == "publish" and step.get("conclusion") == "success"
-                            for job in jobs if job.get("name") == "build" for step in job.get("steps", []))
+                            for job in jobs if job.get("name") in ("build", "publish")
+                            for step in job.get("steps", []))
             if not published:
                 continue
+            named = _TITLE_SHA256.search(run.get("display_title") or "")
+            if named:
+                return run["head_sha"] if named.group(0).lower() == live_sha else None
             run_day = datetime.date.fromisoformat(run["created_at"][:10])
             ok = label_day in (run_day, run_day + datetime.timedelta(days=1))
             return run["head_sha"] if ok else None
@@ -365,7 +375,7 @@ def main(argv):
     stale = new_meta["carried_sha256"] != live_sha
     live_build_sha = code_commits = None
     if not a.no_github:
-        live_build_sha = live_build_commit(gh_api, live_meta["gcd_dump"] or "")
+        live_build_sha = live_build_commit(gh_api, live_meta["gcd_dump"] or "", live_sha)
         if live_build_sha:
             code_commits = pipeline_commits(live_build_sha, a.build_sha, a.repo_dir)
     result = {"shadow": True,

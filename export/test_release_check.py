@@ -349,12 +349,23 @@ class VerdictTests(unittest.TestCase):
 RUNS_PATH = "repos/opentomedb/opentome/actions/workflows/catalogue.yml/runs?event=workflow_dispatch&status=success&per_page=30"
 
 
-def fake_gh(runs, jobs):
-    """runs: [(id, head_sha, created_at)]; jobs: {id: publish step conclusion}."""
+def fake_gh(runs, jobs, titles=None, promoted=()):
+    """runs: [(id, head_sha, created_at)]; jobs: {id: publish step conclusion}; titles: {id: the run's title};
+    promoted: ids of runs in the layout since 2026-12-08, where a `publish` job ships a named run's file (its
+    `publish` step is skipped in a rehearsal) and the build job is skipped."""
     def gh_json(path):
         if path == RUNS_PATH:
-            return {"workflow_runs": [{"id": i, "head_sha": sha, "created_at": at} for i, sha, at in runs]}
+            return {"workflow_runs": [{"id": i, "head_sha": sha, "created_at": at,
+                                       "display_title": (titles or {}).get(i, "catalogue")}
+                                      for i, sha, at in runs]}
         rid = int(path.split("/runs/")[1].split("/")[0])
+        if rid in promoted:
+            return {"jobs": [{"name": "build", "conclusion": "skipped", "steps": []},
+                             {"name": "publish", "steps": [
+                                 {"name": "the build that was read", "conclusion": "success"},
+                                 {"name": "rehearsal (dry run)",
+                                  "conclusion": "skipped" if jobs[rid] == "success" else "success"},
+                                 {"name": "publish", "conclusion": jobs[rid]}]}]}
         return {"jobs": [{"name": "build", "steps": [{"name": "rebuild (every gate)", "conclusion": "success"},
                                                       {"name": "publish", "conclusion": jobs[rid]}]},
                          {"name": "report-failure", "steps": []}]}
@@ -382,6 +393,38 @@ class LiveCommitTests(unittest.TestCase):
     def test_live_commit_no_publishing_run_none(self):
         self.assertIsNone(R.live_build_commit(fake_gh(self.RUNS, {2: "skipped", 1: "skipped"}),
                                               "opentome-2026-12-04"))
+
+    # 2026-12-08: a publish ships the file of a build-only run that was read (the `publish` job), so the file can
+    # be days older than the run that published it; that run's title names the file's sha256.
+    LIVE = "5" * 64
+
+    def test_live_commit_found_in_the_publish_job(self):
+        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"}, {1: "publish run 77 sha256 " + self.LIVE}, promoted=(1,))
+        self.assertEqual(R.live_build_commit(gh, "opentome-2026-12-04", self.LIVE), "abc")
+
+    def test_live_commit_by_the_hash_in_the_title_however_old_the_file(self):
+        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"}, {1: "publish run 77 sha256 " + self.LIVE}, promoted=(1,))
+        self.assertEqual(R.live_build_commit(gh, "opentome-2026-11-29", self.LIVE), "abc")
+
+    def test_live_commit_none_when_the_newest_publish_shipped_another_file(self):
+        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"}, {1: "publish run 77 sha256 " + "6" * 64}, promoted=(1,))
+        self.assertIsNone(R.live_build_commit(gh, "opentome-2026-12-04", self.LIVE))
+
+    def test_a_rehearsal_is_not_a_publish(self):
+        # run 2 rehearsed (its publish step never ran); run 1, older, is the one that published
+        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"},
+                     {2: "rehearse publishing run 78", 1: "publish run 77 sha256 " + self.LIVE}, promoted=(1, 2))
+        self.assertEqual(R.live_build_commit(gh, "opentome-2026-12-04", self.LIVE), "abc")
+
+    def test_a_hash_typed_in_upper_case_is_the_same_file(self):
+        live = "ab" * 32
+        gh = fake_gh(self.RUNS, {2: "skipped", 1: "success"}, {1: "publish run 77 sha256 " + live.upper()}, promoted=(1,))
+        self.assertEqual(R.live_build_commit(gh, "opentome-2026-11-29", live), "abc")
+
+    def test_a_run_from_before_the_title_carried_a_hash_still_goes_by_its_day(self):
+        gh = fake_gh(self.RUNS, self.JOBS)
+        self.assertEqual(R.live_build_commit(gh, "opentome-2026-12-04", self.LIVE), "abc")
+        self.assertIsNone(R.live_build_commit(gh, "opentome-2026-11-20", self.LIVE))
 
 
 class PipelineCommitTests(unittest.TestCase):
