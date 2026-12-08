@@ -1,5 +1,137 @@
 # HANDOFF — OpenTome
 
+## 2026-12-08 (25) — a build lists what it changes, a publish is refused without that list, the registry is kept by ISBN (one publish; live sha fab0b630)
+
+Nick's message was cut off ("Go ahead the"); I read it as "Go ahead then" and told him so: this small round
+now, the French round after it, and no branch deleted on a cut-off message. Both pieces come out of entry
+24's two mistakes: a change list read from a script of mine that compared eight columns, and 78 date-type
+labels flipped by a registry cache that served old answers.
+
+**Shipped** (branch change-list-registry-cache, commits 95e750e, 1d4e2db, 220ff1d, fast-forwarded into main;
+build-only run 48185872538, rehearsal 48189354336, publish run 48189463980; opentome-2026-12-08, sha256
+fab0b63088a99b2ae55431c2429ffdcc7e0e2ac752f574e9dab7dbc83793eff7; 5,031 series / 13,232 editions / 123,701
+volumes, as before).
+
+- **The build's own change list** (`export/change_list.py`, a step of the build job). It compares the new file
+  with the release it would replace in every column of every table and reads the tables and columns from the
+  two files, not from a list of names. Rows are matched by the first of these that identifies every row in
+  both files: the public id (`tome_id`), the table's declared key, the shortest run of its leading columns;
+  a table nothing identifies is compared as whole rows. The run's page carries
+  the summary, the artifact `change-list.tsv` with one line per difference: a cell, a row gone or new, a
+  column or a table only one file has (a column's values one by one, so a rename hides nothing), and what the
+  file defines (`sqlite_master`: an index dropped, a constraint changed). One thing is counted and not listed:
+  a table's own row number, and a column is one only when it is SQLite's row number under another name, the
+  rows are matched by something else, its values are 1 to N in both files, no table declares a reference to
+  it and no other table has a column of its name. Today that is `volumes.id` and nothing else;
+  `series.gcd_series_id`, the public integer id, is listed cell by cell. The line says on how many rows the
+  number differs and whether the rows kept their order. Locally: `python3 export/change_list.py NEW OLD --out
+  PREFIX`. On entry 24's release against the one before it, it gives 1,136 lines in under two seconds, and
+  a set difference written independently by the reviewer (SQL `EXCEPT` over every column of all seven
+  tables) matches it row for row.
+- **A publish is refused without that list** (`export/publish.sh`, publish and rehearsal). The list must be
+  beside the file and name this file and the release it replaces by sha256; a cold start needs none. The step
+  that makes the list may fail without failing the build (one of two `continue-on-error` steps, the other is
+  the cache save): the file is stored, and its page says it cannot be published instead of how to publish it.
+  The list is made before the dry run, so the dry run already says whether a publish would pass.
+- **The registry, answer by answer** (`tier1/verify.py`, `.cache/openbd.sqlite`). Japan's book registry was
+  cached per request of 80 ISBNs, keyed by the request; an ISBN added or dropped moved every later block, and
+  a block that came round again was served as old as the cache. Now one row per ISBN: when it was asked and
+  what the registry said. An answer is final only when it is dated before the day it was asked; an ISBN the
+  registry did not hold, a record without a date and a record dated on or after that day (a book listed
+  before it is out) are asked again after 13 days, the second weekly build. A block is an answer only when it
+  has one entry per ISBN asked, in order, each record naming the ISBN it was asked for. Three requests in a
+  row without an answer end the asking of that call: older answers serve, the log counts what went
+  unanswered and warns on the run's page, and a refuted row whose other ISBN was never answered still stops
+  the build (stage 6a). The records of the old request blocks are taken over once, the newest per ISBN under
+  its block's file time. In the CI run: 56,874 answers taken over, 4,554 of 61,111 ISBNs asked in 57 requests
+  (a cache without the blocks asks all of them once, about 760 requests).
+
+**What the file changes** (the run's list, 95 lines; a separate set difference over all seven tables gives the
+same rows). `release_date_type` goes from `unknown` to `published` on 79 Japanese rows: 70 are the labels
+entry 24's file had flipped, 9 are newly confirmed. One date is corrected by the registry: Ai Ore! (Kadokawa)
+volume 3, the article's 2011-04-22 is a year typo between February and March 2010 rows, now 2010-04 at month
+precision (its line's `dated_count` 3 to 2). Two registry cover links are gone (Love Stage!! 2, Shigofumi 3):
+the registry's newer answers carry no cover, and the old blocks had kept one. Three chapter lists arrived from
+Wikipedia. Four `meta` values (build time, the carried release, the openBD claim count +79). No row added or
+removed; no id, ISBN, name or status changed; nothing in `sqlite_master`.
+
+**Checked.** Every gate of run 48185872538 (library gate ok, outstanding defects 0, the witness lines equal
+to entry 24's build). The rehearsal on main showed the new gate in the real job ("change list
+build/change-list.tsv (95 differences from the release it replaces)"), then the publish; the published file
+is byte-identical to the one read. The site's pages run finished before Mangarr MetadataUpdate 505560
+(23:45:55Z), FlightLog 17:45 CST.
+
+**The review, and what it changed.** One fresh opus reviewer on the whole branch: 1 critical, 4 important, 14
+minor. One fix pass, each fix from a test that failed first, 33 of 33 suites green after it.
+- Critical: the row-number rule took any single whole-number key for a row number, and that included
+  `series.gcd_series_id`. Two series trading integer ids gave "0 differences". The five conditions above
+  replace it.
+- Important: a column only one file has was named and its values shown nowhere; "no list, no publish" was a
+  sentence on the run's page; a planned date was frozen as final and its book never got its cover; a registry
+  that was down was asked every block, twice.
+- Three minors I graded up: an answer of the right length in another order was stored against the wrong
+  ISBNs; a difference only in the file's definitions was invisible; a table whose name begins like SQLite's
+  own was skipped (`_` is a wildcard in `LIKE`).
+- My own finding in the fix pass: the first version of the store ignored the answers the cache already held,
+  about 760 requests on the first build of every cache lineage. They are taken over.
+
+**What I got wrong on the way.** The critical finding above is the one that matters: the tool built to end
+unread changes would itself have hidden a change of the public integer id, and only the review caught it.
+The estimate I gave for the labels (about 70) was 79. A push command of mine failed halfway on a typo and
+did nothing; the merge was redone and verified on both remotes.
+
+**Measured for the next round: French `stalled`.** On the live file 81 French editions read `stalled` by the
+first way.
+- 12 of them (and 3 English) are finished parts of an edition the catalogue splits into parts: a sibling line
+  of the same work, language and medium starts at exactly their top + 1 (Chainsaw Man part 1, five seasons of
+  Hajime no Ippo, two Re:Zero arcs, Air Gear 1 to 30, Kenichi season 1, two seasons of Magical Girl
+  Apocalypse; in English Monogatari's first two seasons and Initial D part 1). Their counterpart resolves to
+  the original's whole run, so they are "behind" by construction. No library is needed to see it.
+- The record of each French ISBN, which the build already fetches, names the set it belongs to (UNIMARC 461
+  $0). Replaying the audit's cached answers with "same set as the line's own volumes" in place of a folded
+  title: 23 lines have their next volume in the set, 3 more have a later volume after a hole (the set holds 1
+  to 6 and 10), 9 lines' records carry no set link, 7 have no record, 39 have nothing later. The one wrong
+  match of the first audit (a collection name read as the series) is gone under the set link.
+- Debated with Grok and Gemini (two rounds, scrubbed; verdict in
+  `~/Claude/claude-tools/debate/runs/opentome-french-stalled/verdict.md`). Both: status only, never
+  `completed` from library counts, the library never makes a line stalled, the second way stays English-only,
+  adding the library's volumes as rows is a later round.
+
+**Next.**
+
+1. **French `stalled`** (covered by the same go; its own round, next): the finished-part rule first, then the
+   national library as witness for what is left, through `tier0/lib_sru.py` (3 s between requests, whole
+   result sets, a failed refresh marks the build degraded and a degraded build is not published).
+2. **Nick's yes: delete the old GitHub branches.** The 20 of entry 24's Next 1 still build and publish in one
+   run. Merged and no longer needed as well: jp-isbn-stalled, publish-what-was-read,
+   change-list-registry-cache. Deleting is his call, and so is the release token as an environment secret
+   limited to main.
+3. **Auto-publish**: not approved. The weekly check runs in shadow (12-13, 12-20, 12-27), then his word. For
+   that decision: the check has no rule for the date type or the special volumes; with the list above it
+   could hold on any change in a column it has no rule for. Not built.
+4. Waiting as before: German-only works (go or no-go); AniList ids for about 170 Japanese-only series (not
+   now); English digital-first dates (not now); the Search Console Pages report (ask around 12-22).
+
+**Gotchas.**
+
+- **CI caches are per branch.** A branch run restores main's newest cache; main never sees a branch's. So
+  main's first build after this merge has no registry store yet: it takes the blocks over again and asks
+  about 4,500 ISBNs in 57 requests, once.
+- **The store trusts file times.** A taken-over answer is as old as its block's file; the 13-day window and
+  the "final" rule read that. The other sources' refresh windows already rely on cache-file times surviving a
+  restore.
+- **A build without its list cannot be published.** If the list step fails (invalid UTF-8 in a text cell is
+  the one known way), the run is green and its page says so. Fix the cause and build again; there is no
+  override.
+- **A corrupt `.cache/openbd.sqlite` fails every build** until that cache entry is deleted by hand.
+- **Not built, known:** generated or hidden columns are not compared (`table_info`); `1` and `1.0` are
+  different keys; a line break in a series name breaks one row of the summary; a column renamed only in case
+  reads as gone and new; a changed `sql` definition is cut at 40 characters in the summary (whole in the
+  list); a clock running ahead delays a registry refresh; the registry's "no cover" can remove an old
+  block's cover that shadowed an Open Library one (no such ISBN today); a registry claim's `retrieved_at` is
+  the build's time, not the time the registry was asked; the old request blocks stay in `.cache` although the
+  store holds their records; the cold-start page prints the publish command without `cold_start=true`.
+
 ## 2026-12-08 (24) — round 2 of "ok, go ahead": Japanese ISBNs the registry refutes, `stalled` for a licence that outlived its original, German tables (one publish; live sha 17b59475)
 
 Round 2 of the go recorded in entry 23 (Nick: "ok, go ahead", read as both rounds). One data round, one publish,
