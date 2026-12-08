@@ -2,7 +2,7 @@
 """Per-line status rule (spec 2026-09-21 D2): one case per rule plus the boundaries."""
 import datetime, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from line_status import line_status, months_before
+from line_status import line_status, thick_books, has_holes, months_before, KEPT_UP_MARKETS
 
 TODAY = datetime.date(2026, 9, 21)
 FAILS = []
@@ -36,6 +36,63 @@ def run():
     eq("no dates cannot stall", line_status("ongoing", True, 12, None, 20, "2026-06-01", TODAY), "ongoing")
     eq("origin later by month, mixed precision, stalls", line_status("ongoing", True, 12, "2019-03-05", 30, "2019-04", TODAY), "stalled")
     eq("origin same month at day precision is not later", line_status("ongoing", True, 12, "2019-03", 30, "2019-03-28", TODAY), "ongoing")
+
+    # rule 2, second way (2026-12-08) -- the work has ended and the licence stopped short of it: the line began
+    # while the origin was still coming out, is two or more behind, and nothing has shipped in 36 months
+    ended = lambda **kw: line_status(*kw.pop("args", ("ended", True, 28, "2009-12-01", 33, "2008-06-01", TODAY)),
+                                     **dict(dict(first_dated="2005-08-02", kept_up=True), **kw))
+    eq("a licence that outlived the original and stopped short", ended(), "stalled")
+    eq("a list that may be behind its edition is not read this way", ended(kept_up=False), "ongoing")
+    eq("... which is what the rule assumes unless told otherwise",
+       line_status("ended", True, 28, "2009-12-01", 33, "2008-06-01", TODAY, first_dated="2005-08-02"), "ongoing")
+    eq("the line's first volume is unknown: as before", ended(first_dated=None), "ongoing")
+    eq("a year-only first volume is unknown", ended(first_dated="2005"), "ongoing")
+    eq("a month-precision first volume will do", ended(first_dated="2005-08"), "stalled")
+    eq("began after the original ended (a re-edition in another format): left alone", ended(first_dated="2008-07-01"), "ongoing")
+    eq("began in the month the original ended: still alongside it", ended(first_dated="2008-06-30"), "stalled")
+    eq("36 months quiet exactly is not yet stalled",
+       ended(args=("ended", True, 28, "2023-09-21", 33, "2008-06-01", TODAY)), "ongoing")
+    eq("37 months quiet is",
+       ended(args=("ended", True, 28, "2023-08-21", 33, "2008-06-01", TODAY)), "stalled")
+    eq("30 months quiet is not, while a still-running original stalls it after 24",
+       (ended(args=("ended", True, 28, "2024-03-01", 33, "2008-06-01", TODAY)),
+        ended(args=("ended", True, 28, "2024-03-01", 33, "2025-06-01", TODAY))), ("ongoing", "stalled"))
+    eq("one behind is not stalled this way either",
+       ended(args=("ended", True, 32, "2009-12-01", 33, "2008-06-01", TODAY)), "ongoing")
+    eq("a work not marked ended is not judged this way",
+       ended(args=("ongoing", True, 28, "2009-12-01", 33, "2008-06-01", TODAY)), "ongoing")
+    eq("... nor a work with no status", ended(args=(None, True, 28, "2009-12-01", 33, "2008-06-01", TODAY)), None)
+    eq("a sibling line in the same language and medium may hold the rest: left alone", ended(sibling=True), "ongoing")
+    eq("a list with a hole in its numbering is no measure of where the edition stands: left alone", ended(holes=True), "ongoing")
+    eq("a line of thick books collects several volumes in one: left alone", ended(thick=True), "ongoing")
+    eq("neither guard touches the first way (the original kept going)",
+       (line_status("ended", True, 23, "2011-08-02", 77, "2019-08-02", TODAY, first_dated="2007-07-03", sibling=True),
+        line_status("ended", True, 23, "2011-08-02", 77, "2019-08-02", TODAY, first_dated="2007-07-03", thick=True),
+        line_status("ended", True, 23, "2011-08-02", 77, "2019-08-02", TODAY, first_dated="2007-07-03", kept_up=False),
+        line_status("ended", True, 23, "2011-08-02", 77, "2019-08-02", TODAY, first_dated="2007-07-03", holes=True)),
+       ("stalled", "stalled", "stalled", "stalled"))
+    eq("the lists the second way reads: the English ones", KEPT_UP_MARKETS, ("EN",))
+    eq("reached is completed, whenever it began", ended(args=("ended", True, 33, "2009-12-01", 33, "2008-06-01", TODAY)), "completed")
+
+    # a whole run: the numbered volumes are 1 .. top, each once or more (the second way's guard against a hole)
+    eq("1 to 5 is a whole run", has_holes([1, 2, 3, 4, 5]), False)
+    eq("order and repeats do not matter", has_holes([3, 1, 2, 2]), False)
+    eq("a combined book takes one number of its two: 9 then 11", has_holes([1, 2, 3, 4, 5, 6, 7, 8, 9, 11]), True)
+    eq("a list that starts at 2 has a hole", has_holes([2, 3, 4]), True)
+    eq("a volume 0 beside a whole run is no hole", has_holes([0, 1, 2, 3]), False)
+    eq("... and does not fill the hole at 1", has_holes([0, 2, 3]), True)
+    eq("a number listed twice does not fill a hole either", has_holes([1, 2, 2, 4]), True)
+    eq("no numbered volume, no hole to speak of", has_holes([]), False)
+
+    # thick books: three or more known page counts with a median of 320 or more (the second way's guard)
+    eq("three thick books", thick_books([400, 400, 400]), True)
+    eq("two known counts say nothing", thick_books([400, 400]), False)
+    eq("unknown counts are not counted", thick_books([400, None, 400, None]), False)
+    eq("... and do not pull the median down", thick_books([None, 0, 400, 400, 400]), True)
+    eq("the median, not the mean: one double volume among thin books", thick_books([190, 190, 800]), False)
+    eq("... and two thick books among three", thick_books([190, 400, 400]), True)
+    eq("319 pages is not thick, 320 is", (thick_books([319] * 3), thick_books([320] * 3)), (False, True))
+    eq("no volumes at all", thick_books([]), False)
 
     # rule 3 -- shipped within 24 months
     eq("recent = ongoing regardless of work status", line_status(None, True, 3, "2025-11-01", None, None, TODAY), "ongoing")

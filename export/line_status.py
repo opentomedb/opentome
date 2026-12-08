@@ -6,7 +6,11 @@ This rule reads the line's own dates against its original-market counterpart's.
 
     completed  work ended and the line reached the origin's top volume (today's rule),
                or a finished arc: caught up, and neither market shipped in 24 months
-    stalled    at least two volumes behind, nothing shipped in 24 months, origin kept going
+    stalled    at least two volumes behind, nothing shipped in 24 months, origin kept going;
+               or (2026-12-08) the work has ended, the line began while the origin was still coming
+               out, and nothing has shipped in 36 months -- a licence that outlived the original
+               and stopped short of it. Only for a line whose volume list is kept up (kept_up:
+               KEPT_UP_MARKETS, the English lists)
     ongoing    shipped within 24 months, or a main line on hiatus / one volume behind
     None       nothing to decide from
 
@@ -17,6 +21,41 @@ import datetime
 
 STALLED_MONTHS = 24     # spec §6 decision 1
 STALLED_BEHIND = 2      # volumes
+# The second way to stall waits longer: once the original has ended nothing new arrives to show the licence is
+# behind, and a list that is merely not kept up looks the same for a while (seven French editions last dated in
+# 2024 sat between 24 and 36 months on 2026-12-08). "A wrong 'stalled' is worse than a late one" (spec §6).
+ENDED_MONTHS = 36
+THICK_PAGES = 320       # median page count from which a line's books are taken to collect several volumes
+THICK_KNOWN = 3         # known page counts needed to say so
+# The second way reads "the list has no later volume" as "the edition stopped", which is only as true as the list is
+# kept up. Measured 2026-12-08 on the 33 editions it would have marked, each one checked. Of the 17 English ones,
+# 15 are licences that were dropped; one was a defect of the Japanese line (a German table's light-novel rows
+# filed as manga, fixed in tier0/de_tables.py) and one is complete in combined books (has_holes below). Of the 16
+# French ones, the French national library holds later volumes for 12: the edition went on to its end and the
+# article's list is behind (Shine: 17 of 22 listed, 22 published; Coq de combat: 32 of 34 listed, 34 published).
+# German lines had no candidate. So only an English list is read this way, until a library can say whether a
+# later volume exists.
+KEPT_UP_MARKETS = ("EN",)
+
+
+def has_holes(numbers):
+    """True when a line's whole-numbered volumes are not every number from 1 to its top. The second way to stall
+    measures an edition by its top NUMBER, which says where the edition stands only when its books are the
+    original's volumes one for one. A hole says they are not: a combined book takes one number of the two or three
+    it holds (Maga-Tsuki in English is listed 1-9 and 11, and that 11 is the book '11-13': the edition is whole,
+    2026-12-08), or a row is missing from the list."""
+    ints = {n for n in numbers if n >= 1}
+    return bool(ints) and len(ints) < max(ints)
+
+
+def thick_books(page_counts):
+    """True when a line's books are thick enough to hold several volumes each: at least three known page counts
+    with a median of 320 or more (the figure collects_by_count uses when it has nothing to compare with). Measured
+    on the candidates of the second way to stall (2026-12-08; only French volumes carry counts, the national
+    library's): editions that ran beside their original have medians of 120 to 279, the collected editions that
+    began after it ended 275 to 432."""
+    known = sorted(p for p in page_counts if p)
+    return len(known) >= THICK_KNOWN and known[len(known) // 2] >= THICK_PAGES
 
 
 def months_before(date_str, today, months):
@@ -26,7 +65,8 @@ def months_before(date_str, today, months):
 
 
 def line_status(work_status, is_named, max_vol, last_dated, origin_max, origin_last_dated, today,
-                months=STALLED_MONTHS, behind=STALLED_BEHIND):
+                months=STALLED_MONTHS, behind=STALLED_BEHIND, first_dated=None, sibling=False, thick=False,
+                kept_up=False, holes=False):
     # Only YYYY-MM or YYYY-MM-DD strings reach here (the exporter filters precision); a
     # shorter value is treated as unknown rather than crashing the export on one bad row.
     last_dated = last_dated if last_dated and len(last_dated) >= 7 else None
@@ -43,6 +83,19 @@ def line_status(work_status, is_named, max_vol, last_dated, origin_max, origin_l
     # 2. stalled: well behind, dead for 24 months, while the origin kept publishing
     if (gap is not None and gap >= behind and last_dated and quiet
             and (origin_last_dated is None or origin_last_dated[:7] > last_dated[:7])):
+        return "stalled"
+    # 2b. stalled: well behind a work that has ended, dead for 36 months, and the line had begun while the origin
+    #     was still coming out. A line that began AFTER the origin ended is left alone: that group holds every
+    #     complete edition in another format whose books list no contents (2-in-1 hardcovers at 9 of 17, a deluxe
+    #     edition at 15 of 23) next to the licences dropped early, and no count tells them apart. So is a line with
+    #     a sibling in the same language and medium (the rest of the run may be there), a line of thick books, a
+    #     line whose numbering has a hole (has_holes), and a line whose list may be behind the edition
+    #     (KEPT_UP_MARKETS above).
+    first_dated = first_dated if first_dated and len(first_dated) >= 7 else None
+    if (work_status == "ended" and gap is not None and gap >= behind and last_dated
+            and months_before(last_dated, today, ENDED_MONTHS)
+            and first_dated and origin_last_dated and first_dated[:7] <= origin_last_dated[:7]
+            and kept_up and not sibling and not thick and not holes):
         return "stalled"
     # 3. still shipping
     if not quiet:

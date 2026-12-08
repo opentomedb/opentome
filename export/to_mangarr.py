@@ -44,7 +44,7 @@ sys.path.insert(0, os.path.join(ROOT, "tier2"))
 from build_corpus import work_title, FR_LIST_ARTICLE, CONTRACTED_ARTICLE
 from release_lines import GENERIC, HELD
 from corrections import load_aliases, load_alias_removals, load_exclusions, removed_lines, NO_COVER
-from line_status import line_status
+from line_status import line_status, thick_books, has_holes, KEPT_UP_MARKETS
 sys.path.insert(0, os.path.join(ROOT, "export"))
 from display_names import plan_names, lookup_holds, _family, DISAMBIG
 
@@ -1049,6 +1049,11 @@ def export(src_path, out_path, carry_ids_from=None):
         except (TypeError, ValueError):
             pass
 
+    # how many lines a work has in one market and medium, as exported: the status rule's second way to stall does
+    # not judge a line that has a sibling (the rest of the run may be on the other line)
+    siblings = collections.Counter((wid, market, planned[rid]["medium"] if rid in planned else medium)
+                                   for rid, wid, market, medium, *_rest in lines)
+
     def collects(rid, wid, market, medium):
         main = main_of.get((wid, market, medium))
         if main in (None, rid):
@@ -1145,9 +1150,12 @@ def export(src_path, out_path, carry_ids_from=None):
             # A licensed line with a counterpart: its own dates against the origin's
             # (export/line_status.py). Named or not no longer matters -- an arc has an
             # arc to compare with.
-            mangarr_status = line_status(w_status, is_named, max(reach) if reach else None,
-                                         last_dated_of.get(rid), int_max.get(orid),
-                                         last_dated_of.get(orid), TODAY)
+            mangarr_status = line_status(
+                w_status, is_named, max(reach) if reach else None, last_dated_of.get(rid), int_max.get(orid),
+                last_dated_of.get(orid), TODAY, first_dated=first_dated_of.get(rid),
+                sibling=siblings[(wid, market, planned[rid]["medium"] if rid in planned else medium)] > 1,
+                thick=thick_books(p for _, p in line_vols.get(rid, ())), kept_up=market in KEPT_UP_MARKETS,
+                holes=has_holes(n for n, _ in line_vols.get(rid, ())))
         else:
             # Origin-market lines, omnibus lines and lines with no counterpart keep the
             # work's status, with the reach correction as before.

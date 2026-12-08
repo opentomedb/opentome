@@ -247,6 +247,20 @@ def run():
        ({t for t, v in om.items() if v[1]}, om_meta.get("omnibus_lines"), json.loads(om_meta.get("omnibus_lines_named") or "null")),
        ({"rl_comp"}, "9", ["rl_2in1", "rl_big", "rl_de", "rl_dem", "rl_dlx", "rl_fr", "rl_frd", "rl_omni"]))
 
+    # ---- stalled, the second way (2026-12-08): the work ended and the licence stopped short of it ----
+    st = fixture_stalled()
+    eq("export: an English edition that ran beside its original and stopped short of it is stalled (thin books change "
+       "nothing); the French one is not read this way, its list may be behind",
+       (st["rl_a_en"], st["rl_a_fr"], st["rl_a_jp"]), ("stalled", "ongoing", "completed"))
+    eq("export: an edition that began after the original ended is left alone", st["rl_b_en"], "ongoing")
+    eq("export: an edition with a sibling line in its language and medium is left alone, and so is the sibling",
+       (st["rl_c_en"], st["rl_c_en2"]), ("ongoing", "ongoing"))
+    eq("export: an edition of thick books is left alone", st["rl_d_en"], "ongoing")
+    eq("export: an edition whose list skips a number (a combined book, or a row missing) is left alone", st["rl_g_en"], "ongoing")
+    eq("export: a line of the same work in another medium is no sibling", (st["rl_f_en"], st["rl_f_en_ln"]), ("stalled", "stalled"))
+    eq("export: neither guard touches the first way (the original kept going after the edition stopped)",
+       (st["rl_e_en"], st["rl_e_en2"], st["rl_e_fr"]), ("stalled", "stalled", "stalled"))
+
     # ---- a redirected line keeps its consumer-facing integer (2026-09-24, DNB) --------
     # A DNB line whose source key changed (a parent record appeared) gets a new rl_ id and
     # an id_redirect row; the integer a Mangarr stored for the old id must follow it.
@@ -1727,6 +1741,68 @@ def fixture_origin_line_pin():
     gcd_of = dict(out.execute("SELECT tome_id, gcd_series_id FROM series"))
     out.close()
     return pinned_rid, unpinned_rid, orig_of, gcd_of
+
+
+def fixture_stalled():
+    """Licensed editions of works that have ended, each beside its Japanese original of 8 volumes (2001-2008, or
+    every second year to 2015 for the work whose original kept going). -> {tome_id: status}"""
+    tmp = tempfile.mkdtemp(prefix="opentome-stalled-")
+    src_path, out_path = os.path.join(tmp, "pipeline.db"), os.path.join(tmp, "artifact.sqlite")
+    db = sqlite3.connect(src_path)
+    db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+    works = {"w_a": "Sample Saga", "w_b": "Kuro Quest", "w_c": "Kuro Bound", "w_d": "Kuro Files", "w_e": "Kuro Gamble",
+             "w_f": "Kuro Twin", "w_g": "Kuro Single"}
+    for wid, title in works.items():
+        db.execute("INSERT INTO work(id,primary_title,status,created_at,updated_at) VALUES(?,?,'ended','x','x')", (wid, title))
+    # line: (work, market, language, medium, name, volumes, first year, years between volumes, pages each)
+    rows = {"rl_a_jp": ("w_a", "JP", "ja", "manga", None, 8, 2001, 1, None),
+            "rl_a_en": ("w_a", "EN", "en", "manga", None, 5, 2005, 1, 190),          # 5 of 8, 2005-2009, thin books
+            "rl_a_fr": ("w_a", "FR", "fr", "manga", None, 5, 2005, 1, None),
+            "rl_b_jp": ("w_b", "JP", "ja", "manga", None, 8, 2001, 1, None),
+            "rl_b_en": ("w_b", "EN", "en", "manga", None, 5, 2010, 1, None),         # began two years after the last original
+            "rl_c_jp": ("w_c", "JP", "ja", "manga", None, 8, 2001, 1, None),
+            "rl_c_en": ("w_c", "EN", "en", "manga", None, 5, 2005, 1, None),
+            "rl_c_en2": ("w_c", "EN", "en", "manga", "Kuro Bound (Part 2)", 2, 2008, 1, None),   # 2008, 2009
+            "rl_d_jp": ("w_d", "JP", "ja", "manga", None, 8, 2001, 1, None),
+            "rl_d_en": ("w_d", "EN", "en", "manga", None, 5, 2005, 1, 400),          # five thick books
+            "rl_e_jp": ("w_e", "JP", "ja", "manga", None, 8, 2001, 2, None),         # 2001, 2003 ... 2015
+            "rl_e_en": ("w_e", "EN", "en", "manga", None, 3, 2005, 1, None),
+            "rl_e_en2": ("w_e", "EN", "en", "manga", "Kuro Gamble (Part 2)", 2, 2006, 1, None),
+            "rl_e_fr": ("w_e", "FR", "fr", "manga", None, 3, 2005, 1, 400),
+            "rl_f_jp": ("w_f", "JP", "ja", "manga", None, 8, 2001, 1, None),
+            "rl_f_jp_ln": ("w_f", "JP", "ja", "light_novel", None, 8, 2001, 1, None),
+            "rl_f_en": ("w_f", "EN", "en", "manga", None, 5, 2005, 1, None),
+            "rl_f_en_ln": ("w_f", "EN", "en", "light_novel", None, 5, 2005, 1, None),
+            "rl_g_jp": ("w_g", "JP", "ja", "manga", None, 8, 2001, 1, None),
+            "rl_g_en": ("w_g", "EN", "en", "manga", None, 5, 2005, 1, None)}         # its volume 4 is taken out below
+    for rid, (wid, market, lang, medium, name, n_vols, year, step, pp) in rows.items():
+        db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
+                      VALUES(?,?,?,?,?,'x','x')""", (rid, wid, medium, market, lang))
+        if name:
+            db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
+                          VALUES('release_line',?,'line_name',?,'wikipedia','facts_only','x')""", (rid, name))
+        for k in range(1, n_vols + 1):
+            vid = "v_%s_%d" % (rid, k)
+            db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,
+                                            created_at,updated_at) VALUES(?,?,?,?,'day','x','x')""",
+                       (vid, rid, str(k), "%d-06-15" % (year + (k - 1) * step)))
+            if pp:
+                db.execute("INSERT INTO resolution(entity,entity_id,field,value,confidence,basis) VALUES('volume',?,'page_count',?,1.0,'single_source')",
+                           (vid, str(pp)))
+    db.execute("DELETE FROM volume WHERE id='v_rl_g_en_4'")       # 1, 2, 3, 5: the list has a hole
+    db.commit()
+    db.close()
+    real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-", dir=tmp)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            export(src_path, out_path)
+    finally:
+        corr.DIR = real_dir
+    o = sqlite3.connect(out_path)
+    got = dict(o.execute("SELECT tome_id, status FROM series"))
+    o.close()
+    shutil.rmtree(tmp, ignore_errors=True)
+    return got
 
 
 def fixture_pages():
