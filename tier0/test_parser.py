@@ -649,6 +649,21 @@ eq("work_title: d’ unchanged", work_title("Liste des chapitres d’Ushio et To
 eq("work_title: 'de la' unchanged (the article stays, as before)",
    work_title("Liste des volumes de la Rose de Versailles"), "la Rose de Versailles")
 eq("work_title: English lists unchanged", work_title("List of One Piece chapters (1–186)"), "One Piece")
+# 2026-12-07: list titles the reduction left garbled -- "et épisodes d'Aria" and "et épisodes de Nodame
+# Cantabile" shipped as work names, and an article that only differs by them stayed a work of its own.
+eq("work_title: 'chapitres et épisodes d'X'", work_title("Liste des chapitres et épisodes d'Aria"), "Aria")
+eq("work_title: 'chapitres et épisodes de X'", work_title("Liste des chapitres et épisodes de Nodame Cantabile"), "Nodame Cantabile")
+eq("work_title: 'chapitres et épisodes des X' restores Les",
+   work_title("Liste des chapitres et épisodes des Enquêtes de Kindaichi"), "Les Enquêtes de Kindaichi")
+eq("work_title: 'volumes dérivés de X'", work_title("Liste des volumes dérivés de One Piece"), "One Piece")
+eq("work_title: singular 'light novel de X'", work_title("Liste des light novel de L'Odyssée de Kino"), "L'Odyssée de Kino")
+eq("work_title: a title that starts with 'et' is kept", work_title("Liste des chapitres d'Et Cetera"), "Et Cetera")
+eq("work_title: a title with 'et épisodes' inside it is kept",
+   work_title("Liste des chapitres de Lanterne et épisodes de mer"), "Lanterne et épisodes de mer")
+eq("work_title: '(volumes 101–present)'", work_title("Cooking Papa (volumes 101–present)"), "Cooking Papa")
+eq("work_title: '(volumes 1–100)' as before", work_title("Cooking Papa (volumes 1–100)"), "Cooking Papa")
+eq("work_title: '(187–present)'", work_title("List of Sample Saga chapters (187–present)"), "Sample Saga")
+eq("work_title: a parenthesis that only says present is not a range", work_title("Sample Saga (present)"), "Sample Saga (present)")
 
 # ---- main-article detection -------------------------------------------
 import main_titles as MT

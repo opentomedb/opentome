@@ -32,23 +32,27 @@ CONTRACTED_ARTICLE = {"des": "Les ", "du": "Le "}
 # "List of X chapters" / "Liste des chapitres de X" -> X
 # Ordered: first match wins. Trailing parentheticals ("(Part I)", "(1-186)")
 # are stripped first so the main patterns see a clean tail.
+# What some French titles add to the list's kind: "Liste des volumes dérivés de X", "Liste des chapitres et
+# épisodes de X". Unread until 2026-12-07, the rest of the title became the work's name ("et épisodes d'Aria")
+# and the article a work of its own, apart from the series' English list.
+_FR_KIND_TAIL = r"(?:\s+dérivés)?(?:\s+et\s+(?:épisodes|chapitres|volumes|tomes))?"
 STRIP = [
     (r"^List of (.+?) (?:manga |anime |)(?:chapters|volumes|books|media|"
      r"light novels|novels|episodes|manga|comics)$", 1),
     (r"^List of (.+?) comics issued by .+$", 1),
     (r"^Liste des (?:chapitres|volumes|tomes|publications dérivées|"
-     r"light novels|publications|romans)\s+" + FR_LIST_ARTICLE + r"(?P<t>\S.*)$", "t"),
+     r"light novels?|publications|romans)" + _FR_KIND_TAIL + r"\s+" + FR_LIST_ARTICLE + r"(?P<t>\S.*)$", "t"),
     (r"^Liste des (?:chapitres|volumes|tomes|mangas|publications dérivées|"
-     r"light novels|publications|romans) de (?:la |l\'|l’)?(.+)$", 1),
+     r"light novels?|publications|romans)" + _FR_KIND_TAIL + r" de (?:la |l\'|l’)?(.+)$", 1),
     (r"^Liste des (?:chapitres|volumes|tomes|mangas) (.+)$", 1),
 ]
 
 # Trailing parentheticals that qualify a SPLIT of one work, never a different
-# work: "(Part I)", "(1-186)", "(101-current)", "(series)".
+# work: "(Part I)", "(1-186)", "(101-current)", "(volumes 101-present)", "(series)".
 TRAILING_PAREN = re.compile(
     r"\s*\((?:Part\s+[IVX]+(?:,\s*volumes?\s*[\d\u2013-]+)?|"
-    r"[\d]+\s*[\u2013-]\s*(?:[\d]+|current)|"
-    r"volumes?\s*[\d\u2013-]+(?:current)?|chapters?\s*[\d\u2013-]+(?:current)?|"
+    r"[\d]+\s*[\u2013-]\s*(?:[\d]+|current|present)|"
+    r"volumes?\s*[\d\u2013-]+(?:current|present)?|chapters?\s*[\d\u2013-]+(?:current|present)?|"
     r"series)\)\s*$", re.I)
 
 
