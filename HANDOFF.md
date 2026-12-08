@@ -1,5 +1,157 @@
 # HANDOFF — OpenTome
 
+## 2026-12-08 (23) — "ok, go ahead": a publish ships the build that was read (round 1 of two; merged, nothing published)
+
+Nick, on entry 22's report ("The only thing open is your word on the two rounds. I'd start with round 1"): "ok,
+go ahead". Read as the go for both rounds, round 1 first, and told to him that way. Round 1 is items 4 and 1 of
+entry 22's Next list: a publish takes the artifact of the build-only run that was read instead of building
+again, and the publish notice stops calling the editions "series". Round 2 (the Japanese wrong-ISBN witness,
+`stalled` for a licence that stopped behind a finished original, the cosmetic leftovers; one data round, one
+publish) follows on its own branch: see Next. Nothing was published in round 1 and the live release is entry
+22's (opentome-2026-12-08, sha256 5faa8a8d…).
+
+**Shipped** (branch publish-what-was-read, 7 commits, fast-forwarded into main as 3318049).
+
+- **A publish builds nothing.** The `catalogue` workflow's dispatch has two new inputs: `from_run` (the id of
+  the build-only run that was read) and `sha256` (that run's `manga-metadata.sqlite` as it was read). The new
+  `publish` job downloads the named run's artifact and ships exactly that file; the `build` job is skipped on
+  such a dispatch and holds no release token, no publish step and no notice step any more. `publish=true`
+  without `from_run` and `sha256` is refused, and so is one anywhere but on main.
+  `export/fetch_build.py` holds every rule about the inputs, under test: the named run must be a finished,
+  successful run of this workflow on the very commit the publish runs on; its artifact
+  (`catalogue-<run number>-<attempt>`) must hold the file; the file's sha256 must be the one given (and the one
+  its own `version.json` names); `--out` must be absent or empty; the file is placed last and hashed again where
+  it lands.
+- **The release a publish replaces is the one the live manifest names.** The job reads the alias release's
+  `version.json` at publish time and passes its `sha256` as `CARRY_SHA256`, so a build made before somebody
+  else's publish is refused (until now the build compared against the carry it had restored itself). The
+  manifest is a publish's last upload: a publish that stopped half way is run again, and `publish.sh` answers
+  `ALREADY PUBLISHED` and succeeds when the manifest already names the file it was given.
+- **A rehearsal.** `from_run` without `publish` runs every check a publish makes (`REHEARSE=1 bash
+  export/publish.sh`: the plain dry run only reports what a publish would refuse, a rehearsal fails on it),
+  uploads nothing, posts nothing and prints the notice a publish would post.
+- **The run's title names the file.** A publish or rehearsal run is titled `publish run <id> sha256 <sha>` (or
+  `rehearse publishing ...`). The weekly check's "which commit built the live release"
+  (`export/release_check.py`, `live_build_commit`) is now exact: the dispatched run whose title names the live
+  file's sha256 and whose `publish` step succeeded, in any attempt. Nothing is guessed from dates; the one
+  release published before titles said anything (entry 22's) is listed by its hash (`BEFORE_THE_TITLE`).
+- **The notice says what it counts.** `export/notice.py` is the one tested place for the words: "5,031 series,
+  13,235 editions, 123,883 volumes" (works, lines, volumes). `publish.sh` prints and writes the same words in
+  the release notes; a test keeps the two equal. A notice that cannot be written or posted is a warning, never a
+  failed publish.
+- **A failed publish or rehearsal is reported** by `report-failure` under its own name (the private alert
+  channel), and a build's page says what a publish of it takes and gives the complete command.
+- New suites in stage 0: `export/test_notice.py`, `test_fetch_build.py`, `test_publish.py`,
+  `test_catalogue_workflow.py` (the workflow read as text, and the steps that decide something run under bash,
+  with and without pipefail). `export/test_release_check.py` runs in the release-check job as before.
+
+**How to publish now.**
+1. Build-only run on the commit to ship (`gh workflow run catalogue.yml -R opentomedb/opentome --ref <branch>`),
+   about 20 minutes on a warm cache.
+2. Read it. `python3 export/fetch_build.py --run=<id> --commit=<the commit> --out=<an empty directory>` fetches
+   the run's files and prints the sha256; the run's page shows it too, with the publish command. Diff the file
+   against the live one as before.
+3. Fast-forward main to that commit and push. Commit NOTHING after it, not even this file: a dispatch runs on
+   main's head, and the publish takes only a build of the very commit it runs on.
+4. Optional: a rehearsal (`-f from_run=<id> -f sha256=<sha>` without `publish`).
+5. `gh workflow run catalogue.yml -R opentomedb/opentome --ref main -f publish=true -f from_run=<id> -f sha256=<sha>`.
+6. Check the alias's `version.json` names that sha256, then Mangarr, FlightLog, this file, memory.
+
+**Second opinions** (Grok and Gemini, one scrubbed brief each, before the build): both for removing the
+build-and-publish path altogether and for main-only publishing; both called "the very same commit" slightly
+too strict and would accept an ancestor whose pipeline files are unchanged. Kept strict: the publishing run's
+commit is what the weekly check takes as the commit that built the live file, and a relaxed rule would need
+that lookup to resolve the named run's commit instead. Grok also asked for the release token to be an
+environment secret limited to the default branch: see Next 1, it is Nick's to do.
+
+**The review, and what it changed.** One fresh opus reviewer on the whole branch (reviewed head 24863c0), one
+fix pass, each fix test-first (3318049).
+- Not closed by code (see Next 1): every older branch still carries the workflow that builds and publishes in
+  one run, and the release token is a repository-wide secret.
+- A half-finished or re-run publish was refused as stale (the job hashed the alias's sqlite, which a stopped
+  publish had already replaced): now the manifest's sha256, and `ALREADY PUBLISHED`.
+- The weekly lookup could return a commit that did not build the live file (a failed run after a successful
+  upload was skipped, and an old run could then match by date): rewritten as above.
+- The refusal for a run of another commit, the build's page and the docs now say plainly that main must not
+  have moved.
+- `--out` had only refused an existing catalogue file (a stale report beside it would have been uploaded); an
+  answer from gh that is not JSON raised instead of refusing; `actions/setup-python` ran before the step that
+  holds the token (dropped: the scripts need only the runner's python3); the notice step could fail the job;
+  the workflow test skipped expressions inside shell comments.
+- Deferred minors: `concurrency: catalogue` can cancel a queued publish with no report (as before this round);
+  `REHEARSE=1` with `ROLLBACK_TO` prints "DRY RUN" and checks nothing; after "re-run failed jobs" on a build
+  whose weekly check failed, the file sits under the first attempt's artifact name and the fetch looks under
+  the latest (a safe refusal that costs a new build-only run).
+
+**Checked on GitHub.** Before the review: build-only run 48112138330 (#167, at 24863c0) and a rehearsal naming it
+(48116688291). After the fix pass, all on the final commit 3318049: build-only run 48117649305 (#169) green with
+its weekly check (5,031 series, 13,235 editions, 123,892 volumes; sha256 c4232221...); a rehearsal naming it
+(48121798975) passed every check, with the carry read from the live manifest (5faa8a8d...) and without
+`setup-python`; and one rehearsal given a wrong sha256 on purpose (48122032518) was refused before anything else
+ran and was reported by `report-failure` although the `build` job was skipped. That last one left a single
+"Catalogue publish rehearsal failed" line in the private alert channel. The `pages` workflow needed no change:
+it rebuilds the site after every successful catalogue run, and a publish is still one (a rehearsal too, which
+regenerates the same site). Not exercised: a real publish. Round 2's is the first; run #169's file cannot be
+the one, because main has moved past its commit with this entry.
+
+**Gotchas**
+- The same-commit rule is strict on purpose and easy to trip: any commit on main between the build-only run
+  and the publish, this file included, means a new build-only run. Write HANDOFF after the publish.
+- A rehearsal that is refused posts "Catalogue publish rehearsal failed" to the private alert channel, like any
+  failed run.
+- `CARRY_SHA256` for a workstation publish is still set by hand from the live `version.json` (unchanged).
+- A re-run of a publish that already succeeded answers `ALREADY PUBLISHED` and posts the notice again (so a
+  notice that failed can be re-posted by re-running the job).
+- The runner forces `actions/checkout@v4` and `actions/setup-python@v5` onto Node 24 with a deprecation
+  warning. They work; the majors want a bump some day.
+- zsh: `"$VAR:export/…"` applies the `:e` modifier, and a variable named `path` is `PATH`. Brace the one, rename
+  the other.
+
+**Next**
+1. Nick: the one-run publish path is closed on main but not in the repository. 20 older branches on GitHub still
+   carry the workflow that builds and publishes in one dispatch, and `MANGARR_METADATA_TOKEN` is a
+   repository-wide secret, so a dispatch with `publish` ticked on one of those refs (a wrong `--ref` is the
+   realistic slip) would still rebuild and upload. Every one of the 20 is fully contained in main, so deleting
+   them loses nothing: alias-fix, anilist-resolve, anilist-round2, catalogue-cleanup, date-rules,
+   display-fallback, dnb-ingest, fixable, german-links, heading-cleanup, krcn, langlinks-continuation,
+   last-volume-year-typo, medium-fixes, merged-list, narrow-fold, ol-cover-guard, preferred-edition-v0,
+   rank-class-first, side-story-pins. Asked for his yes to delete them on GitHub (Forgejo holds no token; its
+   copies can stay). Optional and his to do in the repository settings: move the token into an environment
+   limited to main; the publish job then needs one `environment:` line. Check a branch with
+   `git show <ref>:.github/workflows/catalogue.yml | grep -c '^  publish:'` (0 = the old workflow).
+2. Round 2, covered by the same "ok, go ahead": one data round, one publish, on a branch off main. The two rules
+   went through a two-round moderated debate with Grok and Gemini (scrubbed; verdict in
+   `~/Claude/claude-tools/debate/runs/opentome-round2-rules/verdict.md`); both ended on the rules below and
+   withdrew every tightening they had proposed once it was measured.
+   - Japanese rows carrying another series' ISBN (entry 22 item 6). Withhold a Japanese row's ISBN, and take no
+     registry date through it, when all hold: (a) openBD has a record for it that names none of the Japanese
+     titles of the row's work; (b) the record names another catalogue work that carries the same ISBN on one of
+     its Japanese lines; (c) at least 2 other rows of the line have records that name the row's work; (d) the
+     row has a date of its own from the article and it is more than one month from the registry's month. Title
+     and series both read (`cross_work.registry_names`, floor of 3 characters). Measured on the 12-08 build:
+     67 ISBNs on 36 lines (She Professed Herself Pupil of the Wise Man with The 8th Son's, Backstabbed in a
+     Backwater Dungeon with As a Reincarnated Aristocrat's, Assassination Classroom 1 and 3 with Terra Formars',
+     World Trigger 5 with Assassination Classroom 5 ...). The 41 rows whose dates agree are books listed twice
+     on purpose (Attack on Titan: Junior High, KonoSuba: Explosion, Umamusume: Cinderella Gray) and stay. Home:
+     a module beside `tier1/bnf_witness.py`, called where `tier1/enrich.py` already holds every Japanese
+     ISBN's record; `isbn_refuted` claims, which `tier2/sanity.py` rule D already applies.
+   - `stalled` for a licence that stopped behind a finished original (entry 22 item 9). Keep the rule as it is
+     (24 months, the original kept going) and add one alternative for a work that has ended: the edition's first
+     dated volume is not later than the original's last one, and nothing has been dated for 36 months. Left
+     alone: an edition that began after the original ended, one with a sibling line in the same language and
+     medium, one whose known page counts (3 or more) have a median of 320 or more. Measured on the live file:
+     28 editions (Zatch Bell! en, Eden en, Wandering Son en, Inubaka en ...). The "100" of entry 22 was too
+     high: it counted omnibus lines; of the 82 real candidates 37 began after the original ended and hold
+     every complete re-edition in another format (Golden Wind en 9 of 17, Twin Spica en 12 of 16, Happy! fr 15
+     of 23), 7 are French editions last dated in 2024, 8 have a sibling line, 2 have no dates. Tell Nick so.
+   - The cosmetic leftovers of entry 22 item 10, each only where a rule fixes it (no hand corrections).
+3. Still Nick's, unchanged from entry 22: German-only works and the residue audit (item 2 there); the
+   auto-publish decision after the shadow checks of 12-13, 12-20 and 12-27, NOT approved (item 3); around 12-22
+   ask what the Search Console Pages report shows. AniList ids for Japanese-only series and the English
+   digital-first dates: "not now".
+4. Deferred from this round: the three minors above; bump `actions/checkout` and `actions/setup-python` past
+   Node 20. Entry 22's items 7, 8 and 11 stand as written.
+
 ## 2026-12-08 (22) — "Fix what is fixable": French ISBNs the library refutes, series that existed twice, Rick and Morty's comics, stale "ongoing", Japanese and German display names (two publishes; live sha 5faa8a8d)
 
 Nick, on entry 21's report (post now, or fix the French ISBNs first): "Fix what is fixable". Read as the go for
@@ -184,7 +336,8 @@ first; no second review.
    run's in more than new volumes. Workflow design, so ask a plain "build it?" first. Every build already
    uploads `catalogue-<run>-<attempt>` (the release-check job downloads it), so the dispatch needs little more
    than an input naming the run, a same-commit check and the file's sha. Suggested to Nick on 12-08 as the first
-   round, with the publish notice's wording (item 1) in the same file; no answer yet.
+   round, with the publish notice's wording (item 1) in the same file. Answered 12-08 ("ok, go ahead") and
+   built: entry 23.
 5. AniList ids for Japanese-only series through the infobox names (meta `local_name_from_infobox` lists the
    lines; about 170 have no id). Its own round with its bindings read before they ship: ask a plain "build it?"
    first.
@@ -210,7 +363,8 @@ first; no second review.
    stalled series and reads an unknown status as none, so `stalled` for the 100 needs no app change and a new
    value would. Suggested to Nick on 12-08 (yes to `stalled` for the 100, in one data round with items 6 and
    10); Grok and Gemini, asked with a scrubbed brief, both put the Search Console step and item 4 first, both
-   say no to German-only works for now, and both accept `stalled`. No answer yet, nothing built.
+   say no to German-only works for now, and both accept `stalled`. Answered 12-08 ("ok, go ahead"): round 2 of
+   entry 23, where the count of 100 is corrected.
 10. Side effects of the merges, cosmetic: the DanMachi French list keeps its id and eleven spin-off lines under
    the title "DanMachi"; Psycho-Pass's main line and aliases; character names as aliases on the Magia Record
    work; the Saiunkoku "manga" line whose rows 1-4 are the side-story novels; 22 aliases that are still list
