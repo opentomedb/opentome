@@ -162,7 +162,7 @@ def main(argv, gh_json=gh_json, download=download):
         publish = a.publish == "true"
         if publish and not a.sha256.strip():
             raise Refused("a publish needs sha256, the hash of the file that was read (the build-only run's "
-                          "'manifest (dry run)' step prints it): without it nothing says which file was read.")
+                          "page shows it): without it nothing says which file was read.")
         if publish and a.ref != MAIN_REF:
             raise Refused("a publish runs on main only, and this run is on %s: merge first, then publish the "
                           "build-only run of that commit. (A rehearsal, without publish, runs anywhere.)"

@@ -236,6 +236,21 @@ uploads both assets, only under `PUBLISH=1`. It refuses unless
 `meta.alias_provenance` is exactly `opentome` — a build that merged aliases
 from elsewhere fails the check rather than passing it by omission.
 
+In CI a publish builds nothing (2026-12-08). Until then the publish dispatch
+rebuilt from the live sources, minutes after the build-only run whose change
+list had been read, and twice in one week a Wikipedia edit between the two
+builds went out unread. Now the dispatch names that build-only run
+(`from_run`) and its file's sha256 as it was read, and the workflow's
+`publish` job ships exactly that file: `export/fetch_build.py` refuses a run
+that is not a finished, successful catalogue run on the very commit the
+publish runs on, a file with another sha256, and a real publish from anywhere
+but main; `publish.sh` then checks the build against the release as it is at
+that moment. `from_run` without `publish` is a rehearsal (`REHEARSE=1`): every
+check a publish makes, failing where the publish would be refused, and nothing
+uploaded. Locally, `python3 export/fetch_build.py --run=<id> --commit=<its
+commit> --out=<an empty directory>` fetches a run's files for reading and
+prints the sha256 to publish.
+
 ## Two defects found while doing this
 
 - **The French Open Library pass ran twice.** `enrich_more.py both` already

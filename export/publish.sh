@@ -187,8 +187,9 @@ fi
 # them from a STALE copy redirects against the wrong release. A real publish needs:
 #   - meta.carried_from, and for a cold-start build ("cold-start") OPENTOME_COLD_START=1 here too;
 #   - otherwise CARRY_SHA256 = the sha256 of the release this one replaces, equal to the
-#     artifact's meta.carried_sha256. CI passes the sha of the file its "restore id carry" step
-#     downloaded (build/carry.sha256). LOCAL RULE: a workstation publish sets it by hand from the
+#     artifact's meta.carried_sha256. In CI the publish job passes the sha of the live release as it
+#     is at publish time (catalogue.yml "the live release"); the build job's dry run passes the sha of
+#     the carry it restored (build/carry.sha256). LOCAL RULE: a workstation publish sets it by hand from the
 #     live release's version.json (`sha256`); without it publish.sh refuses, so a build carried
 #     from a stale build/manga-metadata.sqlite can never replace the live one.
 # Same shape as above: the dry run says what is wrong, only a real publish refuses.

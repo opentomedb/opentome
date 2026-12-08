@@ -4,6 +4,12 @@
 # is public distribution, so it happens only when a human presses "Run workflow"
 # with publish = true (the maintainer's go-ahead, CLAUDE.md "Deploys").
 #
+# A publish builds nothing. It names a build-only run that somebody has read
+# (from_run) and the sha256 of that run's file as it was read, and the `publish`
+# job ships exactly that file. Until 2026-12-08 the publish dispatch built again
+# from the live sources, and a source edited between the two builds went out
+# unread. from_run without publish is a rehearsal: every check, nothing uploaded.
+#
 # Every step keys on the one before it: a rebuild that fails at any gate stops
 # the job, so the manifest, the upload and the publish never see a half-built or
 # stale artifact. Never add `if: always()` / `continue-on-error` to a step here --
@@ -11,17 +17,29 @@
 # A failed build is reported by its own job (report-failure), not by a step of this one.
 name: catalogue
 
+# A publish or a rehearsal says in its title which run's file it took and that file's sha256. The weekly
+# check finds the run that published the live release by it (export/release_check.py live_build_commit).
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.from_run != '' && format('{0} run {1} sha256 {2}', inputs.publish && 'publish' || 'rehearse publishing', inputs.from_run, inputs.sha256) || 'catalogue' }}
+
 on:
   schedule:
     - cron: '0 9 * * 0'          # Sunday 09:00 UTC — build + gates, never publish
   workflow_dispatch:
     inputs:
       publish:
-        description: 'Publish the artifact to the metadata release (the human gate)'
+        description: 'Publish the build named in from_run to the metadata release (the human gate; main only)'
         type: boolean
         default: false
+      from_run:
+        description: 'Run id of the build-only run that was read. With publish off: a rehearsal, nothing uploaded'
+        type: string
+        default: ''
+      sha256:
+        description: 'sha256 of that run''s manga-metadata.sqlite as it was read (a publish needs it)'
+        type: string
+        default: ''
       cold_start:
-        description: 'Build without the published artifact (first build only; ids are assigned cold)'
+        description: 'Build without the published artifact, or publish such a build (first build only; ids are assigned cold)'
         type: boolean
         default: false
 
@@ -34,6 +52,8 @@ concurrency: catalogue
 
 jobs:
   build:
+    # A publish or a rehearsal builds nothing: the publish job takes the named run's file.
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.from_run != '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -232,33 +252,21 @@ jobs:
             build/loc-report.json
             build/loc-netlog.tsv
             build/bnf-netlog.tsv
-      # The human gate. The PAT (not GITHUB_TOKEN) is what writes to the
-      # mangarr-metadata releases, so this workflow needs no write permission.
-      - name: publish
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
-        env:
-          GH_TOKEN: ${{ secrets.MANGARR_METADATA_TOKEN }}
-        run: CARRY_SHA256="$(cat build/carry.sha256 2>/dev/null || true)" PUBLISH=1 bash export/publish.sh
-      # Tell the Mangarr Discord server (#catalogue) what was published. The webhook URL is
-      # the DISCORD_CATALOGUE_WEBHOOK secret; the step is skipped when it is not set.
-      - name: announce on Discord
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && env.HOOK != '' }}
-        env:
-          HOOK: ${{ secrets.DISCORD_CATALOGUE_WEBHOOK }}
+      # On the run's page: what was built and how to publish exactly this file once it has been read.
+      # After the upload, so nothing here can keep a gated build from being stored.
+      - name: how to publish this build
         run: |
-          label=$(python3 -c "import json; print(json.load(open('build/version.json'))['gcd_dump'])")
-          series=$(sqlite3 build/manga-metadata.sqlite 'SELECT COUNT(*) FROM series')
-          volumes=$(sqlite3 build/manga-metadata.sqlite 'SELECT COUNT(*) FROM volumes')
-          body=$(python3 - "$label" "$series" "$volumes" <<'EOF'
-          import json, sys
-          label, series, volumes = sys.argv[1:4]
-          print(json.dumps({"username": "OpenTome", "embeds": [{
-              "title": f"Catalogue published: {label}", "color": 0x7a43b6,
-              "url": "https://github.com/opentomedb/mangarr-metadata/releases/tag/" + label,
-              "description": f"{int(series):,} series, {int(volumes):,} volumes.\nMangarr picks it up on its next daily check."}]}))
-          EOF
-          )
-          curl -sS -o /dev/null -w 'discord: %{http_code}\n' -A "OpenTome-CI/1.0" -H 'Content-Type: application/json' --data "$body" "$HOOK"
+          {
+            echo "### This build"
+            echo
+            echo "$(python3 export/notice.py words build/manga-metadata.sqlite). sha256 of manga-metadata.sqlite:"
+            echo
+            echo "    $(sha256sum build/manga-metadata.sqlite | cut -d' ' -f1)"
+            echo
+            echo "A publish ships a build that was read, and builds nothing. To publish this one (from main, at this commit):"
+            echo
+            echo "    gh workflow run catalogue.yml -R $GITHUB_REPOSITORY --ref main -f publish=true -f from_run=$GITHUB_RUN_ID -f sha256=<the sha256 above>"
+          } >> "$GITHUB_STEP_SUMMARY"
       # Saves the source cache, also when a gate after stage 3f failed: that run's LoC / BnF / DNB
       # fetches reach the next run instead of being re-requested from a gateway that throttled us.
       # Only once tier0/rebuild_all.sh wrote build/sources-complete.marker (after 3f, every library set
@@ -271,33 +279,116 @@ jobs:
           path: .cache
           key: opentome-cache-${{ github.run_id }}-${{ github.run_attempt }}
 
+  # The human gate. A publish ships the file of a build-only run that was read: nothing is built here, so
+  # nothing can change between the reading and the publishing. export/fetch_build.py refuses unless from_run
+  # is a finished, successful catalogue run on this very commit and its file is the sha256 that was read, and
+  # a real publish runs on main only. export/publish.sh then makes its own checks against the release as it
+  # is right now (CARRY_SHA256: a build made before somebody else's publish cannot replace that publish) and
+  # uploads. Without publish = true the same steps are a rehearsal: every check, no upload, no notice.
+  #
+  # The PAT (not GITHUB_TOKEN) is what writes to the mangarr-metadata releases, so this workflow needs no
+  # write permission; it is given to the one step that uploads. That step is named `publish` and no other
+  # step is: the weekly check looks for exactly that (export/release_check.py live_build_commit).
+  # export/test_catalogue_workflow.py holds these properties.
+  publish:
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.from_run != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read        # the named run and its artifact
+    env:
+      # docs/carried-ids.md: a cold-start build is published only with cold_start at publish time too
+      OPENTOME_COLD_START: ${{ inputs.cold_start && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Dispatch inputs reach the shell through the environment, never inside a command line, and
+      # every rule about them is in the script.
+      - name: the build that was read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_RUN: ${{ inputs.from_run }}
+          SHA256: ${{ inputs.sha256 }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+        run: python3 export/fetch_build.py --run="$FROM_RUN" --sha256="$SHA256" --publish="$PUBLISH_INPUT" --commit="$GITHUB_SHA" --ref="$GITHUB_REF" --out=build
+      # The release this publish replaces, as it is right now (anonymous: the release is public).
+      # A download that fails leaves CARRY_SHA256 unset, and publish.sh then refuses everything but a
+      # deliberate cold start.
+      - name: the live release
+        run: |
+          if curl -fsSL --retry 3 -m 300 -o "$RUNNER_TEMP/live.sqlite" \
+               https://github.com/opentomedb/mangarr-metadata/releases/download/metadata/manga-metadata.sqlite; then
+            echo "CARRY_SHA256=$(sha256sum "$RUNNER_TEMP/live.sqlite" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          else
+            echo "::warning::the live release could not be downloaded: without its sha256 only a cold-start build can be published"
+          fi
+      - name: publish
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ secrets.MANGARR_METADATA_TOKEN }}
+        run: PUBLISH=1 bash export/publish.sh
+      - name: rehearsal (every check, nothing uploaded)
+        if: ${{ !inputs.publish }}
+        run: |
+          REHEARSE=1 bash export/publish.sh
+          echo
+          echo "the notice a publish would post:"
+          python3 export/notice.py discord build/manga-metadata.sqlite
+      # Tell the Mangarr Discord server (#announcements) what was published. The webhook URL is the
+      # DISCORD_CATALOGUE_WEBHOOK secret; the step is skipped when it is not set. A notice that cannot be
+      # posted is a warning: the publish before it succeeded and must not read as failed.
+      - name: announce on Discord
+        if: ${{ inputs.publish && env.HOOK != '' }}
+        env:
+          HOOK: ${{ secrets.DISCORD_CATALOGUE_WEBHOOK }}
+        run: |
+          body=$(python3 export/notice.py discord build/manga-metadata.sqlite)
+          curl -sS -o /dev/null -w 'discord: %{http_code}\n' -A "OpenTome-CI/1.0" -H 'Content-Type: application/json' --data "$body" "$HOOK" \
+            || echo "::warning::the publish notice could not be posted to Discord"
+
   # A red build must be seen. The Sunday builds of 2026-10-25 and 2026-11-01 failed at a gate and
   # nobody noticed for two weeks: the published catalogue just stopped moving. This job only
   # reports -- it ships nothing and cannot turn a red run green. One line to a PRIVATE channel
-  # (the DISCORD_ALERT_WEBHOOK secret; skipped when it is not set), never the public catalogue
-  # channel the publish step announces in. A cancelled run is not a failure.
+  # (the DISCORD_ALERT_WEBHOOK secret; skipped when it is not set), never the public channel the
+  # publish job announces in. A cancelled run is not a failure. A publish or a rehearsal that is
+  # refused is reported the same way, by its own name: a publish can stop half way through its
+  # uploads, so its line never says that nothing changed.
   report-failure:
-    needs: build
+    needs: [build, publish]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: report the failed build
+      - name: report the failed run
         if: ${{ env.HOOK != '' }}
         env:
           HOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           EVENT: ${{ github.event_name }}
           PUBLISH: ${{ inputs.publish }}
+          FROM_RUN: ${{ inputs.from_run }}
         run: |
           body=$(python3 - <<'EOF'
           import json, os
-          kind = "weekly" if os.environ["EVENT"] == "schedule" else (
-              "publish" if os.environ.get("PUBLISH") == "true" else "build-only")
+          if os.environ.get("PUBLISH") == "true":
+              title = "Catalogue publish failed"
+              text = ("The publish run stopped, and its log says where. Refused before the upload: nothing "
+                      "changed. Stopped during the upload: the release may be half replaced, so look at it "
+                      "before anything else.")
+          elif os.environ.get("FROM_RUN"):
+              title = "Catalogue publish rehearsal failed"
+              text = ("A rehearsal uploads nothing, so the catalogue stays as it was. The run's log names "
+                      "what a real publish would have been refused for.")
+          else:
+              title = "Catalogue build failed (%s run)" % (
+                  "weekly" if os.environ["EVENT"] == "schedule" else "build-only")
+              text = ("A build that stops at a gate publishes nothing, so the catalogue stays as it was. "
+                      "The run's log names the stage or rule it stopped at.")
           print(json.dumps({"username": "OpenTome", "embeds": [{
-              "title": "Catalogue build failed (%s run)" % kind, "color": 0xc0392b, "url": os.environ["RUN_URL"],
-              "description": "A build that stops at a gate publishes nothing, so the catalogue stays as "
-                             "it was. The run's log names the stage or rule it stopped at."}]}))
+              "title": title, "color": 0xc0392b, "url": os.environ["RUN_URL"], "description": text}]}))
           EOF
           )
           curl -sS -o /dev/null -w 'discord: %{http_code}\n' -A "OpenTome-CI/1.0" -H 'Content-Type: application/json' --data "$body" "$HOOK"
@@ -311,7 +402,7 @@ jobs:
   # continue-on-error keeps a broken check from turning a Sunday red (report-failure watches the build only).
   release-check:
     needs: build
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.from_run != '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true

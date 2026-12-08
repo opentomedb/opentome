@@ -48,9 +48,12 @@ later; without it the commercial subset can never be reconstructed.
 
 ## Deploys
 
-Publishing is the `catalogue` workflow's `publish=true` dispatch — a human gate. Anything
-public beyond that (a new release channel, a dataset elsewhere, a site change that ships
-data) needs the maintainer's explicit go-ahead first.
+Publishing is the `catalogue` workflow's `publish=true` dispatch — a human gate. It builds
+nothing: it names the build-only run that was read (`from_run`) and that run's file as it was
+read (`sha256`), and ships exactly that file, from main, at the commit that built it. A
+build-only run's page shows both values. `from_run` without `publish` is a rehearsal: every
+check, nothing uploaded. Anything public beyond that (a new release channel, a dataset
+elsewhere, a site change that ships data) needs the maintainer's explicit go-ahead first.
 
 ## Handoff
 
