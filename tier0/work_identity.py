@@ -67,6 +67,21 @@ def published_works(carry):
         db.close()
 
 
+def pinned_works(carry, excluded=None):
+    """{work id: lines} of the works whose id a class must keep: the published ones (published_works), and every
+    work corrections/excluded.json names, at no lines unless the carry still has it. An excluded work ships no
+    line, so the build after its exclusion found nothing published under its id, keyed its class by the smallest
+    member again and stopped on a stale exclusion (The Life and Times of Scrooge McDuck, 2026-12-07)."""
+    if excluded is None:
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tier2"))
+        import corrections
+        excluded = corrections.load_exclusions() + sorted(corrections.load_kept_lines())
+    out = published_works(carry)
+    for w in excluded:
+        out.setdefault(w, 0)
+    return out
+
+
 def langlinks(lang, titles, batch=50, verbose=True):
     """{title: {lang: title}} for the requested languages. One answer holds at most 500 links for its whole
     batch; the rest come under its `continue` token, which is followed to the end (2026-12-07: unfollowed, the
@@ -236,7 +251,7 @@ def classify(corpus, links_by_lang, published=None):
         for m in members:
             result[m] = {"canonical": canon, "titles": titles}
     if published:
-        print("  %d works keep a published id their smallest key would have changed; %d classes join "
+        print("  %d works keep a published (or excluded) id their smallest key would have changed; %d classes join "
               "published works" % (kept, joined), flush=True)
     return result
 
@@ -250,7 +265,7 @@ def build(corpus_path=None, out_path=None, carry=None):
         arts = corpus.get(lang, [])
         print("  resolving %s (%d articles)…" % (lang, len(arts)), flush=True)
         links_by_lang[lang] = langlinks(lang, arts)
-    result = classify(corpus, links_by_lang, published_works(carry))
+    result = classify(corpus, links_by_lang, pinned_works(carry))
     json.dump(result, open(out_path, "w"), ensure_ascii=False)
     print("  wrote %s (%d keys)" % (out_path, len(result)), flush=True)
     return result

@@ -183,6 +183,44 @@ with tempfile.TemporaryDirectory() as d:
     eq("published works and their line counts", W.published_works(art), {"w_a": 2, "w_b": 1})
     eq("no carry: nothing published", (W.published_works(None), W.published_works(os.path.join(d, "absent"))), ({}, {}))
 
+# 12. A work an exclusion removed keeps the id its exclusion names (2026-12-07). Once the exclusion is published
+#     the work has no line in the carried artifact, so nothing pinned its key: the class fell back to its smallest
+#     member, the work came back under another id and the exclusion went stale -- the build after the one that
+#     excluded "The Life and Times of Scrooge McDuck" stopped on it.
+corpus = {"en": ["Kuro Renamed"], "fr": []}
+links = {"en": {"Kuro Renamed": {"de": "Kuro Umbenannt", "ja": "クロ改"}}, "fr": {}}
+gone = W.work_id("en:Kuro Renamed")
+eq("pinned works: the published ones, and each excluded work at no lines",
+   W.pinned_works(None, excluded=[gone, "w_other"]), {gone: 0, "w_other": 0})
+eq("an excluded work keeps the key its id was made from",
+   canon(W.classify(corpus, links, published=W.pinned_works(None, excluded=[gone])), "de:Kuro Umbenannt"), "en:Kuro Renamed")
+with tempfile.TemporaryDirectory() as d:
+    art = os.path.join(d, "carry.sqlite")
+    db = sqlite3.connect(art)
+    db.execute("CREATE TABLE series (tome_id TEXT, tome_work_id TEXT)")
+    db.executemany("INSERT INTO series VALUES (?,?)", [("rl_1", "w_a"), ("rl_2", "w_a"), ("rl_3", "w_b")])
+    db.commit()
+    db.close()
+    eq("pinned works: a work the carry still has keeps its line count (an exclusion that keeps a line)",
+       W.pinned_works(art, excluded=["w_b", "w_x"]), {"w_a": 2, "w_b": 1, "w_x": 0})
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tier2"))
+    import corrections as corr
+    was = corr.DIR
+    corr.DIR = d
+    json.dump([{"work": "w_x", "source_url": "https://example.org/x", "checked": "2026-12-07"},
+               {"work": "w_k", "keep_lines": ["rl_k"], "source_url": "https://example.org/k", "checked": "2026-12-07"}],
+              open(os.path.join(d, "excluded.json"), "w"))
+    eq("pinned works: read from corrections/excluded.json, whole works and works reduced to kept lines alike",
+       W.pinned_works(art), {"w_a": 2, "w_b": 1, "w_x": 0, "w_k": 0})
+    corr.DIR = was
+# a class that holds an excluded id AND a work that still ships: the shipping work keeps the class (the exclusion
+# then names a work that is gone, and stage 5b says so -- a person looks)
+corpus = {"en": ["List of Kuro Twin chapters"], "fr": ["Kuro Jumeau"]}
+links = {"en": {"List of Kuro Twin chapters": {"fr": "Kuro Jumeau"}}, "fr": {"Kuro Jumeau": {"en": "Kuro Twin"}}}
+a, b = W.work_id("en:List of Kuro Twin chapters"), W.work_id("fr:Kuro Jumeau")
+eq("a work that ships outranks an excluded id of the same class",
+   canon(W.classify(corpus, links, published={a: 0, b: 1}), "en:List of Kuro Twin chapters"), "fr:Kuro Jumeau")
+
 if FAILS:
     print("FAILED:", FAILS)
     sys.exit(1)
