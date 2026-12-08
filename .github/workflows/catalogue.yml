@@ -75,7 +75,10 @@ jobs:
       # source refresh windows below, one more recurring cost: Open Library per-ISBN negatives refresh every
       # OL_NEG_REFRESH_DAYS (60, tier1/enrich_more.py) days by mtime, so once they age
       # past that window a build re-requests them -- ~77 requests on today's 3,833
-      # negatives (ceil(3833/50)), first wave ~2026-11-26.
+      # negatives (ceil(3833/50)), first wave ~2026-11-26. And the Japanese registry (openBD), kept by ISBN
+      # in .cache/openbd.sqlite since 2026-12-08: an ISBN it did not hold, or held undated, is asked again
+      # every OPENBD_REFRESH_DAYS (14, tier1/verify.py) -- ~110 requests on today's ~8,700 such ISBNs, once
+      # per window. The first build with that store asks every Japanese ISBN once (~760 requests, ~7 min).
       - uses: actions/cache/restore@v4
         id: cache
         with:

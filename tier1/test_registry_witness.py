@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tier1/registry_witness.py -- Japan's book registry as a witness against an article's ISBN (2026-12-08).
 Run: python3 tier1/test_registry_witness.py     (no network, invented series only)"""
-import os, sqlite3, sys
+import os, sqlite3, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import registry_witness as W
@@ -340,11 +340,16 @@ eq("confirm: ... or once the row is no longer refuted", (W.confirm(db, fetch, ve
 
 # ---- inside the enrichment ---------------------------------------------------------------------------------
 asked = []
-def fake_fetch(url, interval=0.35, retries=3, fresh=False):
+def fake_fetch(url, interval=0.35, retries=3, fresh=False, cache=True):
     asked.append(url)
     return [({"summary": dict(RECORDS[i], isbn=i)} if RECORDS.get(i) else None) for i in url.split("isbn=")[1].split(",")]
 V._fetch = fake_fetch
 E._fetch = fake_fetch
+def empty_cache():
+    """A cache with no answer of the registry's in it (they are kept by ISBN: tier1/test_registry_store.py)."""
+    V.CACHE = tempfile.mkdtemp(prefix="registry-witness-")
+    del asked[:]
+empty_cache()
 
 db = library()
 n, ins = E.enrich_openbd(db)
@@ -368,13 +373,12 @@ RECORDS[I(4)] = OWN4
 db = library()
 isbn_claim(db, "v_rl_quest_4", I(104), via="en")
 isbn_claim(db, "v_rl_quest_4", I(4), via="fr")
-del asked[:]
+empty_cache()
 E.enrich_openbd(db)
 eq("enrich_openbd: the enrichment refutes and stops there -- one request, nothing confirmed (the pass before resolve does that)",
    (len(asked), [c[0] for c in claims(db)], confirmed(db)), (1, ["v_rl_quest_4", "v_rl_quest_6"], []))
 
 # ---- the pass, as the build runs it: python3 tier1/registry_witness.py DB ------------------------------------
-import tempfile
 path = os.path.join(tempfile.mkdtemp(), "t.db")
 disk = sqlite3.connect(path)
 db.backup(disk)
@@ -387,10 +391,11 @@ eq("the pass: it asks the registry about the other ISBN through the project's cl
 eq("the pass: no date of the registry's is claimed for the row", [v for v in dated(disk) if v == "v_rl_quest_4"], [])
 disk.close()
 
-# The registry does not answer (an outage; the request is new, so the cache has nothing). Carrying on would
-# ship those rows without the ISBN an article gives them, and say nothing: the pass stops the build instead.
+# The registry does not answer (an outage; the ISBN was never asked, so the cache has nothing). Carrying on
+# would ship those rows without the ISBN an article gives them, and say nothing: the pass stops the build instead.
 failed = []
-V._fetch = lambda url, interval=0.35, retries=3, fresh=False: {"_error": "timed out"}
+empty_cache()
+V._fetch = lambda url, interval=0.35, retries=3, fresh=False, cache=True: {"_error": "timed out"}
 eq("openbd_records: an unanswered request is skipped as before, and named when the caller asks",
    (V.openbd_records([I(4), I(5)]), V.openbd_records([I(4), I(5)], failed=failed), failed), ({}, {}, [I(4), I(5)]))
 disk = sqlite3.connect(path)

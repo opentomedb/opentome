@@ -60,7 +60,13 @@ def enrich_openbd(db, limit=None):
                 (entity,entity_id,field,value,source,source_url,licence,retrieved_at)
                 VALUES('volume',?,?,?,'openbd',?,?,?)"""
     ins = 0
-    records = openbd_records(sorted(by_isbn))
+    stats, failed = {}, []
+    records = openbd_records(sorted(by_isbn), failed=failed, stats=stats)
+    print("  registry: %s ISBNs, %s asked in %s request(s)%s" % (
+        format(stats["isbns"], ","), format(stats["asked"], ","), format(stats["requests"], ","),
+        "" if not stats["unanswered"] else "; %s got no answer and have none kept (asked again by the next build)"
+        % format(len(failed), ",") if failed else "; %s got no answer, their last one serves" % format(stats["unanswered"], ",")),
+        flush=True)
     registry_witness.refute(db, records)
     refuted = {vid for (vid,) in db.execute("SELECT entity_id FROM claim WHERE entity='volume' AND field='isbn_refuted'")}
     for isbn, summary in records.items():

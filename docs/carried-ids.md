@@ -90,6 +90,12 @@ a new URL — 363 of 755 batch URLs uncached — and, offline, 42,981 openBD dat
 (`release_date_type` moved on 42,464 volumes). With network it would have been a ~360-request
 burst. After the enrichment the batches see the same ISBN set.
 
+Since 2026-12-08 that reason is gone: the registry's answers are kept by ISBN
+(`tier1/verify.py`, `.cache/openbd.sqlite`), so an ISBN that leaves or arrives moves nothing else.
+The batch cache had a second fault this section did not know: a batch that came round again was
+served its old answer, as old as the cache, and records the registry had gained since were missing
+from that build (70 date types in the release of that day). The order of the stages stays as it is.
+
 ## 7b. Redirects
 
 1. The carry's own `id_redirect` rows are re-read (stage 3e already re-reads them too), so a

@@ -182,6 +182,39 @@ def test_covers_run_swaps_the_claim_url():
     assert row == ("https://covers.openlibrary.org/b/id/14827114-L.jpg", "openlibrary")
 
 
+def test_the_registrys_cover_is_its_own_answer_for_the_isbn():
+    """A request block cached months ago does not decide a cover once the registry was asked about the ISBN
+    itself (tier1/verify.py keeps its answers by ISBN since 2026-12-08)."""
+    import json
+    import covers as C, verify as V
+    flat = tempfile.mkdtemp(prefix="registry-covers-")
+    C.CACHE = V.CACHE = flat
+    block = [{"summary": {"isbn": "9784000000017", "cover": "https://cover.openbd.jp/old.jpg"}},
+             {"summary": {"isbn": "9784000000024", "cover": "https://cover.openbd.jp/cover-gone.jpg"}},
+             {"summary": {"isbn": "9784000000031", "cover": "https://cover.openbd.jp/never-asked.jpg"}},
+             {"summary": {"isbn": "9784000000048", "cover": "https://cover.openbd.jp/record-gone.jpg"}}]
+    with open(os.path.join(flat, "block.json"), "w") as f:
+        json.dump(block, f)
+    with open(os.path.join(flat, "ol.json"), "w") as f:
+        json.dump({"ISBN:9781974714773": {"cover": {"large": "https://covers.openlibrary.org/b/id/7-L.jpg"}}}, f)
+    now = {"9784000000017": {"cover": "https://cover.openbd.jp/new.jpg"}, "9784000000024": {"cover": ""},
+           "9784000000048": None, "9784000000055": {"cover": "https://cover.openbd.jp/only-new.jpg"},
+           "9781974714773": {"cover": "https://cover.openbd.jp/not-over-open-library.jpg"}}
+    saved = V._fetch
+    V._fetch = lambda url, interval=0.35, retries=3, fresh=False, cache=True: [
+        ({"summary": dict(now[i], isbn=i)} if now[i] else None) for i in url.split("isbn=")[1].split(",")]
+    try:
+        V.openbd_records(sorted(now))
+    finally:
+        V._fetch = saved
+    assert C.covers_from_cache(verbose=False) == {
+        "9784000000017": ("https://cover.openbd.jp/new.jpg", "openbd"),            # not the old block's
+        "9784000000031": ("https://cover.openbd.jp/never-asked.jpg", "openbd"),    # never asked by ISBN: the block serves
+        "9784000000055": ("https://cover.openbd.jp/only-new.jpg", "openbd"),
+        "9781974714773": ("https://covers.openlibrary.org/b/id/7-L.jpg", "openlibrary")}
+    # 9784000000024: the record has no cover now; 9784000000048: the registry holds no record now
+
+
 # ── the review's fix pass (2026-11-29) ───────────────────────────────────────────────────────────
 
 def test_fetch_stops_after_consecutive_throttles():

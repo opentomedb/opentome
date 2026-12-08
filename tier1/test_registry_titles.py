@@ -2,7 +2,7 @@
 
     python3 tier1/test_registry_titles.py
 """
-import json, os, sqlite3, sys
+import json, os, sqlite3, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -21,10 +21,15 @@ BOOKS = {"9784000000017": {"title": "カンテラ港 1", "series": "ランタン
          "9784000000031": {"title": "カンテラ港 3", "pubdate": ""},                    # in the registry, undated
          "9784000000048": None}                                                        # not in the registry
 asked = []
-def fake_fetch(url, interval=0.35, retries=3, fresh=False):
+def fake_fetch(url, interval=0.35, retries=3, fresh=False, cache=True):
     asked.append(url)
     return [({"summary": dict(BOOKS[i], isbn=i)} if BOOKS.get(i) else None) for i in url.split("isbn=")[1].split(",")]
 V._fetch = fake_fetch
+def empty_cache():
+    """A cache with no answer of the registry's in it (they are kept by ISBN: tier1/test_registry_store.py)."""
+    V.CACHE = tempfile.mkdtemp(prefix="registry-titles-")
+    del asked[:]
+empty_cache()
 
 isbns = sorted(BOOKS)
 eq("openbd_records: the summary of every ISBN the registry holds",
@@ -34,11 +39,12 @@ eq("openbd_records: one request for the batch, the same address openbd_batch alw
    asked, ["https://api.openbd.jp/v1/get?isbn=" + ",".join(isbns)])
 del asked[:]
 eq("openbd_batch: the dates, as before", V.openbd_batch(isbns), {"9784000000017": "2014-03-17", "9784000000024": "2014-07"})
-eq("openbd_batch: the same one request", asked, ["https://api.openbd.jp/v1/get?isbn=" + ",".join(isbns)])
-del asked[:]
+eq("openbd_batch: no request this time, the answers are kept", asked, [])
+empty_cache()
 V.openbd_records(isbns, size=3)
 eq("openbd_records: batches of the size given", [u.count(",") + 1 for u in asked], [3, 1])
-V._fetch = lambda url, interval=0.35, retries=3, fresh=False: {"_error": "offline"}
+empty_cache()
+V._fetch = lambda url, interval=0.35, retries=3, fresh=False, cache=True: {"_error": "offline"}
 eq("openbd_records: a failed request gives nothing, without raising", V.openbd_records(isbns), {})
 V._fetch = fake_fetch
 
@@ -59,7 +65,7 @@ def catalogue():
     return db
 
 db = catalogue()
-del asked[:]
+empty_cache()
 n, ins = E.enrich_openbd(db)
 titles = lambda: sorted((vid, json.loads(val), src, lic, url) for vid, val, src, lic, url in db.execute(
     "SELECT entity_id, value, source, licence, source_url FROM claim WHERE field='registry_title'"))
@@ -83,6 +89,21 @@ db = catalogue()
 db.execute("DELETE FROM volume WHERE release_line_id IN ('rl_b', 'rl_fr')")
 E.enrich_openbd(db)
 eq("enrich_openbd: no title is kept for an ISBN only one line carries", titles(), [])
+
+# ---- what the build log says about the registry --------------------------------------------------------------
+import contextlib, io
+def said(fetch):
+    empty_cache()
+    V._fetch = fetch
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        E.enrich_openbd(catalogue())
+    V._fetch = fake_fetch
+    return out.getvalue()
+eq("enrich_openbd: says how much it asked", "registry: 4 ISBNs, 4 asked in 1 request(s)" in said(fake_fetch), True)
+silent = said(lambda url, interval=0.35, retries=3, fresh=False, cache=True: {"_error": "offline"})
+eq("enrich_openbd: an ISBN the registry never answered about is said out loud, not skipped in silence",
+   "4 got no answer and have none kept" in silent, True)
 
 print("\n%d FAILED: %s" % (len(FAILS), FAILS) if FAILS else "\nall registry title tests passed")
 sys.exit(1 if FAILS else 0)

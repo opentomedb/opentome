@@ -42,7 +42,10 @@ def covers_from_cache(verbose=True):
     Library ISBN prefers its per-ISBN entry (tier1/enrich_more.ol_entry) when one exists --
     deterministic, since ol_adopt ranks conflicting cached variants instead of picking by
     glob/filesystem order -- and falls back to today's raw-batch scan (first cached batch
-    encountered wins) only for an ISBN ol_adopt has never derived an entry for."""
+    encountered wins) only for an ISBN ol_adopt has never derived an entry for. The registry's
+    cover for an ISBN it was asked about is its own answer for that ISBN (tier1/verify.py keeps
+    them by ISBN), or none when that answer has no cover; a request block cached before
+    2026-12-08 serves only the ISBNs never asked that way."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import enrich_more as _EM
     out, files = {}, 0
@@ -74,6 +77,13 @@ def covers_from_cache(verbose=True):
                 isbn, url = s.get("isbn"), s.get("cover")
                 if isbn and url and isbn not in out:
                     out[isbn] = (url, "openbd")
+    for isbn, url in _EM._V.openbd_covers().items():
+        if out.get(isbn, (None, "openbd"))[1] != "openbd":
+            continue                               # an Open Library cover is not displaced
+        if url:
+            out[isbn] = (url, "openbd")
+        else:
+            out.pop(isbn, None)
     if verbose:
         by = {}
         for _, src in out.values():

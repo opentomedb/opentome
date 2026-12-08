@@ -248,7 +248,7 @@ def confirm(db, fetch=None, verbose=True):
 def main(argv):
     """python3 tier1/registry_witness.py DB -- the confirmation pass, asking through the project's cached client.
     Exit 1 when the registry did not answer: carrying on would ship those rows without the ISBN an article gives
-    them and say nothing (the request is cached once answered, so this can only happen when the rows changed)."""
+    them and say nothing (an answer is kept by ISBN once given, so this can only happen for an ISBN never answered)."""
     import sqlite3
     import verify
     if len(argv) != 1:

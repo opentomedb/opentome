@@ -186,6 +186,7 @@ suite "carried ids" tier0/test_carried_ids.py
 suite "cover uploads" tier1/test_cover_uploads.py
 suite "bnf witness" tier1/test_bnf_witness.py
 suite "registry titles" tier1/test_registry_titles.py
+suite "registry store" tier1/test_registry_store.py
 suite "registry witness" tier1/test_registry_witness.py
 suite "comic medium" tier0/test_comic_medium.py
 suite krcn        tier0/test_krcn.py
