@@ -750,6 +750,10 @@ def export(src_path, out_path, carry_ids_from=None):
         official_titles.setdefault((wid, lang), []).append(title)
     dnb_line_name = dict(src.execute("""SELECT entity_id, value FROM claim WHERE entity='release_line'
                                         AND field='line_name' AND source='dnb' ORDER BY rowid"""))
+    # A name set by hand (corrections/lines.json, a name override) replaces the library's series name as the
+    # German title too: three lines named after a publisher's series kept it as their display name (2026-12-07).
+    dnb_line_name.update(src.execute("""SELECT entity_id, value FROM claim WHERE entity='release_line'
+                                        AND field='line_name' AND source='correction' ORDER BY rowid"""))
     bnf_line_name = dict(src.execute("""SELECT entity_id, value FROM claim WHERE entity='release_line'
                                         AND field='line_name' AND source='bnf' ORDER BY rowid"""))
 

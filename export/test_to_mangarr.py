@@ -508,6 +508,11 @@ def run():
     eq("FR line: local_name from the fr official title", got["rl_fr"][1], "L'Attaque des Titans")
     eq("DE line: local_name from the DNB line name", got["rl_de"][1], "Angriff der Titanen")
     eq("EN line: country EN, no local_name", got["rl_en"], ("EN", None))
+    # 2026-12-07: three German lines named by hand (Bibimtoon, Fünfzehn Schnüre Käsch, Kaikan phrase: special)
+    # kept the library's series name as their German display name.
+    got = fixture_local_names(hand_set_de="Der Zaunkönig")
+    eq("DE line named by hand: the display name is the hand-set name, not the library's", got["rl_de"][1], "Der Zaunkönig")
+    eq("DE line named by hand: the FR line beside it is untouched", got["rl_fr"][1], "L'Attaque des Titans")
 
     # ---- series_alias.language / kind (2026-09-24, Preferred Edition v0 b) ------------
     tags = fixture_alias_tags()
@@ -1374,9 +1379,10 @@ def fixture_export_fixes():
     return x
 
 
-def fixture_local_names():
+def fixture_local_names(hand_set_de=None):
     """One work with an EN, a FR and a DE line; a fr official work title and a DNB line
-    name. Returns {tome_id: (country, local_name)}."""
+    name. hand_set_de: a name override (corrections/lines.json) on the DE line, as stage 5b writes it.
+    Returns {tome_id: (country, local_name)}."""
     tmp = tempfile.mkdtemp(prefix="opentome-localname-")
     src_path, out_path = (os.path.join(tmp, n) for n in ("pipeline.db", "artifact.sqlite"))
     db = sqlite3.connect(src_path)
@@ -1391,6 +1397,10 @@ def fixture_local_names():
     db.execute("INSERT INTO work_title(work_id,language,title,kind) VALUES('w_aot','fr','Liste des chapitres de L''Attaque des Titans','official')")
     db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at)
                   VALUES('release_line','rl_de','line_name','Angriff der Titanen','dnb','https://d-nb.info/1','cc0','x')""")
+    if hand_set_de:
+        db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at)
+                      VALUES('release_line','rl_de','line_name',?,'correction','https://d-nb.info/2','open','x')""",
+                   (hand_set_de,))
     db.commit(); db.close()
     real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-")
     try:
