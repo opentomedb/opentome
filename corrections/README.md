@@ -297,10 +297,13 @@ that a heading the article gains later ("Volume 13") goes without a new entry
 until it is listed, so use it only where everything else in the article is
 out of scope. A kept line that is not a line of the work is a stale
 correction and stops the build (a kept line is keyed on its name: when the
-article renames the heading, the id changes and the entry has to follow).
-The artifact records these entries in `meta.excluded_kept_lines`
-(`{work: [line]}`), which is how the ids gate knows the lost lines were
-retired on purpose. No line can be added to such a work by `lines.json`.
+article renames the heading, the id changes and the entry has to follow --
+`--check` accepts a kept line the published artifact does not have yet, and
+says so; the published line's ids are then redirected to the renamed line
+like any renamed line's). Stage 5b records the lines an entry removed and
+the artifact carries the list (`meta.excluded_removed_lines`): the ids gate
+passes over exactly those, and nothing else of the work. No line can be
+added to such a work by `lines.json`.
 
 An exclusion strands every other correction keyed on the work. An entry in
 `aliases.json`, `anilist.json`, `volumes.json` or `lines.json` that names the

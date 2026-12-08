@@ -497,6 +497,18 @@ def _precision(value):
     return "day" if len(value) == 10 else "month" if len(value) == 7 else "year"
 
 
+REMOVED_LINES_KEY = "corrections:removed_lines"      # catalogue meta: the lines keep_lines entries removed this build
+
+
+def removed_lines(db):
+    """-> {line id} the excluded.json entries with `keep_lines` removed from this build's catalogue (stage 5b)."""
+    try:
+        row = db.execute("SELECT value FROM meta WHERE key=?", (REMOVED_LINES_KEY,)).fetchone()
+    except sqlite3.OperationalError:
+        return set()
+    return set(json.loads(row[0])) if row else set()
+
+
 def apply_exclusions(db, entries=None, verbose=True):
     """Remove a whole work the catalogue should not carry at all (corrections/
     excluded.json). The case: 'The Walking Dead (comic book)' entered through a
@@ -520,10 +532,13 @@ def apply_exclusions(db, entries=None, verbose=True):
     'Rick and Morty (comics)' is an American comic series whose article also
     lists one manga (2026-12-07). Keyed on what stays, so a heading the article
     gains later ("Volume 13") goes without a new entry. A kept line that is not
-    a line of the work is a STALE CORRECTION."""
+    a line of the work is a STALE CORRECTION. The lines such an entry removes
+    are recorded in meta `corrections:removed_lines`: stage 7b retires exactly
+    those ids without a redirect, and no other id of the work."""
     c = db.cursor()
     entries = _read("excluded.json") if entries is None else entries
     n = reduced = lines_removed = 0
+    removed = []
     for i, e in enumerate(entries):
         _require(e, EXCLUDED_KEYS, "excluded.json", i)
         wid, keep = e["work"], _kept_lines(e, i)
@@ -541,6 +556,7 @@ def apply_exclusions(db, entries=None, verbose=True):
             line_ids = [r for r in line_ids if r not in keep]
             reduced += 1
             lines_removed += len(line_ids)
+            removed += line_ids
         vol_ids = []
         if line_ids:
             qs = ",".join("?" * len(line_ids))
@@ -570,6 +586,10 @@ def apply_exclusions(db, entries=None, verbose=True):
         c.execute("DELETE FROM chapter WHERE work_id=?", (wid,))
         c.execute("DELETE FROM work_relation WHERE from_work_id=? OR to_work_id=?", (wid, wid))
         c.execute("DELETE FROM work WHERE id=?", (wid,))
+    if reduced:
+        before = c.execute("SELECT value FROM meta WHERE key=?", (REMOVED_LINES_KEY,)).fetchone()
+        c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)",
+                  (REMOVED_LINES_KEY, json.dumps(sorted(set(json.loads(before[0]) if before else []) | set(removed)))))
     db.commit()
     if verbose:
         print("  excluded works removed             %8s" % format(n - reduced, ","))
@@ -1630,7 +1650,14 @@ def check(directory=DIR, artifact=None):
             if not exists("SELECT 1 FROM series WHERE tome_work_id=?", work):
                 stale.append(("excluded.json", i, "work %s" % work))
             for line in keep:
-                if db.execute("SELECT 1 FROM series WHERE tome_id=? AND tome_work_id=?", (line, work)).fetchone() is None:
+                at = db.execute("SELECT tome_work_id FROM series WHERE tome_id=?", (line,)).fetchone()
+                if at is None:
+                    # a kept line is keyed on its heading: renamed, it has a new id that cannot be published before
+                    # the entry names it (stage 5b stops on the old one). A wrong id stops the build there, loudly.
+                    print("  note  excluded.json[%d]: kept line %s is not in the published artifact (a renamed heading "
+                          "has a new id until the next publish); the build stops at stage 5b if work %s has no such line"
+                          % (i, line, work))
+                elif at[0] != work:
                     stale.append(("excluded.json", i, "kept line %s of work %s" % (line, work)))
             reduced[work] = keep
         elif work not in excluded_recorded and not exists("SELECT 1 FROM series WHERE tome_work_id=?", work):

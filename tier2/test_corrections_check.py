@@ -835,6 +835,14 @@ class CheckTests(unittest.TestCase):
         code, out = self.check(self.excluded(self.KEEP))
         self.assertEqual(code, 0, out)
 
+    def test_keep_lines_a_line_not_published_yet_is_accepted_with_a_note(self):
+        # the article renamed the kept heading: the line has a new id, which cannot be published before the entry
+        # names it (the build stops on the old one) -- so the check may not refuse it (review 2026-12-08)
+        code, out = self.check(self.excluded(dict(self.KEEP, keep_lines=["rl_999999999999"])))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("STALE CORRECTION", out)
+        self.assertIn("excluded.json[0]: kept line rl_999999999999 is not in the published artifact", out)
+
     def test_keep_lines_a_line_of_another_work_is_stale(self):
         code, out = self.check(self.excluded(dict(self.KEEP, keep_lines=["rl_aaaaaaaaaaaa", "rl_cccccccccccc"])))
         self.assertEqual(code, 1)

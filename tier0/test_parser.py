@@ -1278,9 +1278,16 @@ eq("keep_lines: the kept line's volume, composition and claims are untouched",
    (cdb.execute("SELECT COUNT(*) FROM volume WHERE id='v_k2'").fetchone()[0],
     cdb.execute("SELECT COUNT(*) FROM composition WHERE volume_id='v_k2'").fetchone()[0],
     cdb.execute("SELECT COUNT(*) FROM claim WHERE entity_id IN ('v_k2','rl_k2')").fetchone()[0]), (1, 1, 2))
+# what it removed is on record for the ids stage (tier0/carried_ids.py redirects): a published id of the work that is
+# NOT on this list was not retired by the entry -- a kept line the article renamed is under a new id and needs its
+# redirect (review 2026-12-08: "every line that is not kept" passed the old kept line's ids over without a row)
+import json, tempfile as _tf
+_removed = lambda: json.loads((cdb.execute("SELECT value FROM meta WHERE key='corrections:removed_lines'").fetchone() or ["null"])[0])
+eq("keep_lines: the lines the entry removed are on record (a whole excluded work's are not: its id is the record)",
+   _removed(), ["rl_k1", "rl_k3"])
 eq("keep_lines: applied again (a rebuilt work with nothing else to lose) is no error",
    corr.apply_exclusions(cdb, entries=[KEEP], verbose=False), 1)
-import json, tempfile as _tf
+eq("keep_lines: ... and the record of what was removed stands", _removed(), ["rl_k1", "rl_k3"])
 _xd = _tf.mkdtemp(prefix="opentome-excl-")
 with open(os.path.join(_xd, "excluded.json"), "w", encoding="utf8") as _f:
     json.dump([EXCLUSION[0], KEEP], _f)

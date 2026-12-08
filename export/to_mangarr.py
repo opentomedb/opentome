@@ -43,7 +43,7 @@ sys.path.insert(0, os.path.join(ROOT, "tier0"))
 sys.path.insert(0, os.path.join(ROOT, "tier2"))
 from build_corpus import work_title, FR_LIST_ARTICLE, CONTRACTED_ARTICLE
 from release_lines import GENERIC, HELD
-from corrections import load_aliases, load_alias_removals, load_exclusions, load_kept_lines, NO_COVER
+from corrections import load_aliases, load_alias_removals, load_exclusions, removed_lines, NO_COVER
 from line_status import line_status
 sys.path.insert(0, os.path.join(ROOT, "export"))
 from display_names import plan_names, lookup_holds, _family, DISAMBIG
@@ -1596,8 +1596,9 @@ def export(src_path, out_path, carry_ids_from=None):
         # after a publish actually removes it from `series` (see corrections/
         # README.md, "excluded.json") instead of reporting it stale forever.
         ("excluded_works", json.dumps(load_exclusions())),
-        # ... and the works an entry reduces to their kept lines: {work: [line]} (the ids gate exempts the rest)
-        ("excluded_kept_lines", json.dumps(load_kept_lines(), sort_keys=True)),
+        # ... and the lines a keep_lines entry took out of its work in this build (stage 5b's record): the ids gate
+        # exempts exactly these, so a kept line that left under a new name still needs its redirect
+        ("excluded_removed_lines", json.dumps(sorted(removed_lines(src)))),
         # The Japanese main lines whose local_name is the work's infobox title (no Japanese article names them):
         # a name to show. export/resolve_anilist.py searches a line by its native title and leaves these out.
         ("local_name_from_infobox", json.dumps(sorted(infobox_named))),
