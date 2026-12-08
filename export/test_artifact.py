@@ -1598,6 +1598,30 @@ ALIAS_LOSS_OK.update({
 ALIAS_LOSS_OK.update({
     ("rl_2d5afbe36c9c", a): "4 Cut Hero: a name of the publisher's article, not of the series (corrections/aliases.json)"
     for a in ("Lezhin", "Lezhin Comics", "レジンコミックス")})
+# List-article titles (2026-12-08, tier0/build_corpus.py work_title): three French list titles were cut in the wrong
+# place and the stump shipped as an official title of the work on every one of its lines -- "Liste des volumes
+# dérivés de One Piece" as "dérivés de One Piece", "Liste des chapitres et épisodes de Love Hina" / "... de Zero
+# no tsukaima" as "et épisodes de ...", and "Liste des light novel de L'Odyssée de Kino" whole. They reduce to the
+# work's title now ("One Piece", "Love Hina", "Zero no tsukaima", "L'Odyssée de Kino", each a row these lines
+# carry), so the stump and its normalize() form are gone from the 17 lines that had them. None was a title of
+# anything; each pair read on the build.
+ALIAS_LOSS_OK.update({
+    (t, a): "list-article titles: a wrongly cut French list title, never a title of the work; the work's title is the row now"
+    for lines_, aliases_ in (
+        (("rl_17f8f8585974", "rl_2a68c7e026fc", "rl_2d16d2001a3a", "rl_748142438bbf", "rl_aeb04cabdb54", "rl_b214dac3621c",
+          "rl_d2eaf7c4f501"), ("dérivés de One Piece", "d riv s de one piece")),
+        (("rl_3badfc0126ef", "rl_632780fb34e3", "rl_81568331cae2", "rl_9c4d7fd4c2a7"),
+         ("et épisodes de Love Hina", "et pisodes de love hina")),
+        (("rl_30d332fe89a9", "rl_bcb87405ec6a"), ("et épisodes de Zero no tsukaima", "et pisodes de zero no tsukaima")),
+        (("rl_737f1af2119a", "rl_b465f62e4a82", "rl_e4118fdd7d29", "rl_f59b3ab2dab4"),
+         ("Liste des light novel de L'Odyssée de Kino", "liste des light novel de l odyss e de kino")))
+    for t in lines_ for a in aliases_})
+# ... and Aria (w_8c959e9ce4ef): "Liste des chapitres et épisodes d'Aria" names the same work now, so the French
+# article's headings name its Japanese lines too -- "ARIA" and "AQUA", as the books are styled. Case only (the line
+# ids are unchanged): aliases compare case-insensitively.
+ALIAS_LOSS_OK.update({
+    (t, a): "list-article titles: the French article's heading names the line now (ARIA / AQUA); case only"
+    for t, a in (("rl_2de9f0f99fc4", "Aria"), ("rl_e235fd2717f3", "Aria (Aqua)"))})
 # (tome_id, old parent, new parent): a carried line newly parented under a line absent from the carry
 PARENT_CHANGE_OK = {
     ("rl_4227d785071a", None, "rl_cd0da80837c7"): "Wikipedia refresh (2026-12-04): the OniAi main line was renamed "
@@ -1630,6 +1654,11 @@ ORIG_CHANGE_OK[("rl_88a03f2f29e3", "rl_6f2da9c443f4", "rl_f1220f732dee")] = (
     "Peace maker (DE), the German edition of the original Peace Maker: its origin was the JP 'Peacemaker Kurogane' "
     "section of the Peace Maker work, which round C kind X (2026-12-06) merges into the Peacemaker Kurogane work; it "
     "now takes its own work's 'Peace Maker (Enix edition)', the original series corrections/lines.json #166 links it to")
+ORIG_CHANGE_OK[("rl_fb1b8363081d", "rl_113a3b8d3e03", None)] = (
+    "Rick and Morty: The Manga (EN): its 'origin' was the American comic's heading 'Uncollected issue' (one issue, "
+    "#13, 2021), loaded as a Japanese line. corrections/excluded.json (2026-12-07, keep_lines) reduces the work to "
+    "the manga, so that line leaves with the comic's collections and nothing Japanese is left to be an origin (the "
+    "manga is an American original); status ongoing -> NULL with it")
 # E2: a bare language name is never an alias or a title (a LoC 880 kept its 240 $l: "멸망 이후의 세계. English",
 # whose normalize() is 'english'). English, French and German forms.
 LANG_NAMES = ("english", "korean", "chinese", "japanese", "french", "german",
