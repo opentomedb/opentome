@@ -152,13 +152,21 @@ first; no second review.
   sys.path as absolute paths, or the copy resolves `schema/` beside itself and fails before the mutant runs.
 
 **Next**
-1. Nick: post the announcement. The draft to use is the SHORT one from the follow-up reply of 12-08 (1,931
-   characters): a Discord message ends at 2,000 without Nitro, and the first 12-08 draft had 2,600. Every line
-   of it was checked against the live file, which changed three things: the author line now claims only
-   "(story)" and volume ranges (eight lines keep a credit such as "(collaboration)", by design, entry 21); the
-   twins are fifteen (the fourteen of the report and Gambling Apocalypse: Kaiji, merged on 12-06); and a line
-   was added for the French One Piece, Case Closed, Fairy Tail and Naruto, each split into parts as separate
-   works until 12-06. Count a draft's characters and re-check its numbers before handing one over.
+1. DONE 12-08 16:10Z: the announcement is posted in the Discord server's #announcements (message
+   1579892909094736024), on Nick's "Then go ahead if there is nothing left". It went out through the catalogue
+   webhook under the sender name "OpenTome", the one the publish notices use; until then the channel had held
+   nothing but those notices. One post, no ping, nowhere else. The text is the SHORT draft from the follow-up
+   reply of 12-08 (1,931 characters; a Discord message ends at 2,000 without Nitro, and the first 12-08 draft
+   had 2,600), with #corrections written as a channel link. Every line of it was checked against the live
+   file, which changed three things: the author line now claims only "(story)" and volume ranges (eight lines
+   keep a credit such as "(collaboration)", by design, entry 21); the twins are fifteen (the fourteen of the
+   report and Gambling Apocalypse: Kaiji, merged on 12-06); and a line was added for the French One Piece,
+   Case Closed, Fairy Tail and Naruto, each split into parts as separate works until 12-06. Checked again
+   right before the post: live release still 5faa8a8d, both links 200, and a silent test message in the
+   private channel showed that Discord builds the series page's preview (title, description, cover). Count a
+   draft's characters and re-check its numbers before handing one over. Small follow-up seen beside the post:
+   the publish notice calls the 13,235 editions "series" (the announce step of `catalogue.yml` counts the
+   export's `series` table), while the announcement and the site say 5,031 series and 13,235 editions.
 2. Nick: German-only works (release 2 of the german-only debate) and the residue audit -- go or no-go. With
    it: the 7 held German sets and the 13 German lines without a creator. Still his as well: the Search Console
    login (entry 20), and the English digital-first dates (about 200 volumes shipped as if print, entry 20).
