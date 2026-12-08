@@ -254,6 +254,17 @@ export/fetch_build.py --run=<id> --commit=<its commit> --out=<an empty
 directory>` fetches a run's files for reading and prints the sha256 to
 publish.
 
+What "read" means (2026-12-08, the same day): the list the build-only run
+made itself. `export/change_list.py` compares the new file with the release it
+would replace in every column of every table, reading the tables and columns
+from the two files instead of from a list of names; the run's page carries
+the summary (per table the rows gone and new, per column how many cells
+changed and how) and its artifact carries `change-list.tsv`, one line per
+difference. The first publish through `from_run` was read from a comparison
+written by hand for eight columns of `volumes`: the date type changed on 147
+rows and 19 rows of `volumes_special` changed, unread. Locally: `python3
+export/change_list.py NEW OLD --out PREFIX`.
+
 A dispatch runs on a branch's head and nowhere else. So a build can be
 published only while main's head is still the commit it was built from:
 merge fast-forward, publish, and commit the notes (HANDOFF) afterwards. Any

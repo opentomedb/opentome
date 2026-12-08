@@ -251,6 +251,53 @@ class CatalogueWorkflowTests(unittest.TestCase):
         self.assertIn("main's head", r.summary)
         self.assertIn(commit[:10], r.summary)
         self.assertIn("build-only run", r.summary)
+        # what "read" means: the list this run made, not a comparison written by hand
+        self.assertIn("build/change-list.tsv", r.summary)
+
+    def change_list_step(self):
+        return next((name, step) for name, step in steps(self.jobs["build"]) if "export/change_list.py" in step)
+
+    def test_a_build_lists_what_it_changes_before_it_is_stored(self):
+        # the list that is read before a publish: made by the build itself, against the file it would replace,
+        # every column of every table (export/change_list.py), and stored with the file
+        name, step = self.change_list_step()
+        names = [n for n, _ in steps(self.jobs["build"])]
+        self.assertGreater(names.index(name), names.index("rebuild (every gate)"))
+        self.assertLess(names.index(name), names.index("actions/upload-artifact@v4"))
+        self.assertEqual(self.where("export/change_list.py"), [("build", name)])
+        upload = dict(steps(self.jobs["build"]))["actions/upload-artifact@v4"]
+        self.assertIn("            build/change-list.md\n", upload)
+        self.assertIn("            build/change-list.tsv\n", upload)
+        with open(os.path.join(HERE, "..", "tier0", "rebuild_all.sh"), encoding="utf-8") as f:
+            self.assertIn('\nsuite "change list" export/test_change_list.py\n', f.read())
+
+    def test_the_list_cannot_keep_a_gated_build_from_being_stored(self):
+        _, step = self.change_list_step()
+        self.assertIn("        continue-on-error: true\n", step)
+
+    def test_the_list_compares_the_new_file_with_the_live_one_and_goes_on_the_run_page(self):
+        _, step = self.change_list_step()
+        r = run_step("        run: |\n          mkdir -p build && : > build/live.sqlite\n" + step.split("        run: |\n", 1)[1],
+                     {"python3": 'echo "python3 $*" | sed "s#$RUNNER_TEMP#TMP#" >> "$CALLS"'})
+        self.assertEqual(r.code, 0, r.out)
+        self.assertEqual(r.calls, "python3 export/change_list.py build/manga-metadata.sqlite build/live.sqlite "
+                                  "--out build/change-list --summary TMP/summary\n")
+
+    def test_a_cold_start_has_nothing_to_compare_with(self):
+        _, step = self.change_list_step()
+        r = run_step(step, {"python3": 'echo "python3 $*" >> "$CALLS"'})
+        self.assertEqual((r.code, r.calls), (0, ""), r.out)
+        self.assertIn("nothing to compare", r.out)
+
+    def test_the_file_a_build_replaces_is_kept_for_the_comparison(self):
+        # tier0/rebuild_all.sh moves the new file over the one it carried ids from
+        step = dict(steps(self.jobs["build"]))["restore id carry"]
+        tools = {"curl": 'while [ $# -gt 1 ]; do [ "$1" = "-o" ] && : > "$2"; shift; done',
+                 "sha256sum": "echo 'abc  build/manga-metadata.sqlite'", "cp": 'echo "cp $*" >> "$CALLS"'}
+        r = run_step(step, tools)
+        self.assertEqual((r.code, r.calls), (0, "cp build/manga-metadata.sqlite build/live.sqlite\n"), r.out)
+        cold = run_step(step, dict(tools, curl="exit 22"), OPENTOME_COLD_START="1")
+        self.assertEqual((cold.code, cold.calls), (0, ""), cold.out)
 
     def test_a_failure_in_either_job_is_reported(self):
         self.assertIn("    needs: [build, publish]\n", self.jobs["report-failure"])

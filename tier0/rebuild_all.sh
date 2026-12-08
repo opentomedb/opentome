@@ -199,6 +199,7 @@ suite "publish notice" export/test_notice.py
 suite "fetch build" export/test_fetch_build.py
 suite "publish script" export/test_publish.py
 suite "catalogue workflow" export/test_catalogue_workflow.py
+suite "change list" export/test_change_list.py
 echo "== 0b. wikipedia refresh =="; python3 tier0/wiki_refresh.py
 echo "== 1. work identity ==";     python3 tier0/work_identity.py ${ID_CARRY:+"$ID_CARRY"}
 echo "== 2. corpus en+fr ==";      python3 tier0/build_corpus.py "$DB"
