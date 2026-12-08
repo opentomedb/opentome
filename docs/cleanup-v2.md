@@ -315,9 +315,12 @@ original-market line.
 or more volumes behind, nothing shipped in 24 months, and the original kept
 going after the edition's last volume. The second (2026-12-08) is for a licence
 that outlived its original: the work has ended, the edition began while the
-original was still coming out, and nothing has shipped in 36 months. The second
-reads "the list has no later volume" as "the edition stopped", so it is kept to
-lists known to be kept up (English ones; `docs/schema-v1.md`, 2026-12-08).
+original was still coming out (its first numbered volume against the original's
+last), it is two or more behind, and no volume of it is dated, to the day or
+the month, in the last 36 months. The second reads "the list has no later
+volume" as "the edition stopped", so it is kept to lists known to be kept up
+(English ones), and it leaves alone a line that calls itself an omnibus
+(`docs/schema-v1.md`, 2026-12-08, with what it cannot tell apart).
 
 List templates inside infobox fields (`{{ubl|[[Kodansha]]|[[Kodansha USA]]}}`,
 `{{Plain list| * … }}`) are split depth-aware and the first entry taken; the

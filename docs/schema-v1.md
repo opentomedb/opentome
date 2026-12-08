@@ -378,15 +378,19 @@ line placed this way is an ordinary `dnb` line of its work.
 **`series.status = 'stalled'` has a second way in** (`export/line_status.py`). The first (2026-09-21) needs the
 original to have kept going after the edition's last volume, so a licence that outlived its original and then
 stopped read `ongoing` for good (Eden: It's an Endless World! in English: 14 of 18, last volume 2014, the original
-ended in 2008). The second way: the work has ended, the edition's first dated volume is not later than the
-original's last dated volume, the edition is two or more volumes behind, and nothing of it is dated in the last
-36 months. It does not judge:
+ended in 2008). The second way: the work has ended, the edition's first numbered volume is dated no later than
+the original's last numbered volume, the edition is two or more volumes behind, and no volume of it is dated in
+the last 36 months. Dates count to the day or the month only (a year-only date says nothing here), and "began" and
+"ended" are read on the numbered volumes, 1 and up: a fan book years after the last volume, or a preview before
+the first, is no part of either run. It does not judge:
 
 - an edition that began after the original ended. Complete re-editions in another format sit there (2-in-1
   hardcovers at 9 of 17, a deluxe edition at 15 of 23) beside licences dropped early, and no count tells them apart;
 - an edition with a sibling: another exported line of its work in the same market and medium, an omnibus line
   included (the rest of the run may be on the other line);
-- an edition of thick books: three or more known page counts with a median of 320 or more;
+- an edition of thick books: three or more known page counts with a median of 320 or more, or a line its own
+  name or the catalogue's format calls an omnibus (`is_omnibus = 1` with no contents listed: its 6 books may be
+  all 18 volumes). Only French volumes carry page counts, so for an English line the name is what there is;
 - an edition whose whole-numbered volumes are not every number from 1 to its top. A hole means a combined book
   took one number of the several it holds, or a row is missing; either way the top number does not say where the
   edition stands;
@@ -401,6 +405,11 @@ original's last dated volume, the edition is two or more volumes behind, and not
 15 English editions read `stalled` by it on 2026-12-08. The first way is unchanged, guards and all. A consumer
 needs no change: `stalled` is a value it already reads.
 
+Known, and not told apart: an edition that is complete in fewer books than the original, with no gap in its
+numbers and no word for it in its name, reads like one that stopped short. Ranma ½'s first English release is
+36 books for the original's 38 volumes; it is spared today only because the later 2-in-1 edition is its sibling.
+No count separates that shape from a licence dropped two volumes from the end (Cannon God Exaxxion, 5 of 7).
+
 **A Japanese ISBN can be refuted by the registry** (`tier1/registry_witness.py`, stage 4). Some Japanese volume
 tables were started from another series' table and kept its ISBNs. Japan's book registry (openBD, already read
 for its date) titles each ISBN. A row's ISBN is recorded as refuted when the record names none of the Japanese
@@ -413,21 +422,37 @@ twice on purpose: a spin-off under its parent and under its own article). The ev
 from an open library record, is `opentome` / `open` as before). The registry's date for that ISBN is the other
 book's and is not claimed for the row.
 
-What becomes of the row, for either witness:
+For a refuted row a pass of the same module says which OTHER ISBN the row's own claims carry is the row's
+book: `isbn_confirmed` = `<isbn>[,<isbn>]`, filed like the refutation. An ISBN is confirmed when the registry's
+record for it names the row's work, the record's month is within one month of a date the articles give the row,
+and no other Japanese row lists it -- another work's row makes it that work's book, another volume of the same
+work a cell pasted up a row. The same volume number on a second line of the work is the same book (the twin
+row of a duplicate line). The pass runs before each resolve (stage 6a): the stage 6c merges fold a duplicate
+line's rows into the kept line's, and a row can meet its other ISBN only then. It is one small request, cached;
+no record, no confirmation; and if the registry does not answer, the build stops rather than ship those rows
+without their ISBN.
 
-- **another claim gives the row a different ISBN**: the resolver leaves the refuted one out and resolves the
-  rest as always (`tier2/resolve.py`), so the row ships the other article's ISBN, or the cited publisher
-  page's. The witness supplies nothing; the catalogue's own second claim does. A correction still stands;
-- **the refuted ISBN is all the row has**: stage 6b's rule D holds it. `isbn13` is nulled and an `isbn_held`
-  claim of ours says why -- `library:series:<title>` for the French library as before, `registry:series` for
-  the registry (the kind only, never the registry's words; `build/isbn-held.tsv` names the title for the
-  reader, and the stage prints the two counts apart).
+What becomes of a refuted row:
 
-Measured 2026-12-08 (a local build): 74 rows refuted on 39 lines of 38 works, each read. 56 ship without an
-ISBN, 12 take the ISBN another article gives the row and 6 the one of a cited publisher page -- all 18 read
-against the registry, each the row's own work and volume. No French row is resolved differently (0 of 56). The
-ISBN judged is the one the row has when the registry is asked (the first article's), so a row whose typed ISBN
-is right and whose cited page is another work's is not caught (two known rows).
+- **precedence picks the refuted ISBN and a confirmed one is on the row**: the resolver takes the confirmed
+  one (`tier2/resolve.py`, basis `witness_confirmed`, confidence 0.90). The registry supplies nothing: the ISBN
+  is an article's claim, the registry only says which claim is the registered book. An ISBN nobody confirmed
+  is not taken;
+- **precedence picks another ISBN anyway** (a cited publisher page, two articles against one): nothing changes;
+- **otherwise**: stage 6b's rule D holds the refuted ISBN. `isbn13` is nulled and an `isbn_held` claim of ours
+  says why -- `library:series:<title>` for the French library as before, `registry:series` for the registry
+  (the kind only, never the registry's words; `build/isbn-held.tsv` names the title for the reader, and the
+  stage prints the two counts apart). A correction always stands. The French witness confirms nothing, so a
+  French row resolves exactly as before.
+
+Measured 2026-12-08 (the first full build): 74 rows refuted on 39 lines of 38 works, each read. 56 ship without
+an ISBN. 18 carry another ISBN: the registry confirms it on 17, and 12 of those ship it in place of the refuted
+one (each read against the registry: the row's own work and volume); the other 6 ship the ISBN precedence picks
+anyway (a cited publisher page's on five rows, the English article's over a refuted French one on one). Two of
+the 12 met their other ISBN only when a duplicate line merged into theirs; they had shipped the right ISBN
+before the merge and would have lost it. The ISBN judged is the one the row has when the registry is asked (the
+first article's), so a row whose typed ISBN is right and whose cited page is another work's is not caught (two
+known rows).
 
 **German tables** (`tier0/de_tables.py`, stage 3). The German pass reads no headings and files every table as
 manga. An article that also lists the light novel put the novel's Japanese volumes into the Japanese MANGA line:
