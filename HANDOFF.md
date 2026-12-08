@@ -1,5 +1,204 @@
 # HANDOFF — OpenTome
 
+## 2026-12-08 (24) — round 2 of "ok, go ahead": Japanese ISBNs the registry refutes, `stalled` for a licence that outlived its original, German tables (one publish; live sha 17b59475)
+
+Round 2 of the go recorded in entry 23 (Nick: "ok, go ahead", read as both rounds). One data round, one publish,
+through the path round 1 built: the publish shipped the build-only run that was read. The two rules were
+settled before the build in a two-round moderated debate with Grok and Gemini (scrubbed; verdict in
+`~/Claude/claude-tools/debate/runs/opentome-round2-rules/verdict.md`). Both ended on the same rules: the four
+conditions of the ISBN witness as first proposed, and the cautious `stalled` (36 months, an edition that began
+after the original ended stays "ongoing", a sibling line and thick books are left alone). Gemini withdrew its
+two additions and Grok its four changes once they were measured: Grok's whole-line withhold would have hit four
+legitimate double listings and no paste, Gemini's 5-character floor would have dropped ten pastes.
+
+**Shipped** (branch jp-isbn-stalled, 9 commits, fast-forwarded into main as a89d9ca; build-only run
+48151805717, publish run 48155101757; opentome-2026-12-08, sha256
+17b59475a601644cc039a61a244f1382a58caf8b632ae18c4f6afe018d9aaf85; 5,031 series / 13,232 editions / 123,701
+volumes).
+
+- **A Japanese ISBN the registry titles as another work's book** (`tier1/registry_witness.py`, stage 4). Some
+  Japanese volume tables on Wikipedia were started from another series' table and kept its ISBNs. Japan's book
+  registry (openBD, already read for dates) titles every ISBN, so a row is refuted when the record names none
+  of its work's Japanese titles, names another catalogue work that carries the same ISBN on a Japanese line of
+  its own, at least two other ISBNs of the line are registered under the row's work, and every date the
+  articles give the row is more than a month from the registry's month (a row dated like the registry's book
+  is that book listed twice on purpose). 75 rows on 40 lines, each read (74 on 39 once two pairs of
+  duplicate lines had merged): Assassination
+  Classroom's rows 1 to 3 carried Terra Formars' 1 to 3, fourteen rows of one light novel another's volumes 1
+  to 13, World Trigger 5 and 6 Assassination Classroom 5's.
+  What becomes of a refuted row: a pass of the same module (stage 6a, before each resolve) asks the registry
+  about any OTHER ISBN the row's claims carry, and confirms it when the record names the row's work, in the
+  row's own month, and no other Japanese row lists it (`isbn_confirmed`). Where precedence picks the refuted
+  ISBN and a confirmed one is on the row, the resolver takes the confirmed one (`tier2/resolve.py`, basis
+  `witness_confirmed`; 12 rows); where precedence picks another ISBN anyway nothing changes (6 rows);
+  otherwise the row ships without an ISBN (56 rows, `isbn_held` = `registry:series`). The other book's
+  registry date no longer dates the row: 57 dates fall back to the article's own day. Against the previous
+  release: 53 ISBNs withheld (19 of them She Professed Herself Pupil of the Wise Man's, novel and manga), 10
+  replaced by the confirmed one (Backstabbed in a Backwater Dungeon 1 to 5, Cautious Hero 3, Dengeki Daisy 1,
+  Until Death Do Us Part 9 and 19, World Trigger 5); Assassination Classroom 1 and 3 keep the right ISBN they
+  had, which the merge of their duplicate line would otherwise have cost them.
+- **`stalled`, a second way** (`export/line_status.py`). The first way needs the original to have kept going
+  after the edition's last volume, so a licence that outlived its original and then stopped read "ongoing" for
+  good. The second: the work has ended, the edition began while the original was still coming out, it is two or
+  more volumes behind and nothing has shipped in 36 months ("began" and "ended" read on the numbered volumes,
+  so a fan book or a preview decides nothing). It does not judge an edition that began after the original
+  ended, one with a sibling line in its market and medium (an omnibus line counts), thick books (median 320
+  pages or more, or a line its name calls an omnibus), a numbering with a hole, or any list that is not
+  English. 15 English editions read `stalled` by it: Act-Age, B.O.D.Y., Brave Story, Cannon God Exaxxion, Does
+  the Flower Blossom?, Eden: It's an Endless World!, Genju no Seiza, Inubaka, Jiraishin, Junk Force (novel),
+  New Life+ (light novel), Samurai Harem: Asu no Yoichi, Shadow Star, Wandering Son, Zatch Bell!. The ones the
+  reviewer could not vouch for were looked up outside the catalogue (search results only, nothing stored):
+  nothing contradicts a label. Junk Force's stalled line is the English novel edition (3 of 5); its manga is
+  complete at 3 and reads `completed`.
+- **German tables** (`tier0/de_tables.py`, stage 3). Found while reading the new label one by one: the German
+  pass files every table as manga, so a German article that also lists the light novel put the novel's
+  Japanese volumes into the Japanese MANGA line (The Misfit of Demon King Academy's manga read "4 of 10"). A
+  Japanese entry whose ISBN the work's own light-novel or novel line already carries is no longer loaded as a
+  manga row. 503 entries on 39 articles; 23 Japanese manga lines lose their phantom rows (86: 14 to 3, Accel
+  World: 26 to 8, Rascal Does Not Dream: 15 to 4), and 5 real rows take the manga's own ISBN and date where the
+  novel's had sat (Rascal Does Not Dream 4, Adachi and Shimamura 1 to 4). Every id still resolves: 147 vanished
+  rows redirect to the light-novel volume that carries their ISBN, 38 went with three duplicate lines that
+  could now merge (Adachi and Shimamura's 2016 series, Assassination Classroom's second Japanese line, My Youth
+  Romantic Comedy's phantom manga line), 10 retire onto their line (No Game No Life 5 to 12, The Irregular at
+  Magic High School 1, The Misfit of Demon King Academy 10). 13 statuses that leaned on the phantom rows change
+  with them (7 ongoing to completed, 3 stalled to completed, 3 stalled to ongoing), and 3 AniList ids: Asura
+  Cryin's Japanese manga line gets 43769, The Vexations of a Shut-In Vampire Princess's goes from 139419 to
+  139418, My Youth Romantic Comedy's "-Monologue-" line gets 92954 (see Gotchas).
+
+**Checked.** Two build-only runs of the branch (48136130921 before the review, 48151805717 on the final commit)
+give the same change list against the live file, line for line; row for row their two files differ in two
+`meta` values and one chapter list a Wikipedia edit added in between. The second run's log shows the
+confirmation pass at work: 14 refuted rows carry another ISBN before the duplicate lines merge and 18 after,
+the registry confirms 17, 12 resolve `witness_confirmed`. Against the previous release: 3 lines gone (merged),
+195 volumes gone on 26 lines, 13 new volumes, 53 ISBNs withheld, 15 replaced, none filled, 62 dates changed, 28
+statuses, 3 AniList ids, 198 new redirects; the contract and every gate ok. The publish was the first real use
+of round 1's path: run 48155101757 built nothing, the published file is byte-identical to the one read, and the
+weekly check (run by hand, read-only) names a89d9ca as the commit that built the live release, from the run's
+title. Mangarr MetadataUpdate 505202 (20:35Z; a first command just before it still read the old manifest, as in
+entry 21), FlightLog 14:35 CST.
+
+**Changed too, and read only after the publish.** My change-list script compared eight columns of the volume
+table. A comparison of every column of every table, made afterwards, adds: `release_date_type` on 147 Japanese
+rows. 69 are on rows this round changed on purpose (68 refuted rows, which lose the registry's date and its
+label with it, and one manga row that took its own ISBN and date); 78 are not (70 from `published` to
+`unknown`, 8 the other way: the registry cache, see Gotchas). Then: 14 special rows gone, all light-novel ".5"
+volumes that sat in Japanese manga lines (My Youth Romantic Comedy, Classroom of the Elite, The Angel Next Door
+Spoils Me Rotten, Farming Life in Another World, Alya); the four double-volume special rows of The Irregular
+at Magic High School's phantom manga line show the novel's ISBN now that the rows 1 to 8 which held it are
+gone; Rebuild World's special "1a" loses a refuted ISBN and takes the article's date; My Youth Romantic
+Comedy's "-Monologue-" line shows the work's Japanese name; two chapter lists arrived from Wikipedia. None of
+it would have held the publish. All of it should have been read before it.
+
+**Not in this round: the cosmetic leftovers** (entry 22's Next 10). Read one by one, none is a small rule fix.
+The 23 list-heading aliases are the ones an earlier fix kept on purpose for held groups, with the alias-loss
+gates behind them. The Japanese "Détective Conan (3e partie)" line comes from French list articles split in
+parts, and folding it re-keys the French Case Closed line, a public id. They stay as they are.
+
+**The number Nick was told.** Entry 22 and my report said "about 100" editions would become `stalled`, then
+28. It is 15. The first figure came from the rule before its guards; the second still counted 16 French
+editions, and the French national library holds later volumes for 12 of those: the edition went on and the
+article's list is behind. So the rule is kept to lists known to be kept up, the English ones.
+
+**What I got wrong on the way, and what caught it.**
+- I edited `tier0/rebuild_all.sh` (comments) while a local rebuild was running it; bash read on at a shifted
+  offset and the run died after stage 2. Nothing was harmed. No edits in the repository while that script runs.
+- The witness first filed its claim under `opentome` with openBD's licence. The audit stopped the build: a
+  claim's licence must be its source's (74 claims). The claim quotes the registry, so it is the registry's:
+  source `openbd`. The hold is ours and says `registry:series` without the title.
+- "Only ever withhold" made 12 rows worse than they were: precedence took the refuted ISBN, the hold emptied
+  the row, and the right ISBN another article gave it was never used. Two of them had shipped the right ISBN
+  until a duplicate line merged into theirs. My first repair let any differing claim replace the refuted ISBN.
+  Grok and Gemini (one scrubbed brief each) both said: not unverified. So the registry is asked about the other
+  ISBN and only a confirmed one is taken.
+- I then checked that repair on a finished database, where merged rows already hold both claims, and it
+  looked complete. In a real build two of the 12 rows meet their other ISBN only at the stage 6c merge, after
+  the enrichment where I had put the confirmation; they would have shipped without an ISBN. Found while reading
+  the reviewer's findings against the build's own redirects. The confirmation is now a pass before EACH
+  resolve, and a test holds the build script to that order.
+- I read the change list with a script of my own that compared eight volume columns and neither the special
+  volumes nor the date type, and published on that reading (what it missed is listed above). A change list is
+  a comparison of every column of every table.
+
+**The review, and what it changed.** One fresh opus reviewer on the whole branch; nothing critical. Fixed, each
+test-first: a line flagged an omnibus by its name was judged by the second way (the thick-books guard reads
+page counts, which only French volumes carry); a fan book or a preview could decide "began while the original
+was still coming out"; a confirmed ISBN could have been another volume's of the same work (a cell pasted up a
+row; rule B would then empty that volume; Grok had named the same case); a resolver basis that changed on rows
+where nothing else did; two statements in the notes. Not fixable, now written down: an edition complete in
+fewer books than the original with no gap in its numbers (Ranma ½'s first English release, 36 books for 38
+volumes) reads like one dropped two short; only its sibling line spares it today. The minors it found are under
+Gotchas.
+
+**Measured, not built: French `stalled` is often wrong.** Of the 84 French editions the FIRST way already
+calls stalled, the French national library holds a later volume for up to 34, nothing later for 41, and 9
+could not be decided (166 polite requests through `tier0/lib_sru.py`, nothing stored). The 34 is an upper
+bound until each is read: it includes split-season lines and one line matched to the wrong record. See Next 2.
+
+**Next.**
+
+1. **Nick's yes: delete 20 old GitHub branches.** Every one is fully merged into main and still carries the old
+   workflow that builds and publishes in one run (alias-fix, anilist-resolve, anilist-round2,
+   catalogue-cleanup, date-rules, display-fallback, dnb-ingest, fixable, german-links, heading-cleanup, krcn,
+   langlinks-continuation, last-volume-year-typo, medium-fixes, merged-list, narrow-fold, ol-cover-guard,
+   preferred-edition-v0, rank-class-first, side-story-pins). A dispatch on one of them with publish ticked
+   would rebuild and upload without the read. Deleting is his call. So is the tighter fix: the release token as
+   an environment secret limited to main (a repository setting, his to make).
+2. **French `stalled`, with the national library as witness** (his call; measured above). The second way is
+   English-only because French lists run behind their editions. The same witness would also clear up to 34 of
+   the 84 French editions the FIRST way already calls stalled.
+3. **Auto-publish**: not approved. The weekly check still runs in shadow (12-13, 12-20, 12-27), then his word.
+4. Waiting as before: German-only works (go or no-go); AniList ids for about 170 Japanese-only series (not
+   now); English digital-first dates (not now); the Search Console Pages report, around 12-22.
+5. `jp-isbn-stalled` and `publish-what-was-read` are merged and still exist on both remotes. They carry the
+   new workflow, so they are harmless; deleting them is the same yes as item 1.
+6. The cosmetic leftovers need a design each (above); nothing is queued.
+7. **The registry cache by ISBN** (small; his call). One entry per ISBN, and "no record" asked again after a
+   set number of days, so that no build reads an answer older than that. It brings the 70 labels back and
+   makes the witness and the registry's dates independent of how the list happens to fall into blocks.
+
+**Gotchas.**
+
+- **The confirmation pass must run right before every resolve** (`tier0/rebuild_all.sh` 6a, twice). A resolve
+  without it reads no confirmation: the refuted ISBN wins, the hold empties the row, nothing says so.
+  `tier1/test_registry_witness.py` holds the script to it. The pass stops the build when the registry does not
+  answer; its one request is cached, so that can only happen when the refuted rows changed. Run again.
+- **Check a pipeline change on a real build, not on a finished database.** Rows fold together at 4c, 4c2, 6c
+  and 7b, and a finished database shows claims side by side that no stage ever saw together.
+- **The witness judges the ISBN a row has at stage 4** (the first article's). Two known rows keep a wrong ISBN
+  because the typed cell is right and the cited publisher page's is another work's (Aposimz 3, Yokai Girls
+  11). On a resumed build (`KEEP_DB=1`) fewer rows are judged and old refutations are not removed.
+- **Never edit inside the repository while `tier0/rebuild_all.sh` runs.** Bash reads the script as it goes.
+- **Registry answers are cached by request, for ever.** `openbd_records` (tier1/verify.py) asks in blocks of 80
+  sorted ISBNs and `_fetch` caches by URL. A new ISBN anywhere shifts every later block onto another URL, and
+  a block that recurs is served its old answer, from as far back as August. A record the registry has gained
+  since is then missing for that build: no registry date, no `published` label, nothing for the witness to
+  read. Measured in the cache: Black Jack 2 to 17 have no record in four answers saved in August and a record
+  in every answer since late September. The same 70 rows read `unknown` in the builds of 12-04 before that
+  day's refresh, `published` from then on, and `unknown` again in today's two branch builds and the published
+  file. Their dates and ISBNs did not move (the article's day wins anyway), and Mangarr reads the label only
+  for a year-only date of the current year. Not this round's doing and not repaired in it: see Next 7.
+- **Read a change list from every column of every table.** Eight volume columns are not the file.
+- A claim that quotes a source is that source's claim and carries its licence (`tier2/audit.py` fails the
+  build otherwise). A hold of ours names the kind only.
+- **Known and left** (the review's minors and this round's): a bare year typed as 1 January counts as January
+  in the witness's date test (no row today); a cover is claimed from the ISBN a row has at stage 4b even if it
+  is refuted later (no such row ships a cover today); holds and refutations are never removed and a merge
+  carries them to the kept row (stale provenance in the build database, nothing exported reads it); siblings
+  are counted under the planned medium before the lookup guard can put a line back; the German pass still
+  reads several manga tables of one article as one list by number (Adachi and Shimamura's 2016-series line
+  gets the 2019 series' volume 4), still loads the German entry of a light-novel row as a German manga row,
+  and does not see a light novel filed under another work; a French or English article that files a
+  light novel's table as manga is not touched (The Irregular at Magic High School in French, whose rows 9
+  to 32 and four double-volume special rows stay in a Japanese "manga" line; No Game No Life's "Publication
+  and conception" table); "completed" from a short Japanese manga list (Rascal Does Not
+  Dream and Demon Sword Master of Excalibur Academy in English); the AniList spread's main-line rule gives a
+  work's only Japanese manga line the English main line's id even when that is a sibling adaptation's (My
+  Youth Romantic Comedy's "-Monologue-" line takes the "@comic" id); Umamusume: Pretty Derby's 9 German-only
+  rows are unexplained.
+- From round 1, unchanged: `concurrency: catalogue` can cancel a queued publish with no report; `REHEARSE=1`
+  with `ROLLBACK_TO` prints "DRY RUN" and checks nothing; after "re-run failed jobs" the file sits under the
+  first attempt's artifact name; Node 20 deprecation notices on two actions.
+
 ## 2026-12-08 (23) — "ok, go ahead": a publish ships the build that was read (round 1 of two; merged, nothing published)
 
 Nick, on entry 22's report ("The only thing open is your word on the two rounds. I'd start with round 1"): "ok,
