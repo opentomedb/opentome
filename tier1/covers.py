@@ -43,9 +43,9 @@ def covers_from_cache(verbose=True):
     deterministic, since ol_adopt ranks conflicting cached variants instead of picking by
     glob/filesystem order -- and falls back to today's raw-batch scan (first cached batch
     encountered wins) only for an ISBN ol_adopt has never derived an entry for. The registry's
-    cover for an ISBN it was asked about is its own answer for that ISBN (tier1/verify.py keeps
-    them by ISBN), or none when that answer has no cover; a request block cached before
-    2026-12-08 serves only the ISBNs never asked that way."""
+    cover for an ISBN is its own newest answer for that ISBN (tier1/verify.py keeps them by ISBN,
+    and takes the records of the request blocks cached before 2026-12-08 over), or none when that
+    answer has no cover; a block's record serves only until the store exists."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import enrich_more as _EM
     out, files = {}, 0

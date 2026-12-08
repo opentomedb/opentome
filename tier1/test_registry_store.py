@@ -75,9 +75,11 @@ V.openbd_records([I(0)] + ALL, now=T0 + 13 * DAY)
 eq("inside %d days nothing is asked again" % V.OPENBD_REFRESH_DAYS, len(asked), 2)
 BOOKS[I(2)]["pubdate"] = "2026-10"                                        # the registry dated volume 2
 BOOKS[I(3)] = {"title": "クロ クエスト 3", "pubdate": "202611"}            # ... and gained volume 3
-later = V.openbd_records([I(0)] + ALL, now=T0 + 15 * DAY)
-eq("after them, the ISBN the registry did not hold and the record it had not dated are asked again -- only those",
-   asked[2:], [[I(2), I(3)]])
+# the build runs weekly, and never to the second: a window of exactly two weeks would be met by one build and
+# missed by the next, three weeks after the answer (the same trap as the German library's "6, not 7")
+later = V.openbd_records([I(0)] + ALL, now=T0 + 14 * DAY - 3600)
+eq("at the second weekly build after it, even one that starts an hour early, the ISBN the registry did not hold "
+   "and the record it had not dated are asked again -- only those", asked[2:], [[I(2), I(3)]])
 eq("... and what the registry says now is what is served",
    (later[I(2)]["pubdate"], later[I(3)]["title"]), ("2026-10", "クロ クエスト 3"))
 V.openbd_records([I(0)] + ALL, now=T0 + 4000 * DAY)
@@ -125,6 +127,129 @@ eq("an answer that is not one entry per ISBN asked is no answer (it would pair r
 V._fetch = registry
 eq("... and nothing of it was kept", sorted(V.openbd_records(ALL, now=T0)), [I(1), I(2)])
 
+def shuffled(url, interval=0.35, retries=3, fresh=False, cache=True):
+    asked.append(url.split("isbn=")[1].split(","))
+    return [{"summary": dict(BOOKS[i], isbn=i)} for i in reversed(asked[-1])]
+new_store()
+BOOKS[I(3)] = {"title": "クロ クエスト 3", "pubdate": "202611"}
+V._fetch = shuffled
+failed = []
+eq("an answer of the right length whose records are not the ISBNs asked, in order, is no answer either "
+   "(a dated record under the wrong ISBN would be kept for good)",
+   (V.openbd_records(ALL, failed=failed, now=T0), failed), ({}, ALL))
+V._fetch = lambda url, interval=0.35, retries=3, fresh=False, cache=True: [{"summary": {"title": "クロ クエスト 1", "pubdate": "2014"}}]
+failed = []
+eq("... nor is a record that does not say which ISBN it is for",
+   (V.openbd_records([I(1)], failed=failed, now=T0), failed), ({}, [I(1)]))
+V._fetch = registry
+eq("... and nothing of either was kept", sorted(V.openbd_records(ALL, now=T0)), [I(1), I(2), I(3)])
+
+# ---- a date still ahead is a plan ---------------------------------------------------------------------------
+# T0 is 2027-01-15. The registry lists a book weeks before it is out: the day can slip, and the cover and the
+# rest of the record are filled in near release. New volumes enter the catalogue exactly then.
+new_store()
+BOOKS[I(4)] = {"title": "クロ クエスト 4", "pubdate": "20270301"}
+V.openbd_records([I(4)], now=T0)
+V.openbd_records([I(4)], now=T0 + 13 * DAY)
+eq("a record dated after the day it was asked: inside the window nothing is asked again", len(asked), 1)
+BOOKS[I(4)] = {"title": "クロ クエスト 4", "pubdate": "20270315", "cover": "https://cover.openbd.jp/4.jpg"}
+moved = V.openbd_records([I(4)], now=T0 + 14 * DAY)
+eq("... after it, it is asked again like a record without a date: the day that slipped and the cover that came "
+   "are what is served", (len(asked), moved[I(4)]["pubdate"], V.openbd_covers()[I(4)]),
+   (2, "20270315", "https://cover.openbd.jp/4.jpg"))
+V.openbd_records([I(4)], now=T0 + 28 * DAY)                               # 2027-02-12: still ahead
+V.openbd_records([I(4)], now=T0 + 70 * DAY)                               # 2027-03-26: the book is out
+eq("... and again, until it is asked after its day", len(asked), 4)
+V.openbd_records([I(4)], now=T0 + 4000 * DAY)
+eq("... from then on it is final", len(asked), 4)
+new_store()
+BOOKS[I(5)] = {"title": "クロ クエスト 5", "pubdate": "2027-01"}
+V.openbd_records([I(5)], now=T0)
+V.openbd_records([I(5)], now=T0 + 20 * DAY)                               # 2027-02-04
+V.openbd_records([I(5)], now=T0 + 4000 * DAY)
+eq("a date that names only the month is past once the month is over: asked once more, in February, then final",
+   len(asked), 2)
+
+# ---- a registry that stops answering is not asked 760 times --------------------------------------------------
+new_store()
+V._fetch = down
+many = [I(n) for n in range(1, 41)]
+failed, stats = [], {}
+V.openbd_records(many, size=2, failed=failed, now=T0, stats=stats)
+eq("three requests in a row without an answer and the call stops asking: 3 requests for 20 blocks, and no "
+   "second round", (len(asked), stats["requests"], stats["stopped"]), (3, 3, True))
+eq("... what it did not get to is unanswered like what it asked", (failed, stats["unanswered"]), (many, 40))
+new_store()
+BOOKS.update({I(n): None for n in range(4, 13)})
+turn = [0]
+def stutter(url, interval=0.35, retries=3, fresh=False, cache=True):
+    turn[0] += 1
+    if turn[0] % 3:
+        asked.append(["timed out"])
+        return {"_error": "timed out"}
+    return registry(url)
+V._fetch = stutter
+stats = {}
+V.openbd_records([I(n) for n in range(1, 13)], size=2, now=T0, stats=stats)
+eq("a registry that answers now and then is asked to the end (never three in a row), and once more for what "
+   "got no answer", (stats["requests"], stats["stopped"], stats["unanswered"]), (10, False, 6))
+
+# ---- the answers cached before 2026-12-08 are taken over, once -----------------------------------------------
+def block(name, records, age, now=T0):
+    """A request block as it was cached until then: the registry's whole answer under the request's address,
+    `age` days before `now`."""
+    path = os.path.join(V.CACHE, name + ".json")
+    with open(path, "w", encoding="utf8") as f:
+        json.dump([r if r is None else {"summary": r, "onix": {"long": "x"}} for r in records], f, ensure_ascii=False)
+    os.utime(path, (now - age * DAY, now - age * DAY))
+
+def book(n, **more):
+    return dict(BOOKS[I(n)], isbn=I(n), **more)
+
+new_store()
+block("old-a", [book(1, title="クロ クエスト 1 (old)"), book(2), None], age=40)
+block("old-b", [book(1)], age=10)
+with open(os.path.join(V.CACHE, "open-library.json"), "w") as f:
+    json.dump({"ISBN:" + I(1): {"cover": {"large": "x"}}}, f)               # other sources' cache files
+with open(os.path.join(V.CACHE, "broken.json"), "w") as f:
+    f.write("{not json")
+block("old-c", [{"title": "no isbn field", "pubdate": "2014"}, {"isbn": "978-4-00-000001-1", "pubdate": "2014"}], age=5)
+taken = V.openbd_records(ALL, now=T0)
+eq("a cache that already holds a dated record is not asked for it again; the record without a date (its block "
+   "is 40 days old) and the ISBN no block names are asked", asked, [[I(2), I(3)]])
+eq("... the newest block's record is the one kept, under the time that block was fetched",
+   (taken[I(1)]["title"], sqlite3.connect(os.path.join(V.CACHE, "openbd.sqlite")).execute(
+       "SELECT asked FROM entry WHERE isbn=?", (I(1),)).fetchone()[0]), ("クロ クエスト 1", T0 - 10 * DAY))
+BOOKS[I(7)] = {"title": "クロ クエスト 7", "pubdate": "2015-01"}
+block("late", [book(7)], age=1)
+V.openbd_records([I(7)], now=T0)
+eq("it happens once: a block that appears afterwards is not read (nothing writes them any more)", asked[1:], [[I(7)]])
+
+new_store()
+BOOKS[I(2)] = {"title": "クロ クエスト 2", "pubdate": ""}
+block("recent", [book(2)], age=5)
+V.openbd_records([I(2)], now=T0)
+eq("a record taken over is asked again by the store's own rule: undated and five days old, not yet", asked, [])
+V.openbd_records([I(2)], now=T0 + 9 * DAY)
+eq("... fourteen days after its block was fetched, yes", asked, [[I(2)]])
+new_store()
+BOOKS[I(6)] = {"title": "クロ クエスト 6", "pubdate": "20270120"}
+block("planned", [book(6)], age=40)                                          # fetched 2026-12-06 for a book of 2027-01-20
+V.openbd_records([I(6)], now=T0 + 10 * DAY)                                  # 2027-01-25: its day has passed
+eq("... and a record its block fetched before the book's day is asked again, although the day has passed since",
+   asked, [[I(6)]])
+
+new_store()
+store = sqlite3.connect(os.path.join(V.CACHE, "openbd.sqlite"))              # a store made before this was built
+store.execute("CREATE TABLE entry (isbn TEXT PRIMARY KEY, asked REAL NOT NULL, summary TEXT)")
+store.execute("INSERT INTO entry VALUES (?,?,?)", (I(1), T0 - DAY, json.dumps(book(1, title="クロ クエスト 1 (asked yesterday)"))))
+store.commit()
+store.close()
+block("older", [book(1, title="クロ クエスト 1 (old)"), book(0) if I(0) in BOOKS else {"isbn": I(0), "title": "クロ クエスト 0", "pubdate": "2013-12"}], age=40)
+got = V.openbd_records([I(0), I(1)], now=T0)
+eq("a store that exists already takes the blocks over too, and keeps its own answer where that is the newer one",
+   (asked, got[I(1)]["title"], got[I(0)]["title"]), ([], "クロ クエスト 1 (asked yesterday)", "クロ クエスト 0"))
+
 # ---- the shape of a call ------------------------------------------------------------------------------------
 new_store()
 BOOKS.update({I(n): None for n in range(4, 6)})
@@ -135,10 +260,12 @@ new_store()
 stats = {}
 V.openbd_records([I(1), I(1), I(2), I(3)], now=T0, stats=stats)
 eq("an ISBN named twice is asked once", asked, [ALL])
-eq("the caller can have the tally of a call", stats, {"isbns": 3, "asked": 3, "requests": 1, "unanswered": 0})
+eq("the caller can have the tally of a call", stats,
+   {"isbns": 3, "asked": 3, "requests": 1, "unanswered": 0, "stopped": False})
 stats = {}
 V.openbd_records(ALL, now=T0 + DAY, stats=stats)
-eq("... also of a call that asked nothing", stats, {"isbns": 3, "asked": 0, "requests": 0, "unanswered": 0})
+eq("... also of a call that asked nothing", stats,
+   {"isbns": 3, "asked": 0, "requests": 0, "unanswered": 0, "stopped": False})
 store = sqlite3.connect(os.path.join(V.CACHE, "openbd.sqlite"))
 eq("what is kept is the record's summary, with the time it was asked",
    [(i, a, None if s is None else sorted(json.loads(s))) for i, a, s in store.execute("SELECT isbn, asked, summary FROM entry ORDER BY isbn")],

@@ -95,6 +95,10 @@ Since 2026-12-08 that reason is gone: the registry's answers are kept by ISBN
 The batch cache had a second fault this section did not know: a batch that came round again was
 served its old answer, as old as the cache, and records the registry had gained since were missing
 from that build (70 date types in the release of that day). The order of the stages stays as it is.
+The records of the old batches are taken over into the store once, the newest batch's for each ISBN,
+so a cache that held them does not ask for them again. A record dated before the day it was asked is
+final; an ISBN the registry did not hold, a record without a date and a record dated on or after the
+day it was asked (a book listed before it is out) are asked again at the second weekly build after.
 
 ## 7b. Redirects
 

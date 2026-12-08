@@ -227,6 +227,33 @@ if [ -n "$carry_refusal" ]; then
   fi
 fi
 
+# What "read" means (CLAUDE.md "Deploys"): the list of what this build changes, every column of every table
+# against the release it replaces (export/change_list.py). The build job makes it and stores it beside the
+# file, and export/fetch_build.py puts it back there. A publish finds that list, made from THIS file against
+# the release it carried from (which the check above has just held to be the live one), or it refuses: the
+# step that makes the list may fail without failing the build, and until 2026-12-08 the run's page then still
+# showed the publish command. A cold-start build replaces nothing, so there is nothing to list.
+# Same shape as above: the dry run says what is wrong, only a real publish refuses.
+LIST="$(dirname "$ART")/change-list"
+list_refusal=""
+if [ -n "$CARRIED" ] && [ "$CARRIED" != "cold-start" ]; then
+  if [ ! -s "$LIST.md" ] || [ ! -s "$LIST.tsv" ]; then
+    list_refusal="no list of what this build changes ($LIST.md and $LIST.tsv, made by export/change_list.py in the build job): a build without it has not been read. Start a new build-only run and read its list."
+  elif ! grep -qF "| new | \`$SHA\` |" "$LIST.md" || ! grep -qF "| old | \`$CARRIED_SHA\` |" "$LIST.md"; then
+    list_refusal="the list beside this build was not made from this file (sha256 $SHA) against the release it replaces (sha256 ${CARRIED_SHA:-absent}): $LIST.md names other files."
+  else
+    echo "change list $LIST.tsv ($(($(wc -l < "$LIST.tsv") - 1)) differences from the release it replaces)"
+  fi
+fi
+if [ -n "$list_refusal" ]; then
+  echo
+  echo "CHANGE LIST: $list_refusal" >&2
+  if [ "$ENFORCE" = "1" ]; then
+    echo "refusing: $list_refusal" >&2
+    exit 1
+  fi
+fi
+
 if [ "${REHEARSE:-0}" = "1" ]; then
   echo
   echo "REHEARSAL. Every check a publish makes passed. Nothing was uploaded."

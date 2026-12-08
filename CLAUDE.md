@@ -53,7 +53,8 @@ nothing: it names the build-only run that was read (`from_run`) and that run's f
 read (`sha256`), and ships exactly that file, from main, at the commit that built it. A
 build-only run's page shows both values and the command, and what the build changes: every
 column of every table against the live release (`export/change_list.py`; line by line in the
-run's `change-list.tsv`). That list is what "read" means. A dispatch runs on main's head, so
+run's `change-list.tsv`). That list is what "read" means, and `export/publish.sh` refuses a
+build that does not have it beside the file. A dispatch runs on main's head, so
 a build can be published only while main has not moved past it: merge fast-forward, publish,
 and commit the notes afterwards; any commit in between means a new build-only run.
 `from_run` without `publish` is a rehearsal: every check, nothing uploaded. Anything public

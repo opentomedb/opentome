@@ -195,6 +195,8 @@ def test_the_registrys_cover_is_its_own_answer_for_the_isbn():
              {"summary": {"isbn": "9784000000048", "cover": "https://cover.openbd.jp/record-gone.jpg"}}]
     with open(os.path.join(flat, "block.json"), "w") as f:
         json.dump(block, f)
+    months_ago = time.time() - 90 * 86400          # its records are taken over as answers of that day, and
+    os.utime(os.path.join(flat, "block.json"), (months_ago, months_ago))    # none has a date: all are asked again
     with open(os.path.join(flat, "ol.json"), "w") as f:
         json.dump({"ISBN:9781974714773": {"cover": {"large": "https://covers.openlibrary.org/b/id/7-L.jpg"}}}, f)
     now = {"9784000000017": {"cover": "https://cover.openbd.jp/new.jpg"}, "9784000000024": {"cover": ""},
@@ -209,7 +211,7 @@ def test_the_registrys_cover_is_its_own_answer_for_the_isbn():
         V._fetch = saved
     assert C.covers_from_cache(verbose=False) == {
         "9784000000017": ("https://cover.openbd.jp/new.jpg", "openbd"),            # not the old block's
-        "9784000000031": ("https://cover.openbd.jp/never-asked.jpg", "openbd"),    # never asked by ISBN: the block serves
+        "9784000000031": ("https://cover.openbd.jp/never-asked.jpg", "openbd"),    # not asked this time: the block's answer serves
         "9784000000055": ("https://cover.openbd.jp/only-new.jpg", "openbd"),
         "9781974714773": ("https://covers.openlibrary.org/b/id/7-L.jpg", "openlibrary")}
     # 9784000000024: the record has no cover now; 9784000000048: the registry holds no record now

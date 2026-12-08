@@ -967,8 +967,17 @@ eq("N3b: a carried build without CARRY_SHA256 is refused", (r.returncode, "CARRY
 r = P(carried_art, PUBLISH="1", CARRY_SHA256="0" * 64, **stub)
 eq("N3b: a build carried from another (stale) release is refused", (r.returncode, "not from the release it would replace" in r.stderr,
                                                                     "FAKE-GH" in r.stderr), (1, True, False))
+# ... and only with the list of what it changes beside it, made from this file against that release
+# (export/change_list.py; the build job stores it with the file, export/test_publish.py has the cases)
 r = P(carried_art, PUBLISH="1", CARRY_SHA256=live_sha, **stub)
-eq("N3b: carried from the live release: allowed (reaches the stub gh)", "FAKE-GH" in r.stderr, True)
+eq("N3b: carried from the live release, with nothing that lists what it changes: refused",
+   (r.returncode, "no list of what this build changes" in r.stderr, "FAKE-GH" in r.stderr), (1, True, False))
+sys.path.insert(0, os.path.join(ROOT, "export"))
+import change_list
+with __import__("contextlib").redirect_stdout(__import__("io").StringIO()):
+    change_list.main([carried_art, carry, "--out", os.path.join(os.path.dirname(carried_art), "change-list")])
+r = P(carried_art, PUBLISH="1", CARRY_SHA256=live_sha, **stub)
+eq("N3b: carried from the live release, with its list: allowed (reaches the stub gh)", "FAKE-GH" in r.stderr, True)
 r = P(carried_art, CARRY_SHA256="0" * 64)
 eq("N3b: the dry run only says so", (r.returncode, "ID CARRY:" in r.stderr), (0, True))
 

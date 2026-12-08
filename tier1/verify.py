@@ -8,7 +8,7 @@ Tier-0 gave completeness; this gives correctness.
 
 Everything is disk-cached so re-runs cost zero network and zero quota.
 """
-import hashlib, json, os, re, sqlite3, sys, time, urllib.error, urllib.parse, urllib.request
+import glob, hashlib, json, os, re, sqlite3, sys, time, urllib.error, urllib.parse, urllib.request
 
 import os
 
@@ -80,15 +80,65 @@ def isbn13_valid(s):
 # that fetched it, a block of 80 sorted ISBNs: one new ISBN moved every later block onto another address (up to
 # ~760 fresh requests in one build), and a block that came round again was served its old answer, as old as
 # the cache, so a record the registry had gained since was missing from that build -- no registry date, no
-# "published" date type, nothing for the wrong-ISBN check to read. The request blocks cached before that day
-# stay in .cache/ unread by this module (tier1/covers.py still scans them for ISBNs this store does not know).
+# "published" date type, nothing for the wrong-ISBN check to read. The records in those blocks are taken over
+# once (_openbd_adopt); the blocks themselves stay in .cache/, unread by this module from then on (tier1/
+# covers.py still scans them for ISBNs this store does not know).
 #
-# A record that carries a publication date is final. What has none -- an ISBN the registry did not hold, or a
-# record it had not dated -- is asked again once the answer is this many days old: measured over the cache
-# (2026-08-26..12-08), 234 records gained their date and whole runs of older volumes gained their record,
-# while 5 of 57,000 dated records changed their month. Recurring cost: the undated and the unknown ISBNs
-# (about 8,700 of 61,000) in ~110 requests once per window.
-OPENBD_REFRESH_DAYS = 14
+# A record dated before the day it was asked is final. Everything else is asked again once the answer is this
+# many days old: an ISBN the registry did not hold, a record it had not dated, and a record dated on or after
+# the day it was asked -- the registry lists a book weeks before it is out, the day can slip, and the cover and
+# the rest of the record are filled in near release, which is exactly when a new volume enters the catalogue.
+# Measured over the cache (2026-08-26..12-08): 234 records gained their date and whole runs of older volumes
+# gained their record, while 5 of 57,000 dated records changed their month. Recurring cost: the undated, the
+# unknown and the not-yet-out (about 8,600 of 61,000 ISBNs) in ~110 requests once per window.
+# 13 days, not 14: the build is weekly and never starts to the second, so a window of exactly two weeks is met
+# by one build and missed by the next (three weeks after the answer) -- the German library's "6, not 7".
+OPENBD_REFRESH_DAYS = 13
+# Requests in a row without an answer after which a call asks nothing more. A registry that is down would
+# otherwise be asked every block there is and then every block again: on an empty store 1,500 requests, each
+# waiting out its timeout or its retries, for longer than the build is allowed to run -- and a build that is
+# cancelled saves no cache, so the next one starts from nothing as well.
+OPENBD_GIVE_UP = 3
+
+
+def _openbd_final(summary, asked):
+    """True for an answer that is never asked again: a record dated before the day it was asked. A date that
+    names only a month (or a year) is past once that month (year) is over."""
+    iso = parse_openbd_pubdate(summary.get("pubdate")) if summary else None
+    return bool(iso) and iso < time.strftime("%Y-%m-%d", time.gmtime(asked))[:len(iso)]
+
+
+def _openbd_adopt(db):
+    """Take over the records of the request blocks cached before 2026-12-08, each under its own ISBN with the
+    time its block was fetched; of two blocks that hold an ISBN the newer wins, and so does an answer the store
+    already has when that is newer. Once per store.
+
+    Without it a cache that holds 57,000 answers would ask the registry for every one of them again: ~760
+    requests on each first build (the weekly cache on main, every branch's first run, a workstation), where
+    ~110 fetch what the old blocks cannot say. Only records are taken: a block does not say which ISBN a null
+    stood for, so those are asked. What is asked again afterwards is the store's own rule, on the block's age:
+    a record fetched before its book was out is not final because its day has passed since."""
+    best = {}
+    for path in glob.glob(os.path.join(glob.escape(CACHE), "*.json")):
+        try:
+            with open(path, encoding="utf8") as f:
+                d = json.load(f)
+            fetched = os.path.getmtime(path)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, list):
+            continue
+        for rec in d:
+            summary = rec.get("summary") if isinstance(rec, dict) else None
+            isbn = summary.get("isbn") if isinstance(summary, dict) else None
+            if isinstance(isbn, str) and len(isbn) == 13 and isbn.isdigit():
+                rank = (fetched, os.path.basename(path))
+                if isbn not in best or rank > best[isbn][0]:
+                    best[isbn] = (rank, summary)
+    db.executemany("""INSERT INTO entry VALUES (?,?,?) ON CONFLICT(isbn) DO UPDATE
+                      SET asked = excluded.asked, summary = excluded.summary WHERE excluded.asked > entry.asked""",
+                   [(isbn, rank[0], json.dumps(summary, ensure_ascii=False)) for isbn, (rank, summary) in sorted(best.items())])
+    return len(best)
 
 
 def _openbd_store(create=True):
@@ -97,7 +147,16 @@ def _openbd_store(create=True):
         return None
     os.makedirs(CACHE, exist_ok=True)
     db = sqlite3.connect(path, timeout=60)
-    db.execute("CREATE TABLE IF NOT EXISTS entry (isbn TEXT PRIMARY KEY, asked REAL NOT NULL, summary TEXT)")
+    if create:
+        db.execute("CREATE TABLE IF NOT EXISTS entry (isbn TEXT PRIMARY KEY, asked REAL NOT NULL, summary TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS note (key TEXT PRIMARY KEY, value TEXT)")
+        if not db.execute("SELECT 1 FROM note WHERE key='adopted'").fetchone():
+            taken = _openbd_adopt(db)
+            db.execute("INSERT INTO note VALUES ('adopted', ?)", (json.dumps({"at": time.time(), "isbns": taken}),))
+            db.commit()
+            if taken:
+                print("  registry: %s answers taken over from the request blocks cached before the store" % format(taken, ","),
+                      flush=True)
     return db
 
 
@@ -107,9 +166,10 @@ def openbd_records(isbns, size=80, failed=None, now=None, stats=None):
     Each answer is kept under its ISBN, so a new ISBN costs one request for itself and changes nothing for the
     others; what is asked again, and when, is OPENBD_REFRESH_DAYS above. Asked in blocks of `size` (openBD takes
     comma-separated ISBNs -- batched to keep it polite); a block that got no answer is tried once more at the
-    end, and while the registry stays silent an ISBN's last answer keeps serving. An ISBN that was never
-    answered is skipped; a caller that must tell "no record" from "never answered" passes a list as `failed`
-    and finds those ISBNs in it. `stats`, a dict, receives the call's tally."""
+    end, OPENBD_GIVE_UP of them in a row end the asking, and while the registry stays silent an ISBN's last
+    answer keeps serving. An ISBN that was never answered is skipped; a caller that must tell "no record" from
+    "never answered" passes a list as `failed` and finds those ISBNs in it. `stats`, a dict, receives the
+    call's tally (`unanswered`: ISBNs asked or due that got no answer; `stopped`: the call gave up)."""
     now = time.time() if now is None else now
     isbns = list(dict.fromkeys(isbns))
     db = _openbd_store()
@@ -125,33 +185,43 @@ def openbd_records(isbns, size=80, failed=None, now=None, stats=None):
             if isbn not in have:
                 return True
             asked, summary = have[isbn]
-            if summary is not None and parse_openbd_pubdate(summary.get("pubdate")):
-                return False
-            return now - asked > OPENBD_REFRESH_DAYS * 86400
+            return not _openbd_final(summary, asked) and now - asked > OPENBD_REFRESH_DAYS * 86400
+
+        def answers(chunk, d):
+            """The registry's answer to a block: one entry per ISBN asked, in order, null where it holds nothing,
+            and every record saying it is for that ISBN. Anything else is no answer: a shorter list, or the
+            records in another order, would give a record to the wrong ISBN, and a dated one is kept for good."""
+            return isinstance(d, list) and len(d) == len(chunk) and all(
+                rec is None or (isinstance(rec, dict) and (rec.get("summary") or {}).get("isbn") == isbn)
+                for isbn, rec in zip(chunk, d))
 
         ask = [i for i in isbns if due(i)]
-        tally = {"isbns": len(isbns), "asked": len(ask), "requests": 0, "unanswered": 0}
+        tally = {"isbns": len(isbns), "asked": len(ask), "requests": 0, "unanswered": 0, "stopped": False}
+        silent = 0
         for _attempt in (1, 2):
             again = []
             for i in range(0, len(ask), size):
                 chunk = ask[i:i + size]
-                d = _fetch("https://api.openbd.jp/v1/get?isbn=" + ",".join(chunk), interval=0.5, cache=False)
-                tally["requests"] += 1
-                # one entry per ISBN asked, in order, null where the registry holds nothing: anything else is
-                # no answer (pairing a shorter list with the block would give records to the wrong ISBNs)
-                if not isinstance(d, list) or len(d) != len(chunk):
+                if silent >= OPENBD_GIVE_UP:
                     again.extend(chunk)
                     continue
+                d = _fetch("https://api.openbd.jp/v1/get?isbn=" + ",".join(chunk), interval=0.5, cache=False)
+                tally["requests"] += 1
+                if not answers(chunk, d):
+                    silent += 1
+                    again.extend(chunk)
+                    continue
+                silent = 0
                 for isbn, rec in zip(chunk, d):
-                    summary = (rec.get("summary") or {}) if rec else None
+                    summary = rec["summary"] if rec else None
                     have[isbn] = (now, summary)
                     db.execute("INSERT OR REPLACE INTO entry VALUES (?,?,?)",
                                (isbn, now, None if summary is None else json.dumps(summary, ensure_ascii=False)))
                 db.commit()
             ask = again
-            if not ask:
+            if not ask or silent >= OPENBD_GIVE_UP:
                 break
-        tally["unanswered"] = len(ask)
+        tally["unanswered"], tally["stopped"] = len(ask), silent >= OPENBD_GIVE_UP
     finally:
         db.close()
     if failed is not None:

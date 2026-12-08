@@ -103,7 +103,22 @@ def said(fetch):
 eq("enrich_openbd: says how much it asked", "registry: 4 ISBNs, 4 asked in 1 request(s)" in said(fake_fetch), True)
 silent = said(lambda url, interval=0.35, retries=3, fresh=False, cache=True: {"_error": "offline"})
 eq("enrich_openbd: an ISBN the registry never answered about is said out loud, not skipped in silence",
-   "4 got no answer and have none kept" in silent, True)
+   "4 got no answer: 4 have none kept (asked again by the next build)" in silent, True)
+eq("enrich_openbd: ... and as a warning on the run's page", "::warning::" in silent and "::warning::" not in said(fake_fetch), True)
+# some were answered before, some never: the line says both (it used to name only the one kind)
+empty_cache()
+V._fetch = fake_fetch
+with contextlib.redirect_stdout(io.StringIO()):
+    V.openbd_records(["9784000000031"], now=V.time.time() - 30 * 86400)     # held, not dated: asked again by now
+V._fetch = lambda url, interval=0.35, retries=3, fresh=False, cache=True: {"_error": "offline"}
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    E.enrich_openbd(catalogue())
+V._fetch = fake_fetch
+eq("enrich_openbd: answered before and never answered are both counted",
+   [l.strip() for l in out.getvalue().splitlines() if l.strip().startswith("registry:")],
+   ["registry: 4 ISBNs, 4 asked in 2 request(s); 4 got no answer: 3 have none kept (asked again by the next build), "
+    "1 served by the last answer it got"])
 
 print("\n%d FAILED: %s" % (len(FAILS), FAILS) if FAILS else "\nall registry title tests passed")
 sys.exit(1 if FAILS else 0)

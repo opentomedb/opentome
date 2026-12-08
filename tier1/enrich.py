@@ -62,11 +62,17 @@ def enrich_openbd(db, limit=None):
     ins = 0
     stats, failed = {}, []
     records = openbd_records(sorted(by_isbn), failed=failed, stats=stats)
-    print("  registry: %s ISBNs, %s asked in %s request(s)%s" % (
-        format(stats["isbns"], ","), format(stats["asked"], ","), format(stats["requests"], ","),
-        "" if not stats["unanswered"] else "; %s got no answer and have none kept (asked again by the next build)"
-        % format(len(failed), ",") if failed else "; %s got no answer, their last one serves" % format(stats["unanswered"], ",")),
-        flush=True)
+    line = "registry: %s ISBNs, %s asked in %s request(s)" % (
+        format(stats["isbns"], ","), format(stats["asked"], ","), format(stats["requests"], ","))
+    if stats["unanswered"]:
+        served = stats["unanswered"] - len(failed)
+        line += "; %s got no answer: %s" % (format(stats["unanswered"], ","), ", ".join(
+            [text % format(n, ",") for n, text in ((len(failed), "%s have none kept (asked again by the next build)"),
+                                                   (served, "%s served by the last answer it got")) if n]))
+        if stats["stopped"]:
+            line += "; the registry stopped answering and nothing more was asked"
+        print("::warning::the Japanese book registry (openBD) left ISBNs unanswered -- " + line)
+    print("  " + line, flush=True)
     registry_witness.refute(db, records)
     refuted = {vid for (vid,) in db.execute("SELECT entity_id FROM claim WHERE entity='volume' AND field='isbn_refuted'")}
     for isbn, summary in records.items():

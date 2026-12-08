@@ -2,7 +2,7 @@
 """export/publish.sh against a stand-in for gh: what a publish says and uploads, and what a rehearsal refuses.
 The script is run from a scratch copy (it cd's to its own repo root and writes build/version.json there), with
 a `gh` on the PATH that only records its calls. No network. Invented data only."""
-import hashlib, os, shutil, sqlite3, subprocess, sys, tempfile, unittest
+import contextlib, hashlib, io, os, shutil, sqlite3, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -37,6 +37,23 @@ def artifact(path, **meta):
     return path
 
 
+def sha256_of(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def change_list(art, new=None, old=LIVE):
+    """The list of what a build changes, beside its file: the lines of export/change_list.py's summary that say
+    which two files it compared (a test below holds the real tool to them), and an empty list."""
+    prefix = os.path.join(os.path.dirname(art), "change-list")
+    with open(prefix + ".md", "w", encoding="utf-8") as f:
+        f.write("## What changed: `a.sqlite` against `live.sqlite`\n\n| | sha256 | bytes |\n|---|---|---|\n"
+                "| new | `%s` | 1 |\n| old | `%s` | 1 |\n" % (new or sha256_of(art), old))
+    with open(prefix + ".tsv", "w", encoding="utf-8") as f:
+        f.write("table\tkey\tlabel\tcolumn\told\tnew\n")
+    return prefix
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="opentome-publish-")
@@ -51,6 +68,7 @@ class Base(unittest.TestCase):
         os.chmod(gh, 0o755)
         self.log = os.path.join(self.tmp, "gh.log")
         self.art = artifact(os.path.join(self.tmp, "a.sqlite"))
+        self.list = change_list(self.art)
 
     def run_script(self, art=None, **env):
         full = {"PATH": os.path.join(self.tmp, "bin") + ":/usr/bin:/bin", "GH_LOG": self.log, "GH_TOKEN": "x",
@@ -144,6 +162,79 @@ class RehearsalTests(Base):
         self.assertEqual(r.returncode, 1)
         self.assertIn("refusing:", r.stderr)
         self.assertEqual(self.gh_calls(), [])
+
+
+class ChangeListTests(Base):
+    """A build is published only with the list of what it changes beside it (export/change_list.py), made from
+    this very file against the release it replaces: that list is what "read" means. The build job's step that
+    makes the list may fail without failing the build, so the refusal is here (review, 2026-12-08: until then
+    "a build without the list is not published" was only a sentence on the run's page)."""
+
+    def drop(self):
+        for ext in (".md", ".tsv"):
+            os.remove(self.list + ext)
+
+    def test_a_build_without_the_list_is_refused(self):
+        self.drop()
+        for mode in ("PUBLISH", "REHEARSE"):
+            with self.subTest(mode=mode):
+                r = self.run_script(CARRY_SHA256=LIVE, **{mode: "1"})
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("refusing: no list of what this build changes", r.stderr)
+                self.assertEqual(self.gh_calls(), [])
+
+    def test_half_a_list_is_refused(self):
+        os.remove(self.list + ".tsv")
+        r = self.run_script(PUBLISH="1", CARRY_SHA256=LIVE)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("refusing: no list of what this build changes", r.stderr)
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_a_list_made_from_another_file_is_refused(self):
+        change_list(self.art, new="1" * 64)
+        r = self.run_script(PUBLISH="1", CARRY_SHA256=LIVE)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("refusing: the list beside this build was not made from this file", r.stderr)
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_a_list_made_against_another_release_is_refused(self):
+        change_list(self.art, old="2" * 64)
+        r = self.run_script(REHEARSE="1", CARRY_SHA256=LIVE)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("refusing: the list beside this build was not made from this file", r.stderr)
+
+    def test_the_dry_run_only_says_so(self):
+        ok = self.run_script(CARRY_SHA256=LIVE)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertNotIn("CHANGE LIST", ok.stderr)
+        self.assertIn("change list ", ok.stdout)
+        self.drop()
+        r = self.run_script(CARRY_SHA256=LIVE)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("CHANGE LIST: no list of what this build changes", r.stderr)
+        self.assertIn("DRY RUN", r.stdout)
+
+    def test_a_cold_start_replaces_nothing_and_needs_no_list(self):
+        self.drop()
+        cold = artifact(os.path.join(self.tmp, "cold.sqlite"), carried_from="cold-start", carried_sha256=None)
+        r = self.run_script(cold, PUBLISH="1", OPENTOME_COLD_START="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("PUBLISHED " + LABEL, r.stdout)
+
+    def test_the_list_the_tool_writes_is_the_list_a_publish_accepts(self):
+        # the real tool's summary, not this file's stand-in: the two must agree on how a file is named
+        import change_list as C
+        self.drop()
+        live = artifact(os.path.join(self.tmp, "live.sqlite"), gcd_dump="opentome-2026-12-07")
+        art = artifact(os.path.join(self.tmp, "new.sqlite"), carried_sha256=sha256_of(live))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(C.main([art, live, "--out", self.list]), 0)
+        r = self.run_script(art, REHEARSE="1", CARRY_SHA256=sha256_of(live))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("REHEARSAL", r.stdout)
+        # ... and the same list is no list for any other file
+        r = self.run_script(REHEARSE="1", CARRY_SHA256=LIVE)
+        self.assertEqual(r.returncode, 1)
 
 
 class AlreadyLiveTests(Base):

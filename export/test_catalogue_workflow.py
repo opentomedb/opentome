@@ -74,6 +74,12 @@ def script(step):
     return textwrap.dedent("\n".join(lines)) + "\n"
 
 
+def after(step, *commands):
+    """A step whose script first runs `commands` (the files a step finds, made where it runs)."""
+    head, body = step.split("        run: |\n", 1)
+    return head + "        run: |\n" + "".join("          %s\n" % c for c in commands) + body
+
+
 def run_step(step, tools, **env):
     """Run a step's script as the runner does, with stand-ins for the named tools first on the PATH.
     tools: {name: shell script}. The runner's default is `bash -e`, and `bash -eo pipefail` once a step says
@@ -240,10 +246,12 @@ class CatalogueWorkflowTests(unittest.TestCase):
         # main's head is still the commit that was built
         step = dict(steps(self.jobs["build"]))["how to publish this build"]
         sha, commit = "5a" * 32, "c0ffee" + "0" * 34
-        r = run_step(step, {"python3": "echo '2 series, 4 editions, 1,234 volumes'",
-                            "sha256sum": "echo '%s  build/manga-metadata.sqlite'" % sha},
-                     GITHUB_REPOSITORY="opentomedb/opentome", GITHUB_RUN_ID="4242", GITHUB_SHA=commit)
+        tools = {"python3": "echo '2 series, 4 editions, 1,234 volumes'",
+                 "sha256sum": "echo '%s  build/manga-metadata.sqlite'" % sha}
+        where = dict(GITHUB_REPOSITORY="opentomedb/opentome", GITHUB_RUN_ID="4242", GITHUB_SHA=commit)
+        r = run_step(after(step, "mkdir -p build", ": > build/live.sqlite", "echo x > build/change-list.tsv"), tools, **where)
         self.assertEqual(r.code, 0, r.out)
+        self.assertNotIn("::error::", r.out)
         self.assertIn("2 series, 4 editions, 1,234 volumes", r.summary)
         self.assertIn("    " + sha, r.summary)
         self.assertIn("-R opentomedb/opentome --ref main -f publish=true -f from_run=4242 -f sha256=" + sha,
@@ -253,6 +261,22 @@ class CatalogueWorkflowTests(unittest.TestCase):
         self.assertIn("build-only run", r.summary)
         # what "read" means: the list this run made, not a comparison written by hand
         self.assertIn("build/change-list.tsv", r.summary)
+        # a build that replaces a release and has no list (the list's step failed: it may, without failing the
+        # build) is stored, and its page says it cannot be published instead of how to. export/publish.sh
+        # refuses it as well (export/test_publish.py)
+        for found in ([], [": > build/change-list.tsv"]):                     # no list; an empty file is not one
+            with self.subTest(found=found):
+                r = run_step(after(step, "mkdir -p build", ": > build/live.sqlite", *found), tools, **where)
+                self.assertEqual(r.code, 0, r.out)
+                self.assertIn("::error::", r.out)
+                self.assertNotIn("gh workflow run", r.summary)
+                self.assertIn("cannot be published", r.summary)
+                self.assertIn("    " + sha, r.summary)
+        # a cold start replaces nothing: there is nothing to list
+        r = run_step(step, tools, **where)
+        self.assertEqual(r.code, 0, r.out)
+        self.assertNotIn("::error::", r.out)
+        self.assertIn("-f from_run=4242 -f sha256=" + sha, r.summary)
 
     def change_list_step(self):
         return next((name, step) for name, step in steps(self.jobs["build"]) if "export/change_list.py" in step)
@@ -264,6 +288,8 @@ class CatalogueWorkflowTests(unittest.TestCase):
         names = [n for n, _ in steps(self.jobs["build"])]
         self.assertGreater(names.index(name), names.index("rebuild (every gate)"))
         self.assertLess(names.index(name), names.index("actions/upload-artifact@v4"))
+        # ... and before the dry run of the publish script, which says whether a publish would find it
+        self.assertLess(names.index(name), names.index("manifest (dry run)"))
         self.assertEqual(self.where("export/change_list.py"), [("build", name)])
         upload = dict(steps(self.jobs["build"]))["actions/upload-artifact@v4"]
         self.assertIn("            build/change-list.md\n", upload)
@@ -274,10 +300,13 @@ class CatalogueWorkflowTests(unittest.TestCase):
     def test_the_list_cannot_keep_a_gated_build_from_being_stored(self):
         _, step = self.change_list_step()
         self.assertIn("        continue-on-error: true\n", step)
+        # the only step of the build that may fail without failing it
+        self.assertEqual(self.jobs["build"].count("continue-on-error"), 1)
+        self.assertNotIn("continue-on-error", self.jobs["publish"])
 
     def test_the_list_compares_the_new_file_with_the_live_one_and_goes_on_the_run_page(self):
         _, step = self.change_list_step()
-        r = run_step("        run: |\n          mkdir -p build && : > build/live.sqlite\n" + step.split("        run: |\n", 1)[1],
+        r = run_step(after(step, "mkdir -p build && : > build/live.sqlite"),
                      {"python3": 'echo "python3 $*" | sed "s#$RUNNER_TEMP#TMP#" >> "$CALLS"'})
         self.assertEqual(r.code, 0, r.out)
         self.assertEqual(r.calls, "python3 export/change_list.py build/manga-metadata.sqlite build/live.sqlite "
@@ -288,6 +317,7 @@ class CatalogueWorkflowTests(unittest.TestCase):
         r = run_step(step, {"python3": 'echo "python3 $*" >> "$CALLS"'})
         self.assertEqual((r.code, r.calls), (0, ""), r.out)
         self.assertIn("nothing to compare", r.out)
+        self.assertIn("nothing to compare", r.summary)                       # on the run's page too
 
     def test_the_file_a_build_replaces_is_kept_for_the_comparison(self):
         # tier0/rebuild_all.sh moves the new file over the one it carried ids from

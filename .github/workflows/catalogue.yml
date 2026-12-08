@@ -14,9 +14,12 @@
 # any gate stops the job, so the manifest and the stored run artifact never come
 # from a half-built or stale file, and the publish job takes the artifact of a run
 # that succeeded and nothing else. Never add `if: always()` / `continue-on-error`
-# to a step of either job -- the one exception is the source-cache save at the end
-# of the build, which ships nothing. A failed build, publish or rehearsal is
-# reported by its own job (report-failure), not by a step of the job that failed.
+# to a step of either job -- with two exceptions, and neither ships anything: the
+# source-cache save at the end of the build, and the step that lists what the build
+# changes (a build whose list could not be made is stored all the same, its page
+# says it cannot be published, and export/publish.sh refuses it). A failed build,
+# publish or rehearsal is reported by its own job (report-failure), not by a step
+# of the job that failed.
 name: catalogue
 
 # A publish or a rehearsal says in its title which run's file it took and that file's sha256. The weekly
@@ -76,9 +79,14 @@ jobs:
       # OL_NEG_REFRESH_DAYS (60, tier1/enrich_more.py) days by mtime, so once they age
       # past that window a build re-requests them -- ~77 requests on today's 3,833
       # negatives (ceil(3833/50)), first wave ~2026-11-26. And the Japanese registry (openBD), kept by ISBN
-      # in .cache/openbd.sqlite since 2026-12-08: an ISBN it did not hold, or held undated, is asked again
-      # every OPENBD_REFRESH_DAYS (14, tier1/verify.py) -- ~110 requests on today's ~8,700 such ISBNs, once
-      # per window. The first build with that store asks every Japanese ISBN once (~760 requests, ~7 min).
+      # in .cache/openbd.sqlite since 2026-12-08: an ISBN it did not hold, held undated, or dated on or
+      # after the day it was asked (a book not out yet) is asked again every OPENBD_REFRESH_DAYS (13,
+      # tier1/verify.py: the second weekly build after the answer) -- ~110 requests on today's ~8,600
+      # such ISBNs, once per window. The first build with that store takes over the records of the
+      # request blocks this cache already holds (~57,000) and asks only the rest (~60-110 requests);
+      # a cache without those blocks asks every Japanese ISBN once (~760 requests, ~7 min). Three
+      # requests in a row without an answer end the asking for that call: the last answers serve, and
+      # an ISBN never answered stops the build at the confirmation pass.
       - uses: actions/cache/restore@v4
         id: cache
         with:
@@ -229,24 +237,26 @@ jobs:
           # Unreachable: a warning, and the build reads the cache.
           WIKI_REFRESH_BUDGET: "4000"
         run: bash tier0/rebuild_all.sh
-      # Without PUBLISH=1 publish.sh only writes build/version.json and prints the
-      # per-build tag; it also runs the two clean-room refusals.
-      - name: manifest (dry run)
-        run: CARRY_SHA256="$(cat build/carry.sha256 2>/dev/null || true)" bash export/publish.sh
       # What this build changes, against the release it would replace: every column of every table, read
       # from the two files themselves (export/change_list.py) -- on the run's page and, line by line, in
       # the artifact next to the file. This is the list that is read before a publish: on 2026-12-08 a
       # release was read from a hand-written comparison of eight columns, and the changes of one more
       # column and one more table went out unread. The step may fail without failing the run: the build
-      # is stored either way, and a build with no list has not been read, so it is not published.
+      # is stored either way. A build with no list has not been read and is not published: its page says
+      # so in place of the publish command (the last step but one), and export/publish.sh refuses it.
       - name: what changed (every column of every table, against the live release)
         continue-on-error: true
         run: |
           if [ -f build/live.sqlite ]; then
             python3 export/change_list.py build/manga-metadata.sqlite build/live.sqlite --out build/change-list --summary "$GITHUB_STEP_SUMMARY"
           else
-            echo "no live release was carried (a cold start): nothing to compare this build with"
+            echo "no live release was carried (a cold start): nothing to compare this build with" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+      # Without PUBLISH=1 publish.sh only writes build/version.json and prints the
+      # per-build tag; it also runs the two clean-room refusals, and says what a publish of this build
+      # would be refused for (after the list above: a publish is refused without it).
+      - name: manifest (dry run)
+        run: CARRY_SHA256="$(cat build/carry.sha256 2>/dev/null || true)" bash export/publish.sh
       - uses: actions/upload-artifact@v4
         with:
           name: catalogue-${{ github.run_number }}-${{ github.run_attempt }}
@@ -289,6 +299,16 @@ jobs:
             echo
             echo "    $sha"
             echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          # A build that replaces a release is read from the list it made. Without the list (its step failed,
+          # which does not fail the build) the file is stored all the same, and the page says that it cannot
+          # be published in place of how to publish it.
+          if [ -f build/live.sqlite ] && [ ! -s build/change-list.tsv ]; then
+            echo "::error::this build has no list of what it changes (the step that makes the list failed, see its log): it cannot be published"
+            echo "This build cannot be published. The step that lists what it changes failed (see its log), so there is nothing to read it from, and a publish of a build without that list is refused. Start a new build-only run once the list can be made." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
             echo "A publish ships a build that was read, and builds nothing. It runs on main's head, so this build can be published only while main's head is the commit it was built from (${GITHUB_SHA:0:10}): merge fast-forward and commit nothing after it, not even notes, until it is out. Once main has moved on, start a new build-only run on its head and read that one."
             echo
             echo "Reading it means the list this run made: what changed, above (every column of every table against the live release), and line by line build/change-list.tsv in this run's artifact. A run without that list has not been read."

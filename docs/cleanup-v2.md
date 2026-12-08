@@ -265,6 +265,20 @@ written by hand for eight columns of `volumes`: the date type changed on 147
 rows and 19 rows of `volumes_special` changed, unread. Locally: `python3
 export/change_list.py NEW OLD --out PREFIX`.
 
+A publish is refused without that list (the review of the same day: until
+then it was a sentence on the run's page). `export/publish.sh` wants it beside
+the file, made from that very file against the release it replaces; the
+list's summary names both by sha256. The step that makes the list may fail
+without failing the build: the file is stored, and its page says it cannot be
+published instead of how to publish it. The list has a line for everything
+that differs: a cell, a row gone or new, a column or a table only one file
+has (a column's values one by one, so a rename hides nothing), and what the
+file defines (`sqlite_master`: an index dropped, a constraint changed). One
+thing is counted and not listed, a table's own row number (`volumes.id`: 1 to
+N in both files, named by no other table); the list says on how many rows it
+differs and whether the rows are still in the same order. `series.gcd_series_id`
+is not one, and a change in it is listed cell by cell.
+
 A dispatch runs on a branch's head and nowhere else. So a build can be
 published only while main's head is still the commit it was built from:
 merge fast-forward, publish, and commit the notes (HANDOFF) afterwards. Any
