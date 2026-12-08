@@ -1,5 +1,197 @@
 # HANDOFF — OpenTome
 
+## 2026-12-08 (22) — "Fix what is fixable": French ISBNs the library refutes, series that existed twice, Rick and Morty's comics, stale "ongoing", Japanese and German display names (two publishes; live sha 5faa8a8d)
+
+Nick, on entry 21's report (post now, or fix the French ISBNs first): "Fix what is fixable". Read as the go for
+the fixable part of entry 21's Next list -- items 4, 5, 6, the measurable part of 7, 9 and 10 -- and for nothing
+that is his to decide (German-only works, auto-publish, the announcement). The two items with a design choice
+(twin editions, French ISBNs) went through a two-round moderated debate with Grok and Gemini (scrubbed; verdict
+in `~/Claude/claude-tools/debate/runs/opentome-fixable/verdict.md`). Both ended on the same rules: only ever
+withhold an ISBN, never write a replacement; the Japanese registry's title decides whose edition a twin is.
+Grok gave up the author test as the twin witness and "report only" for same-series wrong numbers; Gemini gave up
+the creator-overlap test and resolved dates as a witness (they are circular). The one difference left open (is a
+set that merely holds most of a line's volumes its home?) was measured and went Gemini's way: two more
+refutations, both true.
+
+**Shipped** (branch fixable, 16 commits, fast-forwarded into main as a40db0e; then branch merged-list, one
+commit, 0fb88cb)
+- French ISBNs the national library refutes (9b8b923; the rule is the docstring of tier1/bnf_witness.py). The
+  BnF record the enrichment already fetches for each French ISBN says which book it is (set, title, number,
+  authors, year). A volume whose record is another book's has its ISBN withheld (tier2/sanity.py rule D, before
+  rules A and B, never over a correction's ISBN) and nothing looked up through it ships: no page count, no Open
+  Library date, no cover. Nothing is written in its place. The witness refutes 56 volume ISBNs, all read by
+  hand: 16 are another series' book (King of Thorn 3 is a Venus versus Virus volume, Toriko 17 is Moonlight Act
+  10, Happy Marriage!? 8 is Blue Exorcist 8, Shadow Star 1 is Billy Bat 1) and 40 another volume's of the same
+  series. Of those 40, 32 only confirm what rule B had done (one ISBN typed on two rows, the higher row already
+  withheld), 6 are the other way round -- the library names the higher row, so the ISBN moves there from the
+  lower one (Triage X 9, Le Maître des livres 14, Princess Jellyfish 8, Back Street Girls 8, Wistoria 2, The
+  Qwaser of Stigmata 4) -- and 2 are Food Wars! 32 and 33 carrying each other's. In the artifact: 24 French
+  ISBNs go, 6 arrive on the right row, 34 page counts looked up through a refuted ISBN go.
+- Series that existed twice (2a217c5, 6d4a72e, 98cb485, 4099655; the rule is the docstring of
+  tier0/cross_work.py, "registry"). 143 line pairs of different works shared ISBNs with no title to say whose
+  edition it is. The witness is openBD's title for the shared ISBNs, kept at stage 4 as `registry_title` claims
+  for ISBNs on two or more lines (same requests as before, never exported). A Japanese line retires into another
+  work's line when the two are one edition in both directions, each the other's only counterpart, and the
+  registry names the surviving work's Japanese title on three or more shared ISBNs; raw article dates in
+  different months hold the pair. A work that would empty must send a strict majority of its ISBNs to one work
+  or nothing of it moves. A one-language work whose own line merged hands the survivor its titles and what only
+  its article knew (the French 'Père et Fils' named the author, the English 'Chichi Kogusa' did not); a title
+  with a part qualifier is never handed over, a title of one or two characters names nothing. Result: 14
+  Japanese lines merge and 9 lines of other markets move with them. Four works retire into their twin (A Journey
+  Beyond Heaven -> Heavenly Delusion, Sai Yukino -> The Story of Saiunkoku, Félin pour l'autre ! -> Cat + Crazy,
+  Père et Fils -> Chichi Kogusa); spin-offs leave their parent's list for their own work (Shinji Ikari Raising
+  Project, Magia Record, Date A Bullet, Astral Buddy, Witch Hat Atelier Kitchen, Inspector Akane Tsunemori,
+  KonoSuba's Explosion novels) and DanMachi's main series leaves the French "La Légende des Familias" list.
+  Eight pairs are held, each printed in the log with its reason.
+- List titles (2953cd4): "Liste des chapitres et épisodes de X", "Liste des volumes dérivés de X" and "X
+  (volumes 101–present)" reduce to X, so Aria, Nodame Cantabile and Cooking Papa are one work each (12 lines
+  re-keyed with redirects; Cooking Papa's Japanese edition is one line of 176 volumes instead of 100 + 76). The
+  stumps "et épisodes de ...", "dérivés de One Piece" and "Liste des light novel de L'Odyssée de Kino" leave 17
+  lines that carried them as an official title.
+- Rick and Morty (cbf29b0, b985416): corrections/excluded.json takes `keep_lines` -- every other line of the
+  work is removed at 5b, the work and the kept lines stay; keyed on what stays, so a comic heading the article
+  gains later goes without a new entry. 15 lines / 83 volumes of the American comic leave, "Rick and Morty: The
+  Manga" (2 volumes) stays. The lines an entry removed are on record (pipeline meta `corrections:removed_lines`,
+  artifact meta `excluded_removed_lines`): stage 7b and both contract gates pass over exactly those, so a kept
+  line the article renames is redirected like any renamed line. `--check` accepts a kept line the published
+  artifact does not hold yet, with a note.
+- Stale "ongoing" (040991f, f18ebfc): the date reader did not read `{{end date|...}}`, so an infobox's last
+  publication date was lost and the work read as running (Banana Fish, 7 Seeds, Antique Bakery): 117 lines of 51
+  works go from ongoing to completed. A dash template between two dates (`{{snd}}`, `{{ndash}}`) is a dash now:
+  reading the new template had glued one volume's date range into a month.
+- Japanese names (27b4091, 9977cd2): a Japanese main line whose work has no Japanese article takes the infobox's
+  title in Japanese script as its display name (not Hangul, markup skipped): 1,222 lines; 136 of 5,146 Japanese
+  main lines are still without a name (1,365 before). Display only: the export lists those lines (meta
+  `local_name_from_infobox`) and the AniList binder leaves that name out of its search terms; a name from the
+  Japanese article is searched as before.
+- German display names (36af88d): a hand-set line name is the German `local_name` (Bibimtoon, Fünfzehn Schnüre
+  Käsch, Kaikan phrase: special no longer show the library's series name).
+- Work identity (cdacbb0): an excluded work keeps the id its exclusion names. Found by the local rebuild: "The
+  Life and Times of Scrooge McDuck", excluded on 12-07, came back under another id on the next build and 5b
+  stopped on a stale correction. The next build on main would have stopped the same way.
+- Resolver (1d8462d): the two line-order passes judge release dates only.
+- Contract gate (a40db0e): this round's deliberate alias and origin changes, each with its reason.
+- Main article of a merged list (0fb88cb, after the first publish; docs/cleanup-v2.md). The first publish
+  shipped one line worse than the build I had read: Sōten Kōro's Japanese line without its status, publisher,
+  Japanese name and AniList id. Wikipedia had merged "List of Sōten Kōro chapters" into the main article in
+  September (the list's title redirects there and the refresh keeps the article's text under the list's key); at
+  06:44Z, two seconds into the publishing run's refresh, an editor emptied the infobox's `volume_list`, the last
+  thing that named the work back, and the facts stage threw the infobox away. The Wikidata step finds a work's
+  article through those claims, so the AniList id went with it. Now the text under the list's own key counts
+  when it carries a print infobox (it is the page the volumes are read from: nothing is guessed), and the claims
+  name the page titled after the work as their source when its infobox tells the same start and Japanese title,
+  else the list's title. Reproduced on the article's two revisions; six mutants caught. Every merged list would
+  have gone the same way once its infobox stopped naming the old list.
+- Published twice. First from a40db0e: sha 97013656 (run 48004545944; build-only 48001332140 green), one line
+  worse than the build that was read (the merged list above); Mangarr never loaded it. Then from 0fb88cb: sha
+  5faa8a8d (run 48010591538; build-only 48008667620 green, and the published file is that build row for row
+  but for `generated_at`): 13,235 lines / 123,883 volumes / 5,031 works. Against entry 21's release, read on
+  the build-only artifacts and again on the published file: 15 lines and 83 volumes retired without a redirect
+  (every one a Rick and Morty comic line; meta `excluded_removed_lines` lists them); 26 lines, 7 works and 454
+  volumes redirected (7,404 -> 7,891 rows); 9 lines under another work; 10 lines added; no other id lost, no
+  chain, no dangling redirect; the gate counted 334 moved ids of the 500 allowed. Data: 24 French ISBNs gone,
+  6 on the right row, 34 page counts gone; 119 statuses (117 completed; the English "Reborn as a Vending
+  Machine" novels stalled, from fresh data; Rick and Morty: The Manga none); 1,222 Japanese and 3 German
+  display names; 8 authors; 6 Japanese dates on merged lines; 8 AniList ids gained on merged lines, none lost;
+  aliases 39 lost / 128 gained on lines that stay. The release check says would_hold (code changed, retired
+  111, merged 161, re-keyed 313 > 50, ISBN overwrites 24 > 5), as it must for a round like this. Site rebuilt
+  from it (pages run 48012617394): 5,031 work pages, the seven retired works' pages forward to their twin.
+  Mangarr MetadataUpdate 503790 (01:41 CST), FlightLog 01:41, backup mangarr-metadata-fixable-20261208/.
+
+**The review, and what it changed.** One fresh opus reviewer on the whole branch (reviewed head 1d8462d), with
+probes on invented data: one Critical, one Important, six Minor. One fix pass, each fix a test that failed
+first; no second review.
+- Critical: a kept line the article renames lost its published ids and the gate, reading the same rule, passed
+  (demonstrated). Fixed as above (b985416); two mutants (the old rule in 7b, the old rule in the gate) are
+  caught.
+- Important: the Japanese display name was also an AniList search term, about 450 unreviewed lookups and
+  bindings in one build. Fixed (9977cd2): display only.
+- Minor, fixed because a wrong merge or a wrong title would have shipped: the registry test matched a title of
+  one or two characters inside another series' (98cb485); a renamed fragment replayed from the carry handed its
+  "(1re partie)" title over as an official one (4099655).
+- My own read of the local rebuild found three more: the `{{snd}}` regression (f18ebfc), the author lost on a
+  same-work merge (4099655), and the gate allowances (a40db0e).
+- After the review, and not reviewed: the merged-list fix (0fb88cb). Test first, six mutants caught, proven on
+  the article's two revisions and by the build-only run on the live article (the editor's change still stands).
+- Left as they are: the no-majority guard counts this build's ISBNs while 7b counts the carry's (the gate
+  catches the difference, nothing ships); a hand-set German name ending in " (...)" would lose the parenthesis;
+  a hand run of tier1/enrich_more.py with a count skips the witness; no test for the no-majority guard with a
+  carried merge, nor end to end for a refuted ISBN's cover.
+
+**Gotchas**
+- A build-only run and the publish run are two builds, minutes apart, and Wikipedia is edited in between. The
+  change list read on the first is not the list of what the second ships: the first publish of this entry
+  differed in one line (see the merged list above), entry 21's in one French volume. No gate sees a single
+  line losing its status, publisher or AniList id. After a publish, diff the published artifact against the
+  build-only one before touching anything downstream. A publish that takes the build-only run's artifact
+  instead of rebuilding ("publish what was read") would close the gap; not built, see Next.
+- A local rebuild replaces its own carry: `build/manga-metadata.sqlite` is the carry and the output. Copy the
+  live artifact back afterwards and check its sha. Offline it stops at 8a when the AniList cache lacks a term;
+  8c and 8d can then be run by hand on a copy of `build/manga-metadata.sqlite.new` (two AniList-step rules fail
+  there and mean nothing).
+- The first local rebuild of a branch is the cheapest review there is: this one found the excluded-id bug, the
+  `{{snd}}` regression and the lost author before the reviewer or CI saw anything. Diff its export against the
+  live artifact, then run a second rebuild with that export as the carry (the next build's view): it showed the
+  Scrooge McDuck id coming back.
+- Reading a new template changes what its neighbours read. Before and after such a change, run the reader over
+  every cached article (8,122) and diff the values.
+- `keep_lines`: renaming the kept heading stops the build at 5b until the entry names the new id (as for every
+  id-keyed correction). Nothing is lost by it now, but it is a hand edit; keying the keep on an ISBN would
+  remove it.
+- The BnF witness prints its count each build ("BnF witness: N ISBNs refuted (another series' book X, another
+  volume's Y)"). It only withholds. A jump in that number means a changed source or a rule gone wrong: read the
+  `isbn_refuted` claims (each carries its record's URL) before anything else. It reads names from fields
+  700-702 although the debate said 700/701: one true refutation (Phantom Busters 6, an Akane-banashi record
+  whose authors sit in 702) depends on it; the price is that a record naming only a translator counts as
+  "authors known".
+- The registry witness holds wherever it cannot tell: the log prints each held pair with its reason
+  (ambiguous, other-title, date veto, no majority). Held is the designed outcome, not an error.
+- The shadow release check answers would_hold for this release (code changed, ids retired, lines renamed), as
+  it must.
+- Mutation runs from a scratch copy need the repo's own directories (tier0, export, tier2, tier1, schema) on
+  sys.path as absolute paths, or the copy resolves `schema/` beside itself and fails before the mutant runs.
+
+**Next**
+1. Nick: post the announcement (draft in the session report, counts from this build).
+2. Nick: German-only works (release 2 of the german-only debate) and the residue audit -- go or no-go. With
+   it: the 7 held German sets and the 13 German lines without a creator. Still his as well: the Search Console
+   login (entry 20), and the English digital-first dates (about 200 volumes shipped as if print, entry 20).
+3. Nick: the auto-publish decision after the shadow checks of 12-13, 12-20 and 12-27. Real auto-publish is NOT
+   approved.
+4. Publish what was read: let a publish dispatch take a named build-only run's artifact (same commit, gates
+   already green) instead of building again, or have the publish run fail when its artifact differs from that
+   run's in more than new volumes. Workflow design, so ask a plain "build it?" first.
+5. AniList ids for Japanese-only series through the infobox names (meta `local_name_from_infobox` lists the
+   lines; about 170 have no id). Its own round with its bindings read before they ship: ask a plain "build it?"
+   first.
+6. The Japanese wrong-ISBN witness (openBD's title against the row, as the BnF witness does for French): twelve
+   copy-error pairs keep another series' ISBN on one side (Wise Man / 8th Son, Reincarnated Aristocrat /
+   Backstabbed, Yamaguchi-kun / Masterful Cat ...). Named by the debate as the next round.
+7. Twin editions still held, by design: Sword Oratoria's novels and manga, Rosario + Vampire saison II, Attack
+   on Titan: Junior High, KonoSuba Explosion's manga, Umamusume Cinderella Gray, two-volume lines, medium
+   mismatches (novel against light novel), Dragon Ball Z (numbered with an offset), section-to-section pairs
+   (DanMachi's Familia Chronicle). After this round 119 line pairs of different works still share an ISBN (143
+   before), 27 of them three or more (42).
+8. French ISBNs left alone: a lone ISBN the record numbers differently (Cage of Eden 3, "6000" 4, King of Thorn
+   2), and five the strict rule does not refute (Bambi 6, The Fable 6, Conductor 2, SAO Alternative GGO 1,
+   Classroom for Heroes 1).
+9. Status: 573 lines marked ongoing have had no dated volume for two years (659 before, by the same count), 295
+   for five (361). What is left is the designed rule "ended at home, the licensed edition behind ->
+   ongoing" and infoboxes with no end date; changing the rule (or using `stalled` for a licence that stopped)
+   is a product decision.
+10. Side effects of the merges, cosmetic: the DanMachi French list keeps its id and eleven spin-off lines under
+   the title "DanMachi"; Psycho-Pass's main line and aliases; character names as aliases on the Magia Record
+   work; the Saiunkoku "manga" line whose rows 1-4 are the side-story novels; 22 aliases that are still list
+   headings ("List of GJ-bu volumes", "Liste des light novel"); Rick and Morty: The Manga has no status.
+11. Carried over from entry 21: the site titles (item 8 there), a moved pick keeps the overruled rule's
+   confidence, Ultimo en 8 as the bare year 2013, the two one-volume German lines numbered 5 and 44, author
+   notes on later names, the 8 doubtful year-typo holds, `--check` and new alias removals. Also: retired work
+   ids are not pinned (stage 7b's vote catches a key change); `work.demographic` is not handed over on a
+   same-work merge; the registry test is still a containment test for titles of three or more characters; two
+   old "STALE CORRECTION -- lines.json[188]/[189] join fragment" notes at 5b are not fatal and not new; the alias
+   stage still finds no main article for a merged list (main_titles.main_article is unchanged), so that
+   article's redirects are not read as aliases.
+
 ## 2026-12-07 (21) — "Everything fixed that can be?": page titles and search, 24 works out of scope, author names, two date rules made safe by review (one publish; live sha f66afc5c)
 
 Nick, after entry 20's report: "You truely believe we are portable? Like everything is fixed that can be at this
