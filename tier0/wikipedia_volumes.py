@@ -360,6 +360,9 @@ def _month_index(word, months):
 
 _DATE_TPL = re.compile(
     r"\{\{\s*(start date|start-date|end date|end-date|dts|date-|date rapide|date)\s*((?:\|[^{}]*)?)\}\}", re.I)
+# A dash written as a template between two dates. _clean drops any template it does not know, and two dates with
+# nothing between them run together: "{{start date|2018|04|01}}{{snd}}{{end date|2018|07|06}}" read as a month.
+_DASH_TPL = re.compile(r"\{\{\s*(?:ndash|en ?dash|snd|spnd|spaced (?:ndash|en ?dash)|mdash|em ?dash|nbnd)\s*\}\}", re.I)
 
 
 def _expand_date_template(v):
@@ -376,6 +379,7 @@ def _expand_date_template(v):
       {{Date|10|03|1998}}            6,276   -> 1998-03-10  (numeric month; was
                                                 degraded to '1998')
       {{date-|...}} / {{date rapide|...}}     -> inner text
+      {{snd}}, {{ndash}} ... between dates   -> " – "
     Anything unrecognised is left for _clean to strip, exactly as before.
     """
     def one(m):
@@ -394,7 +398,7 @@ def _expand_date_template(v):
         if len(parts) == 2 and all(p.isdigit() for p in parts) and len(parts[0]) == 4:
             return f"{int(parts[0]):04d}-{int(parts[1]):02d}"    # Y|M
         return parts[0] if parts else ""
-    return _DATE_TPL.sub(one, v)
+    return _DATE_TPL.sub(one, _DASH_TPL.sub(" \u2013 ", v))
 
 
 DATE_PATS = [

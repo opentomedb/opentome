@@ -34,6 +34,12 @@ eq("{{end date}}", parse_date("{{end date|2017|7|28}}"), ("2017-07-28", "day"))
 eq("{{End date|y|m}} is a month", parse_date("{{End date|1994|4}}"), ("1994-04", "month"))
 eq("{{end date|df=yes|...}}", parse_date("{{end date|df=yes|1997|02|28}}"), ("1997-02-28", "day"))
 eq("{{end-date}} text", parse_date("{{end-date|April 21, 2020}}"), ("2020-04-21", "day"))
+# ...and once it was, a range written as two templates around a dash template lost its day: the dash template
+# was dropped and the two dates ran together ("2018-04-012018-07-06" reads as a month). A dash template separates.
+eq("a range across {{snd}}: the first date, to the day",
+   parse_date('{{start date|2018|04|01}}{{snd}}{{end date|2018|07|06}}<ref name="q"/>'), ("2018-04-01", "day"))
+eq("a range across {{ndash}}", parse_date("{{start date|2018|04|01}}{{ndash}}{{end date|2018|07|06}}"), ("2018-04-01", "day"))
+eq("a date, {{snd}} and a word", parse_date("{{start date|2025|07|29}}{{snd}}present"), ("2025-07-29", "day"))
 eq("{{dts}} text", parse_date("{{dts|April 21, 2020}}"), ("2020-04-21", "day"))
 eq("fr {{date|d|mois|y}}", parse_date("{{date|16|juillet|2010}}", FR_MONTHS), ("2010-07-16", "day"))
 eq("fr {{Date|d mois y}}", parse_date("{{Date|16 septembre 2010}}", FR_MONTHS), ("2010-09-16", "day"))
