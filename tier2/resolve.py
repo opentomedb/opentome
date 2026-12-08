@@ -331,6 +331,15 @@ def resolve(db, verbose=False):
     # manual overrides trump everything
     ov = {(e, eid, f): v for e, eid, f, v in
           c.execute("SELECT entity, entity_id, field, value FROM override")}
+    # An ISBN a witness refuted for the row is another book's (`isbn_refuted`, '<isbn>|<reason>': the French
+    # national library's record, tier1/bnf_witness.py; Japan's registry's, tier1/registry_witness.py). Where
+    # another claim gives the row a different ISBN, the refuted one is left out and the rest is resolved as
+    # always; where it is all the row has, it stays, and stage 6b holds it and says why (tier2/sanity.py rule D).
+    # Measured 2026-12-08: of 74 Japanese rows refuted, 12 carried another article's ISBN and ended with none --
+    # precedence took the refuted one and the hold emptied the row.
+    refuted = {}
+    for vid, value in c.execute("SELECT entity_id, value FROM claim WHERE entity='volume' AND field='isbn_refuted'"):
+        refuted.setdefault(vid, set()).add(value.partition("|")[0])
 
     def label(cl):
         return cl[1] + ("@" + cl[2] if cl[2] else "")
@@ -341,6 +350,8 @@ def resolve(db, verbose=False):
             out.append((e, eid, f, ov[(e, eid, f)], 1.0, "manual_override", 1, 1, None))
             stats["manual_override"] = stats.get("manual_override", 0) + 1
             continue
+        if e == "volume" and f == "isbn13" and eid in refuted:
+            claims = [cl for cl in claims if re.sub(r"[- ]", "", cl[0] or "") not in refuted[eid]] or claims
         vals = {v for v, _, _ in claims}
         best = pick(claims)
         n_src = len({(s, via) for _, s, via in claims})
