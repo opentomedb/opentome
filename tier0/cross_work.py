@@ -13,6 +13,23 @@ unrelated works: 19 between two isekai light novels):
             "<base> <qualifier>" is the title of another work, with exactly one same-edition line there: it
             merges into that line (the spin-off owns its edition; extra numbers move over).
 
+  registry  one edition under two works and no title to say so (2026-12-07; settled in that day's moderated
+            Grok + Gemini debate): the spin-off's own article beside a section of the parent's list named
+            otherwise, or a second article for one work. The Japanese registry's record of the shared ISBNs
+            (openBD, kept at the enrichment as `registry_title`) is the witness: the work whose Japanese title
+            the records carry, every part of it in whatever order, on three or more shared ISBNs, keeps the
+            edition on its OWN line. The other line retires into it when it is a section of its work, or an
+            own line whose work has no Japanese title or the same one (one work under two ids: the id other
+            languages know survives -- the multi-language work, else the one with an English title; no such
+            difference, held). Japanese lines only, the same medium,
+            the same edition read from both sides, and each the other's only such line. Held: both own lines
+            named by different titles; an own line whose work has another Japanese title (its ISBNs may be the
+            wrong ones); three or more shared volumes the two articles date to different months (the same rows
+            pasted under another book keep that book's dates; dates the registry filled in do not count).
+
+A work every line of which leaves needs a successor for its id: stage 7b names the work that holds more than
+half of its ISBNs. Short of that nothing of the work moves ("no-majority").
+
 plan() only decides; round_c_merge.run (kind X, stage 4c2) applies, records and replays the actions.
 """
 import re
@@ -41,6 +58,20 @@ def norm_title(s):
     return re.sub(r"[\W_]+", " ", t).strip()
 
 
+def _jkey(s):
+    """A Japanese title as the registry witness compares it: width and case folded, letters and digits only."""
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", s or "")).casefold()
+
+
+def registry_names(title, text):
+    """The registry's record (its title and series, `text`) names the work titled `title` in Japanese: every
+    space-separated part of the title is in the record, whatever the order -- the infobox writes
+    "<series>外伝 ソード・オラトリア", the registry "ソード・オラトリア : <series>外伝"."""
+    parts = [k for k in (_jkey(p) for p in (title or "").split()) if k]
+    text = _jkey(text)
+    return bool(parts) and all(k in text for k in parts)
+
+
 def same_edition(a, b):
     """a, b: {number: isbn or None}. "dup" when the numbers both carry with ISBNs agree on at least D_MIN_SHARED
     and differ on at most one (an ISBN found elsewhere on b is a swap, not a difference; numbers only on a are
@@ -56,11 +87,14 @@ def same_edition(a, b):
     return "dup" if same >= D_MIN_SHARED and differ <= 1 else None
 
 
-def plan(lines, titles, langs, vols_of, pairs=()):
+def plan(lines, titles, langs, vols_of, pairs=(), native=None, registry=None, raw_months=None):
     """lines: round_c_merge._lines() dicts; titles: {work_id: [title, ...]} (primary included); langs:
-    {work_id: {language}}; vols_of(line_id) -> {number: isbn}. -> (actions, held): actions
-    ("merge", cand, target, "fragment"|"section") and ("rehome", line, work, "fragment"), sorted; held
-    (id, reason), reason "ambiguous" | "no-duplicate-line" | "two-works" | "chain" | "twins" | "carried", sorted.
+    {work_id: {language}}; vols_of(line_id) -> {number: isbn}. For the registry shape, native: {work_id: its
+    Japanese (infobox) title}; registry: {isbn: the Japanese registry's title and series for it}; raw_months(line_id)
+    -> {number: {'YYYY-MM', ...}}, the months the line's own articles typed. -> (actions, held): actions
+    ("merge", cand, target, "fragment"|"section"|"registry") and ("rehome", line, work, kind), sorted; held
+    (id, reason), reason "ambiguous" | "no-duplicate-line" | "two-works" | "chain" | "twins" | "carried" |
+    "two-owners" | "other-title" | "dates" | "no-majority", sorted.
     A merged section's same-named other-market lines in the parent re-home with it ("rehome", ..., "section").
     pairs: (candidate, target) of each carried round C merge of another kind whose two lines share a work now.
     Kind X may not separate them -- the target merged away while the candidate stays, or the two ending in
@@ -141,6 +175,59 @@ def plan(lines, titles, langs, vols_of, pairs=()):
             actions.append(("merge", l["id"], found[0], "section"))
             grp[l["id"]] = ("s", l["id"])
 
+    # registry: the Japanese registry's record of the shared ISBNs names the owner
+    if registry and native:
+        away = {a[1] for a in actions if a[0] == "merge"}          # a title already sends these on
+        ids = {l["id"] for l in lines if l["market"] == "JP" and l["id"] not in done and l["id"] not in away}
+        own = lambda l: norm_title(l["name"] or "") in norms.get(l["work_id"], ())
+        months = raw_months or (lambda rid: {})
+
+        def editions(l):
+            """The Japanese lines of other works that are l's edition, read from both sides."""
+            sharing = set().union(*(by_isbn[i] for i in vols[l["id"]].values() if i)) & ids
+            return [m for m in sorted(sharing) if line[m]["work_id"] != l["work_id"] and line[m]["medium"] == l["medium"]
+                    and same_edition(vols[l["id"]], vols[m]) == "dup" and same_edition(vols[m], vols[l["id"]]) == "dup"]
+
+        paired = set()
+        for lid in sorted(ids):
+            l = line[lid]
+            others = editions(l)
+            if not others or lid in paired:
+                continue
+            if len(others) != 1 or editions(line[others[0]]) != [lid]:
+                held.append((lid, "ambiguous"))
+                continue
+            m = line[others[0]]
+            paired |= {lid, m["id"]}
+            shared = [n for n, i in vols[lid].items() if i and vols[m["id"]].get(n) == i]
+            title = lambda x: native.get(x["work_id"]) or ""
+            named = [x for x in (l, m) if own(x) and sum(
+                1 for n in shared if registry_names(title(x), registry.get(vols[lid][n], ""))) >= D_MIN_SHARED]
+            if not named:
+                continue                                           # the registry names no work that owns a line here
+            one_title = bool(_jkey(title(l))) and _jkey(title(l)) == _jkey(title(m))
+            if len(named) == 2:
+                # one work under two ids keeps the id other languages know -- the multi-language work, else of two
+                # one-language works the one with an English title; two different titles are two owners
+                first = [x for x in named if len(langs.get(x["work_id"], ())) > 1] or \
+                        [x for x in named if "en" in langs.get(x["work_id"], ())]
+                if not one_title or len(first) != 1:
+                    held.append((lid, "two-owners"))
+                    continue
+                keep = first[0]
+            else:
+                keep = named[0]
+            gone = m if keep is l else l
+            if own(gone) and _jkey(title(gone)) and not one_title:
+                held.append((gone["id"], "other-title"))
+                continue
+            theirs, ours = months(gone["id"]), months(keep["id"])
+            if sum(1 for n in shared if theirs.get(n) and ours.get(n) and not set(theirs[n]) & set(ours[n])) >= D_MIN_SHARED:
+                held.append((gone["id"], "dates"))
+                continue
+            actions.append(("merge", gone["id"], keep["id"], "registry"))
+            grp[gone["id"]] = ("s", gone["id"])
+
     # no chains: a merge into a line that is itself merged away is held (with its whole fragment)
     gone = {a[1] for a in actions if a[0] == "merge"}
     chained = [a for a in actions if a[0] == "merge" and a[2] in gone]
@@ -158,7 +245,7 @@ def plan(lines, titles, langs, vols_of, pairs=()):
     # export's origin contract, and the spin-off owns its edition. When the spin-off already has that market
     # and medium (another edition), the section is held instead.
     merging = {a[1] for a in actions if a[0] == "merge"}
-    for a in sorted(x for x in actions if x[0] == "merge" and x[3] == "section"):
+    for a in sorted(x for x in actions if x[0] == "merge" and x[3] in ("section", "registry")):
         l, t = line[a[1]], line[a[2]]["work_id"]
         if l["market"] not in ORIGIN_MARKETS:
             continue
@@ -169,13 +256,27 @@ def plan(lines, titles, langs, vols_of, pairs=()):
             actions.remove(a)
             held.append((a[1], "twins"))
             continue
-        actions += [("rehome", x["id"], t, "section") for x in twins]
+        actions += [("rehome", x["id"], t, a[3]) for x in twins]
         grp.update({x["id"]: ("s", a[1]) for x in twins})
 
-    # carried pairs: hold every group that would separate one (to a fixed point: a held group's lines stay)
+    # carried pairs: hold every group that would separate one (to a fixed point: a held group's lines stay).
+    # And a work every line of which leaves: stage 7b names its successor by where its ISBNs went and needs more
+    # than half of them in one work (carried_ids._winner); short of that nothing of the work moves.
     changed = True
     while changed:
         changed = False
+        to = {a[1]: (line[a[2]]["work_id"] if a[0] == "merge" else a[2]) for a in actions}
+        for w in sorted(by_work):
+            if not by_work[w] or any(l["id"] not in to for l in by_work[w]):
+                continue
+            went = defaultdict(int)
+            for l in by_work[w]:
+                went[to[l["id"]]] += sum(1 for i in vols[l["id"]].values() if i)
+            if sum(went.values()) and max(went.values()) * 2 <= sum(went.values()):
+                gs = {grp.get(l["id"]) for l in by_work[w]}
+                actions = [a for a in actions if grp.get(a[1]) not in gs]
+                held.append((w, "no-majority"))
+                changed = True
         merged_to = {a[1] for a in actions if a[0] == "merge"}
         moved_to = {a[1]: a[2] for a in actions if a[0] == "rehome"}
         where = lambda x: moved_to.get(x, line[x]["work_id"])

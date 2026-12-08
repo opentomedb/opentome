@@ -507,6 +507,96 @@ eq("X twin: the section merged; its French twin is on the spin-off's work and pi
 D.close()
 eq("X twin: recorded as a re-home", meta_of(p, "roundc:rehomed"), [[p_fr, _id("w_", PK), _id("w_", SK), "rule"]])
 
+# the registry shape: the parent's list carries the spin-off's edition under a name that is no title of the spin-off;
+# the Japanese registry's record of the shared ISBNs (registry_title, stage 4) names the owner by its Japanese title
+QK = "en:Kuro Quest"
+YEARS = "Kuro Files (The Quest Years)"
+y_jp, y_fr, q_jp = rl(PK, "JP", YEARS), rl(PK, "FR", YEARS), rl(QK, "JP", "Kuro Quest")
+def registry_catalogue(name, section_vols=None, native="クロ クエスト 外伝", registry=True, registry_dates=False):
+    path = catalogue(name, [(PK, "Kuro Files", [("JP", "manga", "Kuro Files", vols(50, 30)),
+                                                ("JP", "manga", YEARS, section_vols or vols(55, 6)),
+                                                ("FR", "manga", YEARS, vols(56, 6))], {"en": "Kuro Files", "ja": "クロ"}),
+                            (QK, "Kuro Quest", [("JP", "manga", "Kuro Quest", vols(55, 6))], {"en": "Kuro Quest"})])
+    db = sqlite3.connect(path)
+    if native:
+        db.execute("UPDATE work SET native_title=? WHERE id=?", (native, _id("w_", QK)))
+    for vid, isbn, num in db.execute("""SELECT v.id, v.isbn13, v.number FROM volume v JOIN release_line rl ON rl.id=v.release_line_id
+                                        WHERE rl.market='JP' AND v.isbn13 LIKE '9784000055%'""").fetchall():
+        if registry:
+            db.execute("INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via) "
+                       "VALUES('volume',?,'registry_title',?,'openbd',?,'noncommercial','x','')",
+                       (vid, json.dumps(["外伝 クロ・クエスト %s" % num, "クロ文庫"], ensure_ascii=False), "https://api.openbd.jp/v1/get?isbn=" + isbn))
+        if registry_dates:                                   # the registry's date of the ISBN: the same on both lines
+            db.execute("INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via) "
+                       "VALUES('volume',?,'release_date','2010-01','openbd',NULL,'noncommercial','x','')", (vid,))
+    db.commit(); db.close()
+    return path
+
+p = registry_catalogue("x-registry")
+m.run(p)
+eq("X registry: the section merged into the line of the work the registry names; its French twin moved with it",
+   (state(p, y_jp)[0], state(p, q_jp)[1], work_of(p, y_fr)), (False, [1, 2, 3, 4, 5, 6], _id("w_", QK)))
+eq("X registry: recorded like every kind X merge", [d[:4] + d[6:7] for d in meta_of(p, "roundc:merged") if d[2] == "X"],
+   [[y_jp, q_jp, "X", "duplicate", "rule"]])
+p = registry_catalogue("x-registry-none", registry=False)
+m.run(p)
+eq("X registry: without the registry's titles nothing moves", (state(p, y_jp)[0], work_of(p, y_fr)), (True, _id("w_", PK)))
+p = registry_catalogue("x-registry-untitled", native=None)
+m.run(p)
+eq("X registry: the spin-off's work has no Japanese title: nothing moves", state(p, y_jp)[0], True)
+later = [(n, i, "2015-06-%02d" % (int(n) + 1)) for n, i, _ in vols(55, 6)]
+p = registry_catalogue("x-registry-dates", section_vols=later, registry_dates=True)
+m.run(p)
+eq("X registry: the two articles date the volumes to different months: held (the registry's own date of the ISBN is no witness)",
+   state(p, y_jp)[0], True)
+p = registry_catalogue("x-registry-carry", registry=False)
+m.run(p, carry_with([[y_jp, q_jp, "duplicate", "X", YEARS]], rehomed=[[y_fr, _id("w_", QK)]]))
+eq("X registry: a carried merge stands without the registry",
+   (state(p, y_jp)[0], work_of(p, y_fr), [d[:4] + d[6:7] for d in meta_of(p, "roundc:merged") if d[2] == "X"]),
+   (False, _id("w_", QK), [[y_jp, q_jp, "X", "duplicate", "carry"]]))
+
+# one work under two ids (an English and a French article no link joins, the same Japanese title): the French work's
+# own line retires into the English work's, its French edition follows, and its French title goes with them -- the
+# French main line is named by its work's official French title (export local_name)
+TWK, JUK = "en:Kuro Twin", "fr:Kuro Jumeau"
+def twin_works(name, french_lines=None, french_title="Kuro Jumeau", native="クロ ツイン"):
+    path = catalogue(name, [(TWK, "Kuro Twin", [("JP", "manga", "Kuro Twin", vols(57, 6))], {"en": "Kuro Twin"}),
+                            (JUK, french_title, french_lines or [("JP", "manga", french_title, vols(57, 6)),
+                                                                 ("FR", "manga", french_title, vols(58, 6))],
+                             {"fr": french_title})])
+    db = sqlite3.connect(path)
+    for key in (TWK, JUK):
+        db.execute("UPDATE work SET native_title=? WHERE id=?", (native, _id("w_", key)))
+    for vid, isbn, num in db.execute("""SELECT v.id, v.isbn13, v.number FROM volume v JOIN release_line rl ON rl.id=v.release_line_id
+                                        WHERE rl.market='JP'""").fetchall():
+        db.execute("INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via) "
+                   "VALUES('volume',?,'registry_title',?,'openbd',?,'noncommercial','x','')",
+                   (vid, json.dumps(["クロ・ツイン %s" % num, "クロ文庫"], ensure_ascii=False), "https://api.openbd.jp/v1/get?isbn=" + isbn))
+    db.commit(); db.close()
+    return path
+
+def titles_of(path, key):
+    db = sqlite3.connect(path)
+    try:
+        return sorted(db.execute("SELECT language, title, kind FROM work_title WHERE work_id=?", (_id("w_", key),)))
+    finally:
+        db.close()
+
+p = twin_works("x-registry-twins")
+m.run(p)
+eq("X registry, one work under two ids: the French work's line merged, its French edition moved, the work is gone",
+   (state(p, rl(JUK, "JP", "Kuro Jumeau"))[0], work_of(p, rl(JUK, "FR", "Kuro Jumeau")), titles_of(p, JUK)),
+   (False, _id("w_", TWK), []))
+eq("X registry, one work under two ids: the retired work's French title is the survivor's, official as it was",
+   titles_of(p, TWK), [("en", "Kuro Twin", "official"), ("fr", "Kuro Jumeau", "official")])
+# a bibliography's lines are sections ("Sei Ito (Works)"): its name is no title of the work its lines joined
+p = twin_works("x-registry-bibliography", french_title="Sei Ito",
+               french_lines=[("JP", "manga", "Sei Ito (Works)", vols(57, 6)), ("FR", "manga", "Sei Ito (Works)", vols(58, 6))])
+m.run(p)
+eq("X registry, a bibliography emptied into the work: gone, and its name is not a title of that work",
+   (state(p, rl(JUK, "JP", "Sei Ito (Works)"))[0], work_of(p, rl(JUK, "FR", "Sei Ito (Works)")), titles_of(p, JUK), titles_of(p, TWK)),
+   (False, _id("w_", TWK), [], [("en", "Kuro Twin", "official")]))
+
 # a fragment's titles follow its lines (a one-language English article: the omnibus line keeps its English title)
 GK, KK = "en:Kuro Gamble: Files", "en:Kuro Gamble"
 p = catalogue("x-titles", [(GK, "Kuro Gamble: Files", [("JP", "manga", "Kuro Gamble: Files", vols(53, 5)),

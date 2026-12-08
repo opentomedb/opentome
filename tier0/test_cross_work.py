@@ -144,4 +144,138 @@ eq("pairs: a carried tail merged into the same line as its part line (Conan 3e p
 eq("pairs: a pair moving together (both re-homed, or the candidate merged away) is fine",
    cw.plan(TAIL, FRAG_T, FRAG_L, lambda r: TAIL_V.get(r, {}), pairs=[("fr_tail", "fr_frag")])[1], [])
 
+# ---- registry: one edition under two works and no title to say so; the Japanese registry names the owner ----
+def runr(lines, titles, langs, vols, native, registry, months=None, pairs=()):
+    return cw.plan(lines, titles, langs, lambda rid: vols.get(rid, {}), pairs=pairs, native=native, registry=registry,
+                   raw_months=lambda rid: (months or {}).get(rid, {}))
+def reg(vols, text):
+    return {i: text % n for n, i in vols.items()}
+
+RG_T = {"w_p": ["Kuro Files"], "w_s": ["Kuro Quest"]}
+RG_L = {"w_p": {"en", "ja"}, "w_s": {"en", "ja"}}
+RG_N = {"w_p": "クロ ファイル", "w_s": "クロ クエスト 外伝"}
+RG = [line("p_own", "w_p", "Kuro Files"), line("p_sec", "w_p", "Kuro Files (The Quest Years)", wt="Kuro Files"),
+      line("s_own", "w_s", "Kuro Quest")]
+RG_V = {"p_own": V(1, 30), "p_sec": V(1, 6, 300000), "s_own": V(1, 6, 300000)}
+RG_R = reg(RG_V["s_own"], "外伝 クロ・クエスト : クロ ファイル %d")       # the spin-off's title in another order, then the parent's
+eq("registry: the witness reads titles without width, case, spacing or punctuation",
+   [cw.registry_names("クロ！クエスト  外伝", "外伝:クロ!クエスト 1"), cw.registry_names("Kuro QUEST", "ｋｕｒｏ　ｑｕｅｓｔ"),
+    cw.registry_names("クロ クエスト 外伝", "クロ クエスト 1"), cw.registry_names("", "クロ"), cw.registry_names("・", "クロ")],
+   [True, True, False, False, False])
+eq("registry: a section whose name is no title of the spin-off merges into the line the registry names",
+   runr(RG, RG_T, RG_L, RG_V, RG_N, RG_R), ([("merge", "p_sec", "s_own", "registry")], []))
+eq("registry: without the registry's records nothing moves (as before)", run(RG, RG_T, RG_L, RG_V), ([], []))
+eq("registry: named on two shared ISBNs only is no witness",
+   runr(RG, RG_T, RG_L, RG_V, RG_N, {i: t for i, t in list(RG_R.items())[:2]}), ([], []))
+eq("registry: the spin-off's work has no Japanese title: nobody is named, nothing moves",
+   runr(RG, RG_T, RG_L, RG_V, {"w_p": "クロ ファイル"}, RG_R), ([], []))
+eq("registry: two differing ISBNs are not one edition",
+   runr(RG, RG_T, RG_L, dict(RG_V, p_sec={**V(1, 4, 300000), 5: "x", 6: "y"}), RG_N, RG_R), ([], []))
+_s = V(1, 7, 300000)
+eq("registry: the same edition from one side only (its tail sits two numbers on in the other) is no pair",
+   runr(RG, RG_T, RG_L, dict(RG_V, s_own=_s, p_sec={1: _s[1], 2: _s[2], 3: _s[3], 4: _s[6], 5: _s[7]}), RG_N, reg(_s, "クロ クエスト 外伝 %d")),
+   ([], []))
+eq("registry: a two-volume line stays (the title witness only)",
+   runr(RG, RG_T, RG_L, dict(RG_V, p_sec=V(1, 2, 300000), s_own=V(1, 2, 300000)), RG_N, RG_R), ([], []))
+eq("registry: an English pair is not the Japanese registry's to judge",
+   runr([dict(l, market="EN") for l in RG], RG_T, RG_L, RG_V, RG_N, RG_R), ([], []))
+eq("registry: another medium is another edition",
+   runr(RG[:2] + [line("s_own", "w_s", "Kuro Quest", medium="light_novel")], RG_T, RG_L, RG_V, RG_N, RG_R), ([], []))
+eq("registry: a section two works' own lines both duplicate is held",
+   runr(RG + [line("t_own", "w_t", "Kuro Twin")], dict(RG_T, w_t=["Kuro Twin"]), dict(RG_L, w_t={"en", "ja"}),
+        dict(RG_V, t_own=V(1, 6, 300000)), dict(RG_N, w_t="クロ ツイン"), RG_R),
+   ([], [("p_sec", "ambiguous"), ("s_own", "ambiguous"), ("t_own", "ambiguous")]))
+
+# two works' own lines: the other work is the same work under another id, or an article that is no work of its own
+OW_T = {"w_a": ["Kuro Bound"], "w_b": ["Sei Ito"]}
+OW_L = {"w_a": {"en", "ja"}, "w_b": {"fr"}}
+OW = [line("a_own", "w_a", "Kuro Bound"), line("b_own", "w_b", "Sei Ito")]
+OW_V = {"a_own": V(1, 8, 200000), "b_own": V(1, 8, 200000)}
+OW_R = reg(OW_V["a_own"], "クロ バウンド %d")
+eq("registry: an own line whose work has no Japanese title retires into the named work's own line",
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド"}, OW_R), ([("merge", "b_own", "a_own", "registry")], []))
+eq("registry: an own line whose work has another Japanese title is held (its ISBNs may be the wrong ones)",
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ ミッシング"}, OW_R), ([], [("b_own", "other-title")]))
+eq("registry: both own lines named, by different titles: held",
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ"}, OW_R), ([], [("a_own", "two-owners")]))
+eq("registry: one Japanese title on both works: the one-language work's line retires",
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ・バウンド"}, OW_R), ([("merge", "b_own", "a_own", "registry")], []))
+eq("registry: ... whichever id sorts first",
+   runr(OW, OW_T, {"w_a": {"fr"}, "w_b": {"en", "ja"}}, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ・バウンド"}, OW_R),
+   ([("merge", "a_own", "b_own", "registry")], []))
+eq("registry: one Japanese title on two one-language works: the one with an English title keeps the edition",
+   [runr(OW, OW_T, {"w_a": {"en"}, "w_b": {"fr"}}, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ・バウンド"}, OW_R),
+    runr(OW, OW_T, {"w_a": {"fr"}, "w_b": {"en"}}, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ・バウンド"}, OW_R)],
+   [([("merge", "b_own", "a_own", "registry")], []), ([("merge", "a_own", "b_own", "registry")], [])])
+eq("registry: one Japanese title on two French-only works: held",
+   runr(OW, OW_T, {"w_a": {"fr"}, "w_b": {"fr"}}, OW_V, {"w_a": "クロ バウンド", "w_b": "クロ・バウンド"}, OW_R),
+   ([], [("a_own", "two-owners")]))
+eq("registry: one Japanese title on two multi-language works: held",
+   runr(OW, OW_T, dict(OW_L, w_b={"en", "fr"}), OW_V, {"w_a": "クロ バウンド", "w_b": "クロ・バウンド"}, OW_R),
+   ([], [("a_own", "two-owners")]))
+
+# the articles' own dates: the same rows pasted under another book keep that book's months
+months = lambda vols, year: {n: {"%d-%02d" % (year, n)} for n in vols}
+MO = {"a_own": months(OW_V["a_own"], 2014), "b_own": {**months(OW_V["b_own"], 2014), 1: {"2019-01"}, 2: {"2019-02"}}}
+eq("registry: two volumes dated to other months by the two articles are typos, not another book",
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド"}, OW_R, MO), ([("merge", "b_own", "a_own", "registry")], []))
+MO["b_own"][3] = {"2019-03"}
+eq("registry: three are another book's dates: held",
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド"}, OW_R, MO), ([], [("b_own", "dates")]))
+MO["b_own"][3] = {"2019-03", "2014-03"}
+eq("registry: a month one of the volume's articles shares is agreement",
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド"}, OW_R, MO), ([("merge", "b_own", "a_own", "registry")], []))
+eq("registry: a side with no dates of its own holds nothing",
+   runr(OW, OW_T, OW_L, OW_V, {"w_a": "クロ バウンド"}, OW_R, {"a_own": MO["a_own"]}), ([("merge", "b_own", "a_own", "registry")], []))
+
+# the retiring line's other-market twin moves with it, as a section's does
+OT = OW + [line("b_fr", "w_b", "Sei Ito", "FR")]
+OT_V = dict(OW_V, b_fr=V(1, 8, 800000))
+eq("registry: the retiring line's French twin moves to the named work",
+   runr(OT, OW_T, OW_L, OT_V, {"w_a": "クロ バウンド"}, OW_R),
+   ([("merge", "b_own", "a_own", "registry"), ("rehome", "b_fr", "w_a", "registry")], []))
+eq("registry: the named work already has a French edition: held",
+   runr(OT + [line("a_fr", "w_a", "Kuro Bound", "FR")], OW_T, OW_L, dict(OT_V, a_fr=V(1, 8, 810000)), {"w_a": "クロ バウンド"}, OW_R),
+   ([], [("b_own", "twins")]))
+
+# a work every line of which leaves needs one successor: more than half of its ISBNs in one work, or nothing moves
+SP_T = {"w_a": ["Kuro Bound"], "w_c": ["Kuro Gamble"], "w_b": ["Sei Ito"]}
+SP_L = {"w_a": {"en", "ja"}, "w_c": {"en", "ja"}, "w_b": {"fr"}}
+SP_N = {"w_a": "クロ バウンド", "w_c": "クロ ギャンブル"}
+SP = [line("a_own", "w_a", "Kuro Bound"), line("c_own", "w_c", "Kuro Gamble"),
+      line("b_one", "w_b", "Sei Ito (Early Works)", wt="Sei Ito"), line("b_two", "w_b", "Sei Ito (Later Works)", wt="Sei Ito")]
+SP_V = {"a_own": V(1, 6, 200000), "c_own": V(1, 6, 250000), "b_one": V(1, 6, 200000), "b_two": V(1, 6, 250000)}
+SP_R = dict(reg(SP_V["a_own"], "クロ バウンド %d"), **reg(SP_V["c_own"], "クロ ギャンブル %d"))
+eq("registry: a work whose lines would leave for two works, half each, keeps them all",
+   runr(SP, SP_T, SP_L, SP_V, SP_N, SP_R), ([], [("w_b", "no-majority")]))
+eq("registry: more than half of its ISBNs in one work: both lines go, that work is the successor",
+   runr(SP, SP_T, SP_L, dict(SP_V, a_own=V(1, 7, 200000), b_one=V(1, 7, 200000)), SP_N, dict(SP_R, **reg(V(7, 7, 200000), "クロ バウンド %d"))),
+   ([("merge", "b_one", "a_own", "registry"), ("merge", "b_two", "c_own", "registry")], []))
+eq("registry: a work that keeps a line needs no successor",
+   runr(SP + [line("b_own", "w_b", "Sei Ito")], SP_T, SP_L, dict(SP_V, b_own=V(1, 3, 280000)), SP_N, SP_R),
+   ([("merge", "b_one", "a_own", "registry"), ("merge", "b_two", "c_own", "registry")], []))
+
+# the earlier shapes come first and keep their rules
+eq("registry: a line of a held fragment stays (all or nothing)",
+   runr(H + [line("f_sec", "w_frag", "Détective Kuro (1re partie) (Kuro Bound)"), line("a_own", "w_a", "Kuro Bound")],
+        dict(FRAG_T, w_other=["Other Thing"], w_side=["Kuro Side"], w_a=["Kuro Bound"]),
+        dict(FRAG_L, w_other={"en", "ja"}, w_side={"en", "ja"}, w_a={"en", "ja"}),
+        dict(FRAG_V, fr_other=V(1, 40, 500000), jp_side=V(1, 5, 990000), side_own=V(1, 5, 990000), f_sec=V(1, 8, 200000), a_own=V(1, 8, 200000)),
+        {"w_a": "クロ バウンド"}, OW_R),
+   ([], [("w_frag", "two-works")]))
+CR = [line("x_sec", "w_p", "Kuro Files (Kuro Twin)", wt="Kuro Files"), line("t_sec", "w_t", "Kuro Twin (Bound Days)", wt="Kuro Twin"),
+      line("a_own", "w_a", "Kuro Bound")]
+eq("registry: a section merged (by its title) into a line the registry sends on is held (no chains)",
+   runr(CR, {"w_p": ["Kuro Files"], "w_t": ["Kuro Twin"], "w_a": ["Kuro Bound"]}, {w: {"en", "ja"} for w in ("w_p", "w_t", "w_a")},
+        {"x_sec": V(1, 8, 200000), "t_sec": V(1, 8, 200000), "a_own": V(1, 8, 200000)}, {"w_a": "クロ バウンド"}, OW_R),
+   ([("merge", "t_sec", "a_own", "registry")], [("x_sec", "chain")]))
+eq("registry: two sections of one parent that both duplicate the spin-off's line are held (their own merge comes later)",
+   runr(RG + [line("p_remix", "w_p", "Kuro Files (The Quest Years Remix)", wt="Kuro Files")], RG_T, RG_L,
+        dict(RG_V, p_remix=V(1, 6, 300000)), RG_N, RG_R),
+   ([], [("p_remix", "ambiguous"), ("p_sec", "ambiguous"), ("s_own", "ambiguous")]))
+eq("registry: a section the carry folded another line of its work into stays with it",
+   runr(RG + [line("p_tail", "w_p", "Kuro Files (The Quest Years 2)", wt="Kuro Files")], RG_T, RG_L,
+        dict(RG_V, p_tail=V(7, 9, 350000)), RG_N, RG_R, pairs=[("p_tail", "p_sec")]),
+   ([], [("p_sec", "carried")]))
+
 print("FAILED: %d" % len(FAILS) if FAILS else "all passed"); sys.exit(1 if FAILS else 0)

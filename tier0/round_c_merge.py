@@ -273,7 +273,8 @@ def read_carry_rehomed(carry):
 
 
 def cross_work_step(c, carried, carry_rehomed):
-    """Kind X (tier0/cross_work.py; the duplicate-works round, 2026-12-06): an edition listed under two works.
+    """Kind X (tier0/cross_work.py; the duplicate-works round, 2026-12-06; the registry shape, 2026-12-07): an
+    edition listed under two works.
     The rule plans on the rows as they come in, before the carry is applied, so a decision the carry already
     made still brings along what the article gained since. Then: the carry's merges by id (a title change
     can stop the rule matching; the decision stands when the data still allows it), the rule's merges, the
@@ -300,10 +301,26 @@ def cross_work_step(c, carried, carry_rehomed):
         a, b = line_of(cand), line_of(target)
         if kind != "X" and a and b and a == b:
             pairs.append((cand, target))
-    actions, held = cross_work.plan(lines, titles, langs, lambda rid: _vols(c, rid), pairs=pairs)
+    # the registry shape's witnesses: each work's Japanese (infobox) title, the Japanese registry's title and series
+    # for the ISBNs two lines share (stage 4, tier1/enrich.py), and the months the articles themselves typed
+    native = dict(c.execute("SELECT id, native_title FROM work WHERE TRIM(COALESCE(native_title, ''))<>''"))
+    registry = {isbn: " ".join(json.loads(val)) for isbn, val in c.execute(
+        """SELECT v.isbn13, k.value FROM claim k JOIN volume v ON v.id=k.entity_id
+           WHERE k.entity='volume' AND k.field='registry_title' AND v.isbn13 IS NOT NULL""")}
+    months = {}
+    if registry:
+        for rid, num, val in c.execute("""SELECT v.release_line_id, v.number, k.value FROM claim k JOIN volume v ON v.id=k.entity_id
+                                          WHERE k.entity='volume' AND k.field='release_date'
+                                            AND k.source IN ('wikipedia', 'publisher') AND LENGTH(k.value)>=7"""):
+            months.setdefault(rid, {}).setdefault(_vnum(num), set()).add(val[:7])
+    actions, held = cross_work.plan(lines, titles, langs, lambda rid: _vols(c, rid), pairs=pairs, native=native,
+                                    registry=registry, raw_months=lambda rid: months.get(rid, {}))
     names = {l["id"]: (l["name"] or "").strip().casefold() for l in lines}
     one_language = lambda w: len(langs.get(w, ())) == 1
     dest, refused = {}, []          # from work -> {work its lines went to}; (work, name) of refused carried merges
+    own = {l["id"] for l in lines if cross_work.norm_title(l["name"] or "") in
+           {cross_work.norm_title(t) for t in titles.get(l["work_id"], ()) if t}}       # lines named like their work
+    as_itself = set()               # works an own line of which merged into another work's line: one work, two ids
 
     def blocked(rid):
         w = line_of(rid)[0]
@@ -311,6 +328,8 @@ def cross_work_step(c, carried, carry_rehomed):
 
     def merge(cand, target, source):
         dest.setdefault(line_of(cand)[0], set()).add(line_of(target)[0])
+        if cand in own:
+            as_itself.add(line_of(cand)[0])
         moved, dropped = merge_line(c, cand, target)
         gone.add(cand)
         recs.append([cand, target, "X", "duplicate", moved, dropped, source])
@@ -344,7 +363,11 @@ def cross_work_step(c, carried, carry_rehomed):
     # a work this step emptied is gone (tier2/audit.py fails a work with no lines; stage 7b's work vote
     # redirects its id to the work now holding its volumes); fragments carry no chapters, ids or claims. A
     # one-language work whose lines all joined one work that its title names (a fragment) hands that work its
-    # titles as alias titles: the English omnibus line keeps "Gambling Apocalypse: Kaiji" as an alias.
+    # titles as alias titles: the English omnibus line keeps "Gambling Apocalypse: Kaiji" as an alias. One whose
+    # OWN line merged into that work's line was the same work under a second id (the registry shape: "Félin pour
+    # l'autre !" and "Cat + Crazy", 2026-12-07): its titles are that work's, of the kind they were -- the French
+    # main line is named by the work's official French title. A bibliography's lines are sections, so an author's
+    # name never becomes a title of the series its lines joined.
     left = {w for (w,) in c.execute("SELECT DISTINCT work_id FROM release_line")}
     for w in sorted(set(dest) - left):
         to = dest[w]
@@ -354,6 +377,9 @@ def cross_work_step(c, carried, carry_rehomed):
                 for lang, title in c.execute("SELECT language, title FROM work_title WHERE work_id=?", (w,)).fetchall():
                     c.execute("INSERT OR IGNORE INTO work_title(work_id, language, title, kind) VALUES(?,?,?,'alias')",
                               (t, lang, cross_work.base_title(title)))
+            elif w in as_itself:
+                c.execute("""INSERT OR IGNORE INTO work_title(work_id, language, title, kind)
+                             SELECT ?, language, title, kind FROM work_title WHERE work_id=?""", (t, w))
         for t, col in (("claim", "entity_id"), ("override", "entity_id"), ("external_id", "entity_id")):
             if _table(c, t):
                 c.execute("DELETE FROM %s WHERE entity='work' AND %s=?" % (t, col), (w,))
