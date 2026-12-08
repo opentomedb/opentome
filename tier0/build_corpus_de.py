@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, "schema"))
 from wikipedia_volumes import _get, wikitext
 from de_tables import extract
 from build_corpus import work_title, load_identity
-from load import load
+from load import load, _id
 
 import os
 
@@ -51,6 +51,15 @@ def de_equivalents(en_titles, batch=50):
     return out
 
 
+def prose_isbns(db, wid):
+    """The Japanese ISBNs the work's own light-novel and novel lines carry when this pass runs (stage 2 loaded the
+    English and French articles): what de_tables.without_prose keeps out of the manga line."""
+    return {re.sub(r"[- ]", "", i) for (i,) in db.execute(
+        """SELECT v.isbn13 FROM volume v JOIN release_line rl ON rl.id=v.release_line_id
+           WHERE rl.work_id=? AND rl.market='JP' AND rl.medium IN ('light_novel','novel') AND v.isbn13 IS NOT NULL""",
+        (wid,))}
+
+
 def to_load_shape(recs):
     """de_tables keys markets by code; load() wants a `market` field inside."""
     out = []
@@ -62,6 +71,18 @@ def to_load_shape(recs):
             m2[mkt] = e
         out.append({**r, "markets": m2, "medium": "manga"})
     return out
+
+
+def load_article(db, w, de_title, en_title, identity):
+    """One German article's tables into the work its English article names. -> (records read, volumes loaded)."""
+    ident = identity.get("en:" + en_title, {})
+    titles = ident.get("titles") or {}
+    title = work_title(titles.get("en") or en_title)
+    # the id load() gives this work (schema/load.py): the ISBNs of its prose lines are not manga rows
+    recs = extract(w, de_title, prose=prose_isbns(db, _id("w_", ident.get("canonical") or title)))
+    if not recs:
+        return 0, 0
+    return len(recs), load(db, title, to_load_shape(recs), work_key=ident.get("canonical"), titles=titles)[2]
 
 
 def main(dbpath, limit=None):
@@ -90,16 +111,10 @@ def main(dbpath, limit=None):
             w = wikitext(de_title, "de")
             if not w:
                 raise ValueError("no wikitext")
-            recs = extract(w, de_title)
-            if recs:
-                ident = identity.get("en:" + en_title, {})
-                titles = ident.get("titles") or {}
-                title = work_title(titles.get("en") or en_title)
-                _, nl, nv, _ = load(db, title, to_load_shape(recs),
-                                    work_key=ident.get("canonical"), titles=titles)
-                vols += nv
+            n_recs, nv = load_article(db, w, de_title, en_title, identity)
+            vols += nv
             db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)",
-                       ("done:de:" + de_title, str(len(recs))))
+                       ("done:de:" + de_title, str(n_recs)))
             db.commit()
             ok += 1
         except Exception as e:

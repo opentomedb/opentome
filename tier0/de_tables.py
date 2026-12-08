@@ -92,8 +92,31 @@ def parse_table(t):
     return out
 
 
-def extract(w, article):
-    """All volume records from every ISBN-bearing table in the article."""
+def without_prose(recs, prose):
+    """-> (records, Japanese entries left out). This extractor reads no headings and its caller files every table
+    as manga, so an article that also lists the light novel (a table under 'Webroman und Light-Novel-Reihe' above
+    the manga's) put the novel's Japanese volumes into the Japanese MANGA line: measured 2026-12-08, 23 manga lines
+    carried 168 such rows above their own last volume (86: 3 volumes and 11 of the novel's; Accel World 8 and 18),
+    and two lines were nothing else. `prose` is the Japanese ISBNs the work's own light-novel and novel lines
+    already carry (build_corpus_de.prose_isbns; the English and French articles are loaded first). An entry with
+    one of them is that book and is not a manga row; a row left with no market goes. Only the Japanese entry: the
+    row's German entry is loaded as before (the German market is the national library's, stage 3e)."""
+    out, left = [], 0
+    for r in recs:
+        jp = r["markets"].get("JP")
+        if jp and re.sub(r"[^0-9Xx]", "", jp.get("isbn13") or "") in prose:
+            left += 1
+            r = dict(r, markets={m: e for m, e in r["markets"].items() if m != "JP"})
+            if not r["markets"]:
+                continue
+        out.append(r)
+    return out, left
+
+
+def extract(w, article, prose=frozenset()):
+    """All volume records from every ISBN-bearing table in the article. `prose`: without_prose, applied BEFORE
+    the de-duplication below, so the manga table's own Japanese entries take the numbers the light novel's
+    table would have held."""
     recs = []
     for t in tables(w):
         if not ISBN_RE.search(t):
@@ -102,6 +125,10 @@ def extract(w, article):
             r["article"] = article
             r["wiki"] = "de"
             recs.append(r)
+    recs, left = without_prose(recs, prose)
+    if left:
+        print(f"    {article}: {left} Japanese entries not loaded as manga "
+              f"(the work's light-novel line carries their ISBN)", flush=True)
     # de-duplicate on (volume, DE isbn) -- collapsible tables repeat content.
     # Volume labels are canonicalised ('01' -> '1') so two tables listing the
     # SAME volume of different editions of one market do not become two
