@@ -326,6 +326,19 @@ the header's `name`, or `volume_list` pointing at the very list article we
 came from. Losses accepted: *Moyashimon* (article "Moyasimon") gets no main
 article.
 
+2026-12-08, a third way in: the list article's own text, when it carries a
+print infobox. Wikipedia merges a volume list into its main article and
+leaves the list's title as a redirect; the refresh then keeps that article's
+text under the list's key. Its lead links no other article, its header often
+has no `name`, and editors empty a `volume_list` that points at a page that no
+longer exists — so nothing named the work back and the work lost its status,
+publisher, Japanese title and (through Wikidata) its AniList id (*Sōten Kōro*,
+between a build and its publish). Nothing is guessed there: it is the page the
+work's volumes are read from. The claims' source is the page named after the
+work when that page's infobox tells the same start and Japanese title (it is
+the same article, and Wikidata knows an article by its own title, never by a
+redirect), else the list's title (`main_articles.title_guess_facts`).
+
 Two things the live refresh then showed, fixed in the same session:
 
 - **The last single volume of a 2-in-1 line had no composition.** The collapse

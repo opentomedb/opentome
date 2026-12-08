@@ -408,6 +408,27 @@ def _names_back(facts, work_title, list_article):
     return bool(facts.get("volume_list")) and _norm(facts["volume_list"]) == _norm(list_article)
 
 
+def title_guess_facts(guessed, own, work_title, list_article):
+    """Facts for a work whose list article links no main article in its lead. guessed: the text of the page
+    named after the work; own: the text under the list article's own title.
+    The guessed page counts only if its infobox names the work back. Failing that, `own` counts when it carries
+    a print infobox itself: Wikipedia merged the list into its main article, the list's title redirects there
+    and the refresh keeps that article's text under the list's key, so nothing is guessed -- it is the page the
+    work's volumes are read from. (Sōten Kōro, 2026-12-08: an editor emptied the `volume_list` that still named
+    the merged list, the header has no `name`, and the work lost its status, publisher and Japanese title.)
+    The guessed page is that same article when its infobox tells the same start and the same Japanese title;
+    its title is then the article's own, which the list's is not (Wikidata knows an article by its own title).
+    -> (facts, True when the list article's own title is their source)."""
+    facts = parse_main(guessed, list_article=list_article)
+    if _names_back(facts, work_title, list_article):
+        return facts, False
+    if own and INFOBOX.search(own):
+        mine = parse_main(own, list_article=list_article)
+        same = all(mine.get(k) and mine.get(k) == facts.get(k) for k in ("ja_kanji", "first"))
+        return mine, not same
+    return {}, False
+
+
 def _write_facts(c, wid, facts, src):
     """Write one work's main-article facts: status / dates / volumes and demographic onto `work`, people and
     lists as claims, the image pointer, the original publisher onto the JP lines, the English one onto the
@@ -481,9 +502,12 @@ def run(dbpath, limit=None, verbose=True):
             continue
         try:
             w = wikitext(target, "en")
-            facts = parse_main(w, list_article=art)
-            if via == "title" and not _names_back(facts, prim, art):
-                facts = {}
+            if via == "title":
+                facts, own = title_guess_facts(w, wikitext(art, "en"), prim, art)
+                if own:
+                    target = art
+            else:
+                facts = parse_main(w, list_article=art)
             src = "https://en.wikipedia.org/wiki/" + target.replace(" ", "_")
             ns, np_ = _write_facts(c, wid, facts, src)
             n_status += ns

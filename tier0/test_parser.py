@@ -841,6 +841,70 @@ TWO = IB + """
 }}"""
 eq("infobox: the block whose volume_list is our list article wins", MA.parse_main(TWO, list_article="List of Test Work light novels").get("status"), "ongoing")
 eq("infobox: without a list article the first block is used", MA.parse_main(TWO).get("status"), "ended")
+# ---- a list merged into its main article (2026-12-08) -----------------------------------------------------
+# Wikipedia merged "List of Kuro Quest chapters" into "Kuro Quest" and the list's title redirects there, so the
+# text under the list's own key is the article. Its header carries no `name`, and an editor emptied the
+# `volume_list` that pointed at a page that no longer exists: nothing named the work back, the infobox was
+# thrown away, and the work lost its status, its publisher and its Japanese title (Sōten Kōro).
+MERGED = """{{Infobox animanga/Header
+| ja_kanji = クロ クエスト
+}}
+{{Infobox animanga/Print
+| type = manga
+| publisher = [[Shueisha]]
+| first = November 10, 1994
+| last = November 10, 2005
+| volumes = 36
+| volume_list = 
+}}
+'''Kuro Quest''' is a Japanese manga series.
+==Volumes==
+{{Graphic novel list/header}}
+"""
+LIST_ONLY = "The chapters of ''Kuro Quest'' are collected in 36 volumes.\n{{Graphic novel list/header}}\n"
+KQ = ("Kuro Quest", "List of Kuro Quest chapters")
+tg = MA.title_guess_facts(MERGED, MERGED, *KQ)
+eq("merged list: the article under the list's own key gives the facts, though nothing names the work back",
+   (tg[0].get("status"), tg[0].get("first"), tg[0].get("publisher"), tg[0].get("ja_kanji")),
+   ("ended", "1994-11-10", "Shueisha", "クロ クエスト"))
+eq("merged list: the page named after the work tells the same start and Japanese title -> it is that article, its title the source",
+   tg[1], False)
+eq("merged list: no page is named after the work -> the list's own title is the source",
+   MA.title_guess_facts(None, MERGED, *KQ)[1], True)
+to = MA.title_guess_facts(MERGED.replace("November 10, 1994", "April 1, 2001"), MERGED, *KQ)
+eq("merged list: the page named after the work tells another start -> the list's own text, the list's own title",
+   (to[0].get("first"), to[1]), ("1994-11-10", True))
+eq("a real list (no infobox of its own) and a page that names nothing back: no facts, as before",
+   MA.title_guess_facts(MERGED, LIST_ONLY, *KQ), ({}, False))
+tb = MA.title_guess_facts(MERGED.replace("| volume_list = ", "| volume_list = List of Kuro Quest chapters"), LIST_ONLY, *KQ)
+eq("a guessed page whose infobox names the list back is used as before", (tb[0].get("status"), tb[1]), ("ended", False))
+import sqlite3 as _sq, tempfile as _tf
+_mdb_path = os.path.join(_tf.mkdtemp(prefix="opentome-merged-"), "m.db")
+_mdb = _sq.connect(_mdb_path)
+_mdb.executescript(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "schema", "schema.sql"), encoding="utf8").read())
+for _w, _t in (("w_kq", "Kuro Quest"), ("w_kb", "Kuro Bound")):
+    _mdb.execute("INSERT INTO work(id, primary_title, created_at, updated_at) VALUES(?, ?, 'x', 'x')", (_w, _t))
+    _mdb.execute("INSERT INTO work_title(work_id, language, title, kind) VALUES(?, 'en', ?, 'official')", (_w, "List of %s chapters" % _t))
+_mdb.commit(); _mdb.close()
+_real = (MA.wikitext, MA.main_article)
+# Kuro Quest: the page named after the work is the merged article. Kuro Bound: no page has the work's name.
+MA.wikitext = lambda title, lang="en": {"List of Kuro Quest chapters": MERGED, "Kuro Quest": MERGED,
+                                        "List of Kuro Bound chapters": MERGED}.get(title)
+MA.main_article = lambda art, lang="en", work_title=None: (None, None)      # the merged article's lead links no other
+try:
+    MA.run(_mdb_path, verbose=False)
+finally:
+    MA.wikitext, MA.main_article = _real
+_mdb = _sq.connect(_mdb_path)
+_src = lambda w: sorted(set(r[0] for r in _mdb.execute("SELECT source_url FROM claim WHERE entity='work' AND entity_id=?", (w,))))
+eq("merged list, the stage itself: the work has its status, first year and Japanese title",
+   _mdb.execute("SELECT status, year_started, native_title FROM work WHERE id='w_kq'").fetchone(), ("ended", 1994, "クロ クエスト"))
+eq("merged list, the stage itself: the claims name the article by its own title when a page has the work's name",
+   _src("w_kq"), ["https://en.wikipedia.org/wiki/Kuro_Quest"])
+eq("merged list, the stage itself: ... and by the list's title when none has",
+   (_mdb.execute("SELECT status FROM work WHERE id='w_kb'").fetchone(), _src("w_kb")),
+   (("ended",), ["https://en.wikipedia.org/wiki/List_of_Kuro_Bound_chapters"]))
+_mdb.close()
 eq("infobox author", mf.get("author"), ["Kentaro Miura"])
 eq("infobox illustrators (<br> list)", mf.get("illustrator"), ["Artist", "Another"])
 eq("infobox imprint", mf.get("imprint"), "Jets Comics")
