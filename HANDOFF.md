@@ -152,7 +152,13 @@ first; no second review.
   sys.path as absolute paths, or the copy resolves `schema/` beside itself and fails before the mutant runs.
 
 **Next**
-1. Nick: post the announcement (draft in the session report, counts from this build).
+1. Nick: post the announcement. The draft to use is the SHORT one from the follow-up reply of 12-08 (1,931
+   characters): a Discord message ends at 2,000 without Nitro, and the first 12-08 draft had 2,600. Every line
+   of it was checked against the live file, which changed three things: the author line now claims only
+   "(story)" and volume ranges (eight lines keep a credit such as "(collaboration)", by design, entry 21); the
+   twins are fifteen (the fourteen of the report and Gambling Apocalypse: Kaiji, merged on 12-06); and a line
+   was added for the French One Piece, Case Closed, Fairy Tail and Naruto, each split into parts as separate
+   works until 12-06. Count a draft's characters and re-check its numbers before handing one over.
 2. Nick: German-only works (release 2 of the german-only debate) and the residue audit -- go or no-go. With
    it: the 7 held German sets and the 13 German lines without a creator. Still his as well: the Search Console
    login (entry 20), and the English digital-first dates (about 200 volumes shipped as if print, entry 20).
@@ -183,6 +189,8 @@ first; no second review.
    the title "DanMachi"; Psycho-Pass's main line and aliases; character names as aliases on the Magia Record
    work; the Saiunkoku "manga" line whose rows 1-4 are the side-story novels; 22 aliases that are still list
    headings ("List of GJ-bu volumes", "Liste des light novel"); Rick and Morty: The Manga has no status.
+   Left by the 12-06 merges, seen on 12-08: a Japanese line under Case Closed is still named "Détective Conan
+   (3e partie)" (20 volumes), and the French Kenichi is two lines ("Saison 1" and "(2e partie) (Saison 2 ...)").
 11. Carried over from entry 21: the site titles (item 8 there), a moved pick keeps the overruled rule's
    confidence, Ultimo en 8 as the bare year 2013, the two one-volume German lines numbered 5 and 44, author
    notes on later names, the 8 doubtful year-typo holds, `--check` and new alias removals. Also: retired work
