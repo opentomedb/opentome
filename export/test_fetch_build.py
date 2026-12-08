@@ -185,16 +185,45 @@ class MainTests(unittest.TestCase):
         self.assertIn("refusing:", err)
         self.assertIn(COMMIT[:10], err)
 
+    MAIN = ("--publish=true", "--ref", "refs/heads/main")
+
     def test_a_publish_without_the_hash_that_was_read_is_refused(self):
-        code, out, err = self.call("--run", "9001", "--commit", COMMIT, "--out", self.out, "--require-sha256")
+        code, out, err = self.call("--run", "9001", "--commit", COMMIT, "--out", self.out, *self.MAIN)
         self.assertEqual(code, 1)
         self.assertIn("sha256", err)
         self.assertFalse(os.path.exists(os.path.join(self.out, "manga-metadata.sqlite")))
 
     def test_a_publish_without_a_run_is_refused_with_the_way_to_publish(self):
-        code, out, err = self.call("--run", "", "--commit", COMMIT, "--out", self.out, "--require-sha256")
+        code, out, err = self.call("--run", "", "--commit", COMMIT, "--out", self.out, *self.MAIN)
         self.assertEqual(code, 1)
         self.assertIn("from_run", err)
+
+    def test_a_publish_from_main_with_the_run_and_its_hash_goes_ahead(self):
+        code, out, err = self.call("--run=9001", "--commit=" + COMMIT, "--out", self.out, "--sha256=" + SHA,
+                                   *self.MAIN)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "manga-metadata.sqlite")))
+
+    def test_a_publish_from_a_branch_is_refused(self):
+        # the repository's rule is "publish after merge": the live release's build commit is always on main
+        for ref in ("refs/heads/publish-what-was-read", "refs/tags/v1", ""):
+            with self.subTest(ref=ref):
+                code, out, err = self.call("--run", "9001", "--commit", COMMIT, "--out", self.out, "--sha256", SHA,
+                                           "--publish=true", "--ref", ref)
+                self.assertEqual(code, 1)
+                self.assertIn("main", err)
+                self.assertFalse(os.path.exists(os.path.join(self.out, "manga-metadata.sqlite")))
+
+    def test_a_rehearsal_may_run_on_a_branch(self):
+        code, out, err = self.call("--run", "9001", "--commit", COMMIT, "--out", self.out, "--publish=false",
+                                   "--ref", "refs/heads/publish-what-was-read")
+        self.assertEqual(code, 0, err)
+
+    def test_a_publish_value_that_is_neither_true_nor_false_stops_everything(self):
+        with self.assertRaises(SystemExit) as c:
+            self.call("--run", "9001", "--commit", COMMIT, "--out", self.out, "--sha256", SHA, "--publish=yes")
+        self.assertEqual(c.exception.code, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "manga-metadata.sqlite")))
 
 
 if __name__ == "__main__":

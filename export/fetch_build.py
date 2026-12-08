@@ -3,7 +3,8 @@
 
 A publish ships the file of a build-only run that somebody read, not a fresh build. Until now the publish
 dispatch built again from the live sources, and on 2026-12-08 a Wikipedia edit landed between the run that was
-read and the run that published: one series went out without its status, publisher and Japanese name.
+read and the run that published: one edition went out without its status, publisher, Japanese name and
+AniList id. Two builds are never the same file (`meta.generated_at`), so a sha256 names one run's file.
 
 The catalogue workflow's `publish` job names the run that was read (`from_run`) and its file's sha256 as it was
 read. This script refuses unless that run is a finished, successful run of the catalogue workflow on the very
@@ -11,9 +12,12 @@ commit the publish runs on, downloads the run's artifact, and refuses again unle
 then does anything land in --out, where `export/publish.sh` finds it. Whether the build still carries ids from
 the release it would replace is publish.sh's own check (CARRY_SHA256 against meta.carried_sha256).
 
-    python3 export/fetch_build.py --run <run id> --commit <this commit> --out build [--sha256 <as read>]
-                                  [--require-sha256]
+    python3 export/fetch_build.py --run=<run id> --commit=<this commit> --out build [--sha256=<as read>]
+                                  [--publish=true --ref=<this ref>]
 
+Without --publish=true it is a rehearsal, or a way to fetch a run's files for reading: the sha256 is optional
+and any ref will do. With it (a real publish) the sha256 is required and the ref must be main. The workflow
+passes its dispatch inputs straight through, so every rule about them is here, under test.
 Exit 0: the file is in --out and its sha256 is printed. Exit 1: refused, with the reason on stderr.
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
@@ -21,6 +25,7 @@ import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 REPO = "opentomedb/opentome"
 WORKFLOW = ".github/workflows/catalogue.yml"
 ARTIFACT = "manga-metadata.sqlite"
+MAIN_REF = "refs/heads/main"   # CLAUDE.md "Deploys": publish after merge; the live release's commit is on main
 GH_TIMEOUT = 600            # seconds; the artifact is a few tens of megabytes
 _RUN = re.compile(r"[0-9]{1,20}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -144,16 +149,24 @@ def main(argv, gh_json=gh_json, download=download):
     ap.add_argument("--commit", required=True, help="the commit this publish runs on")
     ap.add_argument("--out", required=True, help="where publish.sh expects the build (build/)")
     ap.add_argument("--sha256", default="", help="the catalogue file's sha256 as it was read")
-    ap.add_argument("--require-sha256", action="store_true", help="a real publish: refuse without --sha256")
+    ap.add_argument("--ref", default="", help="the ref this run is on (refs/heads/main for a publish)")
+    ap.add_argument("--publish", default="false", choices=("true", "false"),
+                    help="the dispatch's publish input. true: a real publish, refused without --sha256 and "
+                         "anywhere but on main. false: a rehearsal")
     a = ap.parse_args(argv)
     try:
         if not a.run.strip():
             raise Refused("a publish needs from_run, the id of the build-only run that was read, and sha256, "
                           "the hash of its %s. Dispatch a build-only run, read it, then publish that run."
                           % ARTIFACT)
-        if a.require_sha256 and not a.sha256.strip():
+        publish = a.publish == "true"
+        if publish and not a.sha256.strip():
             raise Refused("a publish needs sha256, the hash of the file that was read (the build-only run's "
                           "'manifest (dry run)' step prints it): without it nothing says which file was read.")
+        if publish and a.ref != MAIN_REF:
+            raise Refused("a publish runs on main only, and this run is on %s: merge first, then publish the "
+                          "build-only run of that commit. (A rehearsal, without publish, runs anywhere.)"
+                          % (a.ref or "an unnamed ref"))
         sha, name = fetch(a.run.strip(), a.commit.strip(), a.out, a.sha256.strip() or None,
                           gh_json=gh_json, download=download)
     except Refused as e:
