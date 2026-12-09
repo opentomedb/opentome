@@ -414,14 +414,41 @@ eq("a library that fails on a set never answered before: that line gets no claim
    (sorted(claims(path)), rep["unanswered"]), (["rl_a"], ["rl_b"]))
 eq("... and the build is marked: it is built and gated, never published (export/publish.sh)",
    (bool(rep["degraded"]), meta(path).get("round"), meta(path).get("unanswered")), (True, "held", ['bib.ens2bib any "40000002"']))
+# One set the library does not answer may be a slow minute, or that one query (CI, 2026-12-09: 23 sets in 80
+# seconds, then three timeouts on the 24th). The next set is asked: if it answers, the asking goes on -- the
+# build is marked all the same, for the line left without an answer, but the cache fills in one run
 del ASKED[:]
 rep, out = run(path, source(), ["rl_b", "rl_a"])
-eq("a library that has failed is not asked again in that run: three tries at the one set, none at the next",
-   (ASKED, claims(path), rep["unanswered"], meta(path).get("unanswered")),
-   (['bib.ens2bib any "40000002"'] * 3, {}, ["rl_b", "rl_a"], ['bib.ens2bib any "40000002"', 'bib.ens2bib any "40000001"']))
+eq("one set the library fails on does not end the asking: three tries at it, then the next set, which answers",
+   (ASKED, sorted(claims(path)), rep["unanswered"], bool(rep["degraded"]), meta(path).get("unanswered")),
+   (['bib.ens2bib any "40000002"'] * 3 + ['bib.ens2bib any "40000001"'], ["rl_a"], ["rl_b"], True, ['bib.ens2bib any "40000002"']))
+# ... two in a row is the library failing: it is not asked again in that run
+three = make_db({"rl_b": [201, 202, 203], "rl_e": [501, 502], "rl_a": [101, 102, 103], "rl_f6": [601, 602]})
+DOWN.add("40000005")
+del ASKED[:]
+rep, out = run(three, source(), ["rl_b", "rl_e", "rl_a"])
+eq("two sets in a row the library fails on: it is not asked again in that run (three tries at each, none at the third)",
+   (ASKED, claims(three), rep["unanswered"], meta(three).get("unanswered")),
+   (['bib.ens2bib any "40000002"'] * 3 + ['bib.ens2bib any "40000005"'] * 3, {}, ["rl_b", "rl_e", "rl_a"],
+    ['bib.ens2bib any "40000002"', 'bib.ens2bib any "40000005"', 'bib.ens2bib any "40000001"']))
+# ... not two that failed with an answered set between them
+del ASKED[:]
+rep, out = run(three, source(), ["rl_b", "rl_a", "rl_e", "rl_f6"])
+eq("two sets it fails on with an answered one between them are not two in a row: the asking goes on after the second",
+   ([q for i, q in enumerate(ASKED) if i == 0 or ASKED[i - 1] != q], sorted(claims(three)), rep["unanswered"]),
+   (['bib.ens2bib any "40000002"', 'bib.ens2bib any "40000001"', 'bib.ens2bib any "40000005"', 'bib.ens2bib any "40000006"'],
+    ["rl_a", "rl_f6"], ["rl_b", "rl_e"]))
+# ... a set read from the cache between them says nothing about the library: those two are in a row
+del ASKED[:]
+rep, out = run(three, source(d=src.cache), ["rl_b", "rl_a", "rl_e", "rl_f6"])
+eq("two sets it fails on with only a cached set between them are two in a row: the fourth is not asked",
+   ([q for i, q in enumerate(ASKED) if i == 0 or ASKED[i - 1] != q], sorted(claims(three)), rep["unanswered"]),
+   (['bib.ens2bib any "40000002"', 'bib.ens2bib any "40000005"'], ["rl_a"], ["rl_b", "rl_e", "rl_f6"]))
+DOWN.discard("40000005")
 del ASKED[:]
 rep, out = run(path, source(d=src.cache), ["rl_b", "rl_a"])
-eq("... but a set the cache holds whole still answers", (len(ASKED), sorted(claims(path)), rep["unanswered"]), (3, ["rl_a"], ["rl_b"]))
+eq("... and a set the cache holds whole answers without a request", (len(ASKED), sorted(claims(path)), rep["unanswered"]),
+   (3, ["rl_a"], ["rl_b"]))
 DOWN.clear()
 rep, out = run(path, source(d=src.cache), ["rl_a", "rl_b"])
 eq("the next run, with the library answering, clears its own mark", (sorted(claims(path)), rep["degraded"], meta(path)),
@@ -531,6 +558,11 @@ eq("more than three sets failing on their own in one run: the library is failing
 eq("... and the mark names every set left unanswered, the ones that failed on their own among them",
    sorted((meta(path) or {}).get("unanswered", [])),
    sorted(['bib.ens2bib any "4000002%d"' % n for n in range(5)] + ['bib.ens2bib any "40000001"']))
+del ASKED[:]
+rep, out = run(path, source(), ["rl_0", "rl_1", "rl_2", "rl_3"])
+eq("... also when the fourth of them is the last set of the run",
+   (len(ASKED), bool(rep["degraded"]), sorted((meta(path) or {}).get("unanswered", []))),
+   (H.OWN_MAX + 1, True, ['bib.ens2bib any "4000002%d"' % n for n in range(4)]))
 BAD.clear()
 
 # ---- the request cap: a full cold run needs more than the client's default -------------------------------

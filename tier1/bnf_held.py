@@ -28,13 +28,15 @@ else comes of it -- no volume, no date, no `completed`.
                list every set), and nothing is written from it
   no answer    the line keeps the label it has, and the stage says how many. Offline (the CI probe found the
                library unreachable) the cache answers and the build is publishable. A library that FAILS
-               during the stage (a refusal, a 5xx after the client's retries, a transport error) is not asked
-               again in that run. A set it could not refresh keeps its earlier answer, which is a whole
-               answer, and that marks nothing (every fourth week all the sets are asked again, and the
-               library timed out on the 24th of a run in CI on 2026-12-09). A line it left without ANY
-               answer marks the build (meta bnf:degraded: built and gated, never published --
-               export/publish.sh): with a lost cache that line would otherwise lose the label an earlier
-               build gave it. A failure that is one set's own (own_failure: the library rejects the query,
+               during the stage: one set it does not answer (a server error after the client's retries, a
+               timeout) may be a slow minute or that one query, so the next set is still asked; after a
+               refusal, or two sets in a row, it is not asked again in that run. A set it could not refresh
+               keeps its earlier answer, which is a whole answer, and that marks nothing (every fourth week
+               all the sets are asked again, and the library timed out on the 24th of a run in CI on
+               2026-12-09). A line it left without ANY answer marks the build (meta bnf:degraded: built and
+               gated, never published -- export/publish.sh): with a lost cache that line would otherwise
+               lose the label an earlier build gave it. The sets fetched are kept, so the next build asks
+               for the rest. A failure that is one set's own (own_failure: the library rejects the query,
                miscounts its answer, or has stopped listing a set the cache holds) is no failure of the
                library: the set's earlier answer stands, or its line goes unanswered, the next set is
                asked, and the build is not marked -- the sets come from records cached for good, so a set
@@ -82,6 +84,13 @@ def own_failure(e):
     client away, and is not asked again), a 5xx after the client's retries, a transport error, the request cap
     -- is the library, or this run, failing (tier0/lib_sru.py search(own=))."""
     return isinstance(e, SRU.SourceDiagnostic) or (isinstance(e, urllib.error.HTTPError) and e.code in (400, 404))
+
+
+def refusal(e):
+    """The library turning this client away, or this run at its cap: nothing more is asked. A timeout or a
+    server error says less -- it may be one slow minute, or that one query."""
+    return isinstance(e, (SRU.SourceThrottled, SRU.SourceBudget)) or (
+        isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 429))
 
 
 def home_sets(records):
@@ -211,7 +220,9 @@ def run(db_path, carry=None, bnf=None, candidates_of=None):
     cands = (candidates_of or candidates)(db_path, carry)
     rep = {"candidates": len(cands), "asked": 0, "written": 0, "unread": [], "no_set": [], "unlisted": [],
            "unanswered": []}
-    answers, failed, alone, missed, down = {}, [], [], [], [None]
+    answers, failed, alone, missed = {}, [], [], []
+    down, broke, streak = [None], [None], [0]        # why it is not asked any more; why a line has no answer;
+                                                     # how many sets in a row it has failed on
 
     def volumes(set_id):
         """(the set's volumes, when the library was asked, every record it lists) or None when it gave no answer."""
@@ -219,8 +230,9 @@ def run(db_path, carry=None, bnf=None, candidates_of=None):
         if q in answers:
             return answers[q]
         answers[q] = None
+        live = bnf.live
         try:
-            if down[0]:                              # it failed earlier in this run and is not asked again;
+            if down[0]:                              # it is failing in this run and is not asked again;
                 if not bnf.cached_set(q):            # a set the cache holds whole still answers
                     raise SRU.SourceIncomplete(down[0])
             else:
@@ -231,12 +243,18 @@ def run(db_path, carry=None, bnf=None, candidates_of=None):
         except SRU.SourceNoAnswer as e:              # the set's own failure: the next set is still asked ...
             alone.append(q)
             if len(alone) > OWN_MAX:                 # ... unless set after set fails so: that is the library
-                down[0] = "%d sets failed on their own account in one run, the last: %s" % (len(alone), str(e)[:160])
+                down[0] = broke[0] = "%d sets failed on their own account in one run, the last: %s" % (
+                    len(alone), str(e)[:160])
             return None
-        except SRU.SourceIncomplete as e:
-            down[0] = down[0] or str(e)[:200]
-            failed.append(q)
+        except SRU.SourceIncomplete as e:            # the library's failure: this line has no answer. One set
+            failed.append(q)                         # it does not answer may be a slow minute or that one
+            broke[0] = broke[0] or str(e)[:200]      # query, so the next set is still asked; a refusal, or
+            streak[0] += 1                           # two sets in a row, and it is not asked again
+            if not down[0] and (streak[0] > 1 or refusal(e.__cause__)):
+                down[0] = str(e)[:200]
             return None
+        if bnf.live > live:
+            streak[0] = 0
         _, pages, at = bnf.cached_set(q)
         answers[q] = (set_volumes(pages, set_id),
                       datetime.datetime.fromtimestamp(at, datetime.timezone.utc).isoformat(timespec="seconds"),
@@ -271,7 +289,7 @@ def run(db_path, carry=None, bnf=None, candidates_of=None):
         rep["written"] += 1
     rep["alone"] = list(alone)
     rep["not_refreshed"] = list(dict.fromkeys(list(bnf.unrefreshed) + list(bnf.degraded_queries)))
-    rep["degraded"] = record_degraded(db, bnf, failed + (alone if len(alone) > OWN_MAX else []), down[0])
+    rep["degraded"] = record_degraded(db, bnf, failed + (alone if len(alone) > OWN_MAX else []), broke[0])
     rep["live"] = bnf.live
     db.commit()
     db.close()

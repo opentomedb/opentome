@@ -538,8 +538,9 @@ months); and 3 went on and stopped again, and stay stalled (Futari Ecchi: 44 vol
 from 2017, the original still coming out).
 
 Failure. No answer means the label the list gives. Offline, the cache answers and a set never asked is simply
-not read. When the library fails during the stage -- it turns the client away, answers with a server error
-after the client's retries, or cannot be reached -- it is not asked again in that build. A set it could not
+not read. When the library fails during the stage, one set it does not answer (a server error after the
+client's retries, a timeout) may be a slow minute or that one query, and the next set is still asked; after
+it turns the client away, or after two sets in a row, it is not asked again in that build. A set it could not
 refresh keeps its earlier answer, and that marks nothing: the answer is whole, as the one an offline build
 reads, and every fourth week all the sets are asked again (in CI on 2026-12-09 the library timed out on the
 24th set of a run). A line it left without any answer marks the build (`meta.bnf_degraded`): it is not
@@ -551,9 +552,9 @@ good, so a set the library drops is asked about in every build from then on; wer
 library, no later build could be published.) More than three sets failing so in one build, with no earlier
 answer, is the library failing after all.
 
-A first build with no sets in its cache asks about every candidate's set (64 on 2026-12-09), and one slow
-answer leaves the rest unasked and the build marked. Its answers are kept, so the next build asks for the
-rest: a cold cache can take more than one build to fill, and none of them publishes until it has.
+A first build with no sets in its cache asks about every candidate's set (64 on 2026-12-09). One set left
+without an answer marks that build, and its other answers are kept, so the next build asks only for the rest:
+a cold cache can take more than one build to fill, and none of them publishes until it has.
 
 A consumer needs no change: `stalled` and `ongoing` are values it already reads.
 
