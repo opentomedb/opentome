@@ -44,7 +44,7 @@ sys.path.insert(0, os.path.join(ROOT, "tier2"))
 from build_corpus import work_title, FR_LIST_ARTICLE, CONTRACTED_ARTICLE
 from release_lines import GENERIC, HELD
 from corrections import load_aliases, load_alias_removals, load_exclusions, removed_lines, NO_COVER
-from line_status import line_status, thick_books, has_holes, held_extent, KEPT_UP_MARKETS
+from line_status import line_status, thick_books, has_holes, held_extent, house, one_edition, KEPT_UP_MARKETS
 sys.path.insert(0, os.path.join(ROOT, "export"))
 from display_names import plan_names, lookup_holds, _family, DISAMBIG
 
@@ -1065,18 +1065,23 @@ def export(src_path, out_path, carry_ids_from=None):
                                    for rid, wid, market, medium, *_rest in lines)
     # An edition known to have gone on past a line's last listed volume is not stalled (line_status, goes_on).
     # One way to know: a sibling line starts at the very next number -- the catalogue lists the edition in parts
-    # (seasons, arcs, "volumes 31 to 37"), and a part stops where the next begins. starts: the lowest numbered
-    # volume, 1 and up, of every line of a (work, market, medium).
-    starts = collections.defaultdict(set)
-    for rid, wid, market, medium, *_rest in lines:
+    # (seasons, arcs, "volumes 31 to 37"), and a part stops where the next begins. Not when the two lines name
+    # different publishers: that is another edition picking the title up where this one stopped. starts: for every
+    # (work, market, medium), the lowest numbered volume, 1 and up, of each line and that line's house.
+    starts = collections.defaultdict(lambda: collections.defaultdict(set))
+    for rid, wid, market, medium, publisher, *_rest in lines:
         own = [n for n, _ in line_vols.get(rid, ()) if n >= 1]
         if own:
-            starts[(wid, market, planned[rid]["medium"] if rid in planned else medium)].add(min(own))
+            starts[(wid, market, planned[rid]["medium"] if rid in planned else medium)][min(own)].add(house(publisher))
     # The other: the national library holds later volumes of the set the line's own volumes belong to
     # (tier1/bnf_held.py asks for the French lines this rule would call stalled, and writes what the set holds),
     # and the edition read as far as those go is not stalled either (line_status: held_extent, extent)
-    held_of = {rid: [(v[0], v[1]) for v in json.loads(value)["volumes"]] for rid, value in src.execute(
-        "SELECT entity_id, value FROM claim WHERE entity='release_line' AND field='held_volumes'")}
+    # The years are read as what the claim says they are, and only as the library's publication years, to the year
+    held_of = {}
+    for rid, value in src.execute("SELECT entity_id, value FROM claim WHERE entity='release_line' AND field='held_volumes'"):
+        held = json.loads(value)
+        if (held.get("date_precision"), held.get("date_type")) == ("year", "published"):
+            held_of[rid] = [(v[0], v[1]) for v in held["volumes"]]
 
     def collects(rid, wid, market, medium):
         main = main_of.get((wid, market, medium))
@@ -1187,7 +1192,7 @@ def export(src_path, out_path, carry_ids_from=None):
                 kept_up=market in KEPT_UP_MARKETS, holes=has_holes(n for n, _ in line_vols.get(rid, ())))
             # Stalled by its list alone? Not when the edition is known to have gone on past it: a sibling carries
             # its numbers on, or the library holds later volumes and the edition read that far is not stalled
-            carried_on = top is not None and top + 1 in starts[group]
+            carried_on = top is not None and any(one_edition(house(publisher), h) for h in starts[group].get(top + 1, ()))
             extent = held_extent(held_of.get(rid), top, last_dated_of.get(rid))
             mangarr_status = judge(carried_on, extent)
             if judge() == "stalled":

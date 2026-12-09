@@ -3,6 +3,7 @@
 import datetime, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from line_status import line_status, thick_books, has_holes, held_extent, months_before, KEPT_UP_MARKETS
+from line_status import house, one_edition
 
 TODAY = datetime.date(2026, 9, 21)
 FAILS = []
@@ -147,6 +148,18 @@ def run():
     # held_extent: how far the edition goes by what the national library holds of the set the line's own volumes
     # belong to, as (number, year) pairs -> (its highest volume, the end of its latest year), or None when the
     # library holds nothing past the list. The stalled tests are then asked of the edition that far
+    # ---- two lines as parts of one edition: not when they name different publishers (2026-12-09) ----
+    for a, b in (("TOKYOPOP GmbH", "Tokyopop"), ("Carlsen Manga!", "Carlsen Verlag GmbH"), ("Egmont-Verl.-Ges.", "Egmont Manga"),
+                 ("Heyne, W", "Heyne"), ("Kodansha USA", "Kodansha Comics"), ("Glénat (tomes 1 à 6)", "Glénat Manga"),
+                 ("  Viz Media", "VIZ Media (Shojo Beat)")):
+        eq("house: one publisher under two spellings (%s / %s)" % (a, b), (house(a) == house(b), bool(house(a))), (True, True))
+    for a, b in (("HAYABUSA", "Carlsen"), ("Del Rey Manga", "Kodansha USA"), ("Kana", "Kazé")):
+        eq("house: two publishers (%s / %s)" % (a, b), house(a) == house(b), False)
+    eq("house: no name is no house", (house(None), house(""), house("  "), house("!")), (None, None, None, None))
+    eq("one edition: the same house; a line whose publisher is not known could be either's (it is not told apart)",
+       (one_edition("carlsen", "carlsen"), one_edition(None, "carlsen"), one_edition("carlsen", None), one_edition(None, None)),
+       (True, True, True, True))
+    eq("one edition: not two lines that name different houses", one_edition("hayabusa", "carlsen"), False)
     eq("held: a volume past the line's last listed one: the edition goes that far, to the end of that year",
        held_extent([(1, "2005"), (4, "2009")], 3, "2007-06-15"), (4, "2009-12"))
     eq("held: the highest volume and the latest year, whichever volume each is on",

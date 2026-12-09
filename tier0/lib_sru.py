@@ -16,7 +16,9 @@
     every page is stored and the distinct records paged equal numberOfRecords. A set is cached only
     when its manifest entry and every page file exist;
   * a live refetch that fails keeps the previous COMPLETE set (degraded: the run is marked, the
-    build never publishes); a set with no complete earlier copy fails the stage (SourceIncomplete).
+    build never publishes); a set with no complete earlier copy fails the stage (SourceIncomplete);
+  * search(own=): a caller whose queries come from data can name the failures that are one query's
+    own. Those do not mark the run: the earlier set answers, or SourceNoAnswer says there is none.
 """
 import fcntl, hashlib, http.client, json, os, re, time, urllib.error, urllib.parse, urllib.request
 
@@ -42,6 +44,11 @@ class SourceIncomplete(RuntimeError):
 
 class SourceBudget(RuntimeError):
     pass
+
+
+class SourceNoAnswer(RuntimeError):
+    """search(own=): the query failed on its own account and there is no earlier complete set of it. The source
+    is not failing (it is not a SourceIncomplete): the caller goes on to its next query."""
 
 
 class SourceDiagnostic(RuntimeError):
@@ -81,6 +88,7 @@ class Source:
         self.ua = UA % licence_note
         self.relocate(CACHE, os.path.join(ROOT, "build"))
         self.degraded, self.degraded_queries = None, []
+        self.unrefreshed = []              # search(own=): queries whose refresh failed on their own account
         self.stale_queries = []            # offline: cached sets served past their refresh window (loc:offline)
         self.live, self.refusals = 0, 0
         self.sleep, self.now, self.urlopen = time.sleep, time.time, None      # test hooks
@@ -264,9 +272,13 @@ class Source:
             staged.append(one(start))
         return n, staged
 
-    def search(self, query, refresh=False, force=False, pager=None):
+    def search(self, query, refresh=False, force=False, pager=None, own=None):
         """Every record of a query -> (numberOfRecords, page texts), cached whole or not at all.
-        pager(query) -> (n, [(url, text)]) pages it live (default page_plain; LoC passes its ladder)."""
+        pager(query) -> (n, [(url, text)]) pages it live (default page_plain; LoC passes its ladder).
+        own(e) -> True for a failure that is this query's and not the source's. A caller whose queries come from
+        data (tier1/bnf_held.py: one per set of volumes) passes it, because one dead query must not mark the
+        source as failing in every build from then on: the earlier complete set answers (the query is noted in
+        self.unrefreshed), or SourceNoAnswer is raised when there is none. Without it nothing changes."""
         have = self.cached_set(query)
         if have:
             n, pages, t = have
@@ -291,6 +303,13 @@ class Source:
             if got != n and not (self.accept and self.accept(query, n, got)):
                 raise SourceDiagnostic("paging", "announced %d records, paged %d distinct" % (n, got), query)
         except FAIL as e:
+            if own and own(e):
+                if not have:
+                    raise SourceNoAnswer("%s: %s -- %r, on its own account, and no earlier result set of it"
+                                         % (type(e).__name__, e, query)) from e
+                if query not in self.unrefreshed:
+                    self.unrefreshed.append(query)
+                return have[0], have[1]
             if not have:
                 raise SourceIncomplete("%s: %s -- no complete earlier result set of %r to fall back on"
                                        % (type(e).__name__, e, query)) from e

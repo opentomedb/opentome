@@ -15,9 +15,11 @@ This rule reads the line's own dates against its original-market counterpart's.
                no word for it in its name (36 books for 38 volumes) reads like one dropped two short
                Neither way when the edition is known to have gone on past the line's last listed volume
                (goes_on, 2026-12-09): then the list is behind its edition, which is not the edition stopping.
-               Two things say so. A sibling line of the same work, language and medium starts at the very
+               Two things say so. A sibling line of the same work, market and medium starts at the very
                next number: the catalogue lists the edition in parts (seasons, arcs, "volumes 31 to 37"),
-               and a part is "behind" the original's whole run by construction. Or the national library
+               and a part is "behind" the original's whole run by construction -- unless the two lines
+               name different publishers (house, one_edition): then another edition picked the title up
+               where this one stopped, and this one did stop. Or the national library
                holds later volumes of the set the line's own volumes belong to (French lines,
                tier1/bnf_held.py), and the edition read as far as those go (extent, from held_extent) is
                not stalled either: both ways are asked of it, the second whatever the language, because
@@ -31,7 +33,7 @@ This rule reads the line's own dates against its original-market counterpart's.
 `cancelled` is deliberately not derived: it needs a fact (a publisher statement), which
 is the corrections path. Origin-market lines never come here -- they keep the work's status.
 """
-import datetime
+import datetime, re
 
 STALLED_MONTHS = 24     # spec §6 decision 1
 STALLED_BEHIND = 2      # volumes
@@ -70,6 +72,23 @@ def thick_books(page_counts):
     began after it ended 275 to 432."""
     known = sorted(p for p in page_counts if p)
     return len(known) >= THICK_KNOWN and known[len(known) // 2] >= THICK_PAGES
+
+
+def house(publisher):
+    """A publisher's house: the first word of its name, folded -- one publisher under the several spellings the
+    sources give it ('TOKYOPOP GmbH' / 'Tokyopop', 'Carlsen Manga!' / 'Carlsen Verlag GmbH', 'Egmont-Verl.-Ges.' /
+    'Egmont Manga', 'Heyne, W' / 'Heyne'). Measured 2026-12-09 on 11,883 lines with a publisher: 108 first words
+    stand for more than one spelling, and a handful of them for more than one publisher, because the first word
+    is no name ('Éditions Mahô' / 'Éditions IMHO', 'Manga Cult' / 'Manga JAM Session'). A publisher renamed
+    mid-series ('KAZÉ' / 'Crunchyroll') is two houses here. None: no name."""
+    words = re.findall(r"\w+", (publisher or "").casefold())
+    return words[0] if words else None
+
+
+def one_edition(a, b):
+    """Can two lines of one work, market and medium be parts of one edition, by their houses? Not when they name
+    different ones. A line that names no publisher is not told apart from either (most French lines name none)."""
+    return not a or not b or a == b
 
 
 def held_extent(held, max_vol, last_dated):

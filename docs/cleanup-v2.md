@@ -349,8 +349,9 @@ volume" as "the edition stopped", so it is kept to lists known to be kept up
 
 Neither way stalls a line whose edition is known to have gone on past its list
 (2026-12-09). A sibling line of the same work, market and medium that starts
-at the very next number says so: the edition is listed in parts, and a part is
-behind the whole run by construction. So does the French national library,
+at the very next number says so, unless the two name different publishers:
+the edition is listed in parts, and a part is behind the whole run by
+construction. So does the French national library,
 for the French lines the list would stall: stage 7c (`tier1/bnf_held.py`)
 finds the set the line's own volumes belong to in the library records already
 cached, asks which volumes that set holds, and files the answer as the

@@ -35,12 +35,13 @@ def isbn(k):
     return body + str((10 - sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(body)) % 10) % 10)
 
 
-def record(k, number, set_id="40000001", year="2009", title="Le Port", h=True, v=True, date=None, b="br."):
-    """One library record: ISBN isbn(k), record number 4100<k>, volume `number` of the set `set_id`."""
+def record(k, number, set_id="40000001", year="2009", title="Le Port", h=True, v=True, date=None, b="br.", kind="d"):
+    """One library record: ISBN isbn(k), record number 4100<k>, volume `number` of the set `set_id`. kind: the
+    type of its coded date (100 $a position 8; d: a book published within one year)."""
     f = lambda tag, subs, ind2=" ": '<m:datafield tag="%s" ind1=" " ind2="%s">%s</m:datafield>' % (
         tag, ind2, "".join('<m:subfield code="%s">%s</m:subfield>' % (c, t) for c, t in subs if t is not None))
     fields = [f("010", [("a", isbn(k)), ("b", b)]),
-              f("100", [("a", "20090325d%s    m  y0frey50      ba" % (year or "    "))]),
+              f("100", [("a", "20090325%s%s    m  y0frey50      ba" % (kind, year or "    "))]),
               f("200", [("a", title), ("b", "Texte imprimé"), ("h", ("Vol. %s" % number) if h is True else h)]),
               f("214", [("c", "Éditions du Port"), ("d", date)], ind2="0") if date else "",
               f("215", [("a", "1 vol. (196 p.)")])]
@@ -138,7 +139,7 @@ for label, h, v, want in (
 
 # ---- the volumes a set holds ------------------------------------------------------------------------------
 page = answer([record(3, 3, year="2007"), record(1, 1, year="2005"), record(2, 2, year="2006"),
-               record(4, 4, year=None, date="DL 2009"),                     # no year in 100: the publication statement's
+               record(4, 4, year=None, date="DL 2009"),                     # no coded year, a legal-deposit year in 214
                record(5, 5, year=None),                                    # no year anywhere
                record(6, 6, set_id="40000002"),                            # another set's record
                record(7, 7, title="Le Port : coffret"),                    # a boxed set
@@ -147,19 +148,29 @@ page = answer([record(3, 3, year="2007"), record(1, 1, year="2005"), record(2, 2
                record(10, 10, h="Vol. 110"),                               # 'vol. 110' in set position 10
                record(11, 11, h=None, v=None),                             # no number
                record(12, 12, h=None),                                     # numbered by its place in the set only
-               record(13, 13, h="Volume treize")])                         # its number in words: the place in the set
-eq("volumes: the numbered records that name the set themselves, in order, each with its year and its record",
+               record(13, 13, h="Volume treize"),                          # its number in words: the place in the set
+               record(14, 14, year="9999"), record(15, 15, year="0000"),   # coded years that are no year
+               record(16, 16, year="2009", kind="f"),                      # an uncertain date: its earliest year
+               record(17, 17, year="2009", kind="g")])                     # a span of years: its first
+eq("volumes: the numbered records that name the set themselves, in order, each with its year and its record. The "
+   "year is the library's coded publication year and nothing else: a legal-deposit or printing year in the "
+   "publication statement is another kind of date, 9999 or 0000 is no year, and a coded date that is uncertain or "
+   "a span of years is not the year the book was published",
    H.set_volumes([page], "40000001"),
-   [[1, "2005", ark(1)], [2, "2006", ark(2)], [3, "2007", ark(3)], [4, "2009", ark(4)], [5, None, ark(5)],
-    [12, "2009", ark(12)], [13, "2009", ark(13)]])
+   [[1, "2005", ark(1)], [2, "2006", ark(2)], [3, "2007", ark(3)], [4, None, ark(4)], [5, None, ark(5)],
+    [12, "2009", ark(12)], [13, "2009", ark(13)], [14, None, ark(14)], [15, None, ark(15)], [16, None, ark(16)],
+    [17, None, ark(17)]])
 eq("volumes: every record that names the set is listed, numbered or not (a set's answer is checked against the "
-   "line's own records)", sorted(H.set_arks([page], "40000001")), sorted(ark(k) for k in (1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13)))
+   "line's own records)", sorted(H.set_arks([page], "40000001")),
+   sorted(ark(k) for k in (1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)))
 eq("volumes: every page of the answer is read", H.set_volumes([answer([record(1, 1)]), answer([record(2, 2)])], "40000001"),
    [[1, "2009", ark(1)], [2, "2009", ark(2)]])
 eq("volumes: an empty answer", H.set_volumes([answer([])], "40000001"), [])
 
 # ---- the stage, on a catalogue of French lines (the candidates named by the test) ------------------------
 SETS, DOWN, ASKED, CLOCK = {}, set(), [], [2_000_000.0]
+BAD, SHORT = set(), set()              # sets the library rejects (HTTP 400) / announces one record more of than it returns
+REFUSED = set()                        # sets asked for while the library turns this client away (HTTP 403)
 
 
 class _R:
@@ -182,7 +193,15 @@ def fake_sru(req, timeout=None):
     set_id = re.search(r'"(\d+)"', q).group(1)
     if set_id in DOWN:
         raise urllib.error.HTTPError(req.full_url, 500, "down", email.message.Message(), None)
-    return _R(answer(SETS.get(set_id, [])))
+    if set_id in BAD:
+        raise urllib.error.HTTPError(req.full_url, 400, "bad", email.message.Message(), None)
+    if set_id in REFUSED:
+        raise urllib.error.HTTPError(req.full_url, 403, "forbidden", email.message.Message(), None)
+    recs = SETS.get(set_id, [])
+    text = answer(recs)
+    if set_id in SHORT:
+        text = text.replace("<srw:numberOfRecords>%d<" % len(recs), "<srw:numberOfRecords>%d<" % (len(recs) + 1))
+    return _R(text)
 
 
 _n = itertools.count(1)
@@ -262,9 +281,11 @@ rep, out = run(path, src, ["rl_a", "rl_b", "rl_c", "rl_d"])
 got = claims(path)
 eq("stage: the claim is dated when the library was asked, not when the build ran", claims(path, "retrieved_at")["rl_a"][3], asked_at)
 eq("stage: one claim for each line whose set the library answered for", sorted(got), ["rl_a", "rl_b"])
-eq("stage: the claim is the set and its numbered volumes with their years, as the library has them",
+eq("stage: the claim is the set and its numbered volumes with their years, as the library has them -- and it says what "
+   "kind of date those years are (never a bare date)",
    got["rl_a"][0], {"sets": ["40000001"], "volumes": [[1, "2005", ark(101)], [2, "2006", ark(102)], [3, "2007", ark(103)],
-                                                      [4, "2008", ark(104)], [5, "2009", ark(105)]]})
+                                                      [4, "2008", ark(104)], [5, "2009", ark(105)]],
+                    "date_precision": "year", "date_type": "published"})
 eq("stage: it is the library's claim, under the library's licence, and cites the set's own record",
    got["rl_a"][1:], ("bnf", "https://catalogue.bnf.fr/" + U.ark_for("40000001"), "open"))
 db = sqlite3.connect(path)
@@ -273,6 +294,24 @@ db.close()
 eq("stage: the claim passes the contract gate's rules for a library's claim (its field is on the library's list, "
    "its source is a record's ark, its value is no link)",
    (raw[0] in TA.LIB_FIELDS["bnf"], bool(TA.ARK_URL.match(raw[2])), TA.is_link(raw[1])), (True, True, False))
+eq("stage: ... and the gate's rule for this claim's shape", TA.held_ok(raw[1]), True)
+good = json.loads(raw[1])
+for label, bad in (("no JSON", "x"), ("a list", "[]"),
+                   ("years of an unnamed kind", json.dumps({k: v for k, v in good.items() if k != "date_type"})),
+                   ("years said to be to the day", json.dumps(dict(good, date_precision="day"))),
+                   ("years said to be something else than published", json.dumps(dict(good, date_type="on_sale"))),
+                   ("a key nobody documented", json.dumps(dict(good, cover="x"))),
+                   ("no set", json.dumps(dict(good, sets=[]))),
+                   ("a set that is no record number", json.dumps(dict(good, sets=["Le Port"]))),
+                   ("a year that is no year", json.dumps(dict(good, volumes=[[1, "9999", "ark:/12148/cb41000101x"]]))),
+                   ("a full date", json.dumps(dict(good, volumes=[[1, "2005-03-01", "ark:/12148/cb41000101x"]]))),
+                   ("a number that is no whole number", json.dumps(dict(good, volumes=[["1", "2005", "ark:/12148/cb41000101x"]]))),
+                   ("a volume with no record", json.dumps(dict(good, volumes=[[1, "2005", ""]]))),
+                   ("a volume with a fourth thing", json.dumps(dict(good, volumes=[[1, "2005", "ark:/12148/cb41000101x", "note"]])))):
+    eq("gate: a held_volumes claim with %s is refused" % label, TA.held_ok(bad), False)
+eq("gate: an undated volume and an empty list of volumes are fine",
+   (TA.held_ok(json.dumps(dict(good, volumes=[[1, None, "ark:/12148/cb41000101x"]]))), TA.held_ok(json.dumps(dict(good, volumes=[])))),
+   (True, True))
 eq("stage: a set that holds nothing past the line is written all the same (the export decides, not this stage)",
    [v[0] for v in got["rl_b"][0]["volumes"]], [1, 2, 3])
 eq("stage: one request per set, for the candidates only", sorted(ASKED), ['bib.ens2bib any "40000001"', 'bib.ens2bib any "40000002"'])
@@ -332,13 +371,41 @@ rep, out = run(path, source(), ["rl_i"])
 eq("a set that lists the line's own records, though it numbers none of them, is answered",
    (rep["unlisted"], [v[0] for v in claims(path)["rl_i"][0]["volumes"]]), ([], [3]))
 
+# two records under one number, one of them undated: the claim is written all the same, in a fixed order (review
+# 2026-12-09: the volumes were sorted as bare lists, None met a year, and the build stopped)
+for k in (1301, 1302):
+    cache_isbn(k, record(k, k - 1300, set_id="40000013"))
+SETS["40000013"] = [record(1301, 1, set_id="40000013"), record(1302, 2, set_id="40000013"),
+                    record(1304, 4, set_id="40000013", year="2010"), record(1305, 4, set_id="40000013", year=None)]
+path = make_db({"rl_j": [1301, 1302]})
+rep, out = run(path, source(), ["rl_j"])
+eq("two records under one number, one undated: the claim is written, the undated one first",
+   claims(path)["rl_j"][0]["volumes"],
+   [[1, "2009", ark(1301)], [2, "2009", ark(1302)], [4, None, ark(1305)], [4, "2010", ark(1304)]])
+# a line whose volumes the library files under two sets: both are asked, and the one claim holds the volumes of both
+for k, set_id in ((1401, "40000014"), (1402, "40000014"), (1403, "40000015"), (1404, "40000015")):
+    cache_isbn(k, record(k, k - 1400, set_id=set_id))
+SETS["40000014"] = [record(1401, 1, set_id="40000014", year="2005"), record(1402, 2, set_id="40000014", year=None)]
+SETS["40000015"] = [record(1403, 3, set_id="40000015", year="2007"), record(1404, 4, set_id="40000015", year="2008"),
+                    record(1405, 2, set_id="40000015", year="2006")]            # ... and a volume 2 of its own
+path = make_db({"rl_k": [1401, 1402, 1403, 1404]})
+del ASKED[:]
+rep, out = run(path, source(), ["rl_k"])
+c = claims(path)["rl_k"]
+eq("a line of two sets: both asked, one claim with the volumes of both in order, citing the first set's record",
+   (sorted(ASKED), c[0]["sets"], c[0]["volumes"], c[2]),
+   (['bib.ens2bib any "40000014"', 'bib.ens2bib any "40000015"'], ["40000014", "40000015"],
+    [[1, "2005", ark(1401)], [2, None, ark(1402)], [2, "2006", ark(1405)], [3, "2007", ark(1403)], [4, "2008", ark(1404)]],
+    "https://catalogue.bnf.fr/" + U.ark_for("40000014")))
+
 # ---- no answer: the line keeps the label it has ------------------------------------------------------------
 path = make_db({"rl_a": [101, 102, 103], "rl_b": [201, 202, 203]})
 off = source(offline=True)
 rep, out = run(path, off, ["rl_a", "rl_b"])
 eq("offline, nothing cached: no claim, the lines are counted, and the build is not marked (it is not a failed refresh)",
    (claims(path), rep["unanswered"], rep["degraded"], meta(path)), ({}, ["rl_a", "rl_b"], None, None))
-eq("offline: it says so", "::warning::" in out and "2 line(s)" in out, True)
+eq("offline: it says so, and that it is no failure of any set",
+   ("::warning::" in out and "2 line(s)" in out, "2 set(s) not in the cache while offline" in out, rep["alone"]), (True, True, []))
 
 DOWN.add("40000002")
 src = source()
@@ -360,7 +427,10 @@ rep, out = run(path, source(d=src.cache), ["rl_a", "rl_b"])
 eq("the next run, with the library answering, clears its own mark", (sorted(claims(path)), rep["degraded"], meta(path)),
    (["rl_a", "rl_b"], None, None))
 
-# a refresh that fails keeps the previous complete answer (tier0/lib_sru.py) -- and marks the build
+# a refresh that fails keeps the previous complete answer (tier0/lib_sru.py), and that marks nothing: the answer
+# kept is a whole answer, as an offline build reads it. (Seen in CI on 2026-12-09: the library timed out on the
+# 24th set of a run. Every fourth week all the sets are asked again; a mark for each slow minute would hold most
+# of those builds back.) What marks the build is a line left without any answer because the library failed.
 src = source(refresh_days=28)
 rep, out = run(path, src, ["rl_a"])
 CLOCK[0] += 29 * 86400
@@ -373,14 +443,95 @@ db.close()
 rep, out = run(path, src, ["rl_a"])
 eq("a failed refresh: the claim is written from the answer kept",
    [v[0] for v in claims(path)["rl_a"][0]["volumes"]], [1, 2, 3, 4, 5])
+eq("... and marks nothing: the stage reports the set as not refreshed, and what stage 3f had recorded is left as it was",
+   (rep["degraded"], rep["not_refreshed"], rep["unanswered"], meta(path)),
+   (None, ['bib.ens2bib any "40000001"'], [], {"reason": "x", "kept_previous": ["q"]}))
+eq("... and it says so", "1 set(s) could not be refreshed" in out and "::warning::" not in out, True)
+# ... but the library is not asked again in that run, and a line whose set it never answered is left without an
+# answer by its failure: that marks the build, beside what stage 3f had recorded
+del ASKED[:]
+rep, out = run(path, source(refresh_days=28, d=src.cache), ["rl_a", "rl_b"])
 m = meta(path)
-eq("... the build is marked, beside what stage 3f had already recorded",
-   (m.get("reason"), m.get("kept_previous"), m["held"]["kept_previous"], bool(m["held"]["reason"])),
-   ("x", ["q"], ['bib.ens2bib any "40000001"'], True))
+eq("a failed refresh, then a set never answered: not asked (three tries at the first set, none at the second), "
+   "its line unanswered, and the build marked beside stage 3f's mark",
+   (ASKED, sorted(claims(path)), rep["unanswered"], bool(rep["degraded"]), m.get("reason"), m.get("kept_previous"),
+    m["held"]["unanswered"], m["held"]["kept_previous"]),
+   (['bib.ens2bib any "40000001"'] * 3, ["rl_a"], ["rl_b"], True, "x", ["q"], ['bib.ens2bib any "40000002"'],
+    ['bib.ens2bib any "40000001"']))
 DOWN.clear()
-rep, out = run(path, source(refresh_days=28, d=src.cache), ["rl_a"])
+rep, out = run(path, source(refresh_days=28, d=src.cache), ["rl_a", "rl_b"])
 eq("a clean run takes its own part of the mark away and leaves stage 3f's", meta(path), {"reason": "x", "kept_previous": ["q"]})
 eq("... and reads the refreshed set", [v[0] for v in claims(path)["rl_a"][0]["volumes"]], [1, 2, 3, 4, 5, 6])
+
+# ---- a failure that is one set's own does not mark the build (review 2026-12-09) -------------------------
+# The sets come from records cached for good: when the library drops or merges a set, its number is asked about in
+# every build from then on. Were that a failure of the library, no later build could be published.
+path = make_db({"rl_a": [101, 102, 103], "rl_b": [201, 202, 203]})
+BAD.add("40000002")
+src = source()
+del ASKED[:]
+rep, out = run(path, src, ["rl_b", "rl_a"])
+eq("a set the library refuses (HTTP 400): no claim for its line, the next set is still asked, the build is not marked",
+   (sorted(claims(path)), ASKED, rep["unanswered"], rep["alone"], rep["degraded"], meta(path)),
+   (["rl_a"], ['bib.ens2bib any "40000002"', 'bib.ens2bib any "40000001"'], ["rl_b"], ['bib.ens2bib any "40000002"'], None, None))
+eq("... and the stage says which kind of no-answer it was", "1 set(s) it gave no usable answer for" in out and "offline" not in out, True)
+del ASKED[:]
+rep, out = run(path, source(d=src.cache), ["rl_b", "rl_a"])
+eq("... in the next build it is asked once more, and that build is not marked either",
+   (ASKED, rep["degraded"], meta(path)), (['bib.ens2bib any "40000002"'], None, None))
+BAD.clear()
+SHORT.add("40000002")
+rep, out = run(path, source(), ["rl_b", "rl_a"])
+eq("an answer that announces more records than it holds: the same -- no claim, not marked",
+   (sorted(claims(path)), rep["alone"], rep["degraded"]), (["rl_a"], ['bib.ens2bib any "40000002"'], None))
+SHORT.clear()
+# a set the cache holds, which the library then stops listing (it answers with no record at all)
+kept = SETS["40000001"]
+src = source(refresh_days=28)
+rep, out = run(path, src, ["rl_a"])
+first_asked = claims(path, "retrieved_at")["rl_a"][3]
+CLOCK[0] += 29 * 86400
+SETS["40000001"] = []
+for label in ("a set the library has stopped listing: its earlier answer stands, dated when it was given, and the build "
+              "is not marked", "... nor is the build after that"):
+    rep, out = run(path, source(refresh_days=28, d=src.cache), ["rl_a"])
+    eq(label, ([v[0] for v in claims(path)["rl_a"][0]["volumes"]], claims(path, "retrieved_at")["rl_a"][3] == first_asked,
+               rep["not_refreshed"], rep["degraded"], meta(path)),
+       (list(range(1, len(kept) + 1)), True, ['bib.ens2bib any "40000001"'], None, None))
+    CLOCK[0] += 7 * 86400
+eq("... and the stage says so", "1 set(s) could not be refreshed" in out, True)
+SETS["40000001"] = kept
+# ... a library that turns the client away (HTTP 403) is refusing, whatever was asked: it is not asked again in
+# that run, and the build is marked
+path = make_db({"rl_a": [101, 102, 103], "rl_b": [201, 202, 203]})
+REFUSED.add("40000002")
+del ASKED[:]
+rep, out = run(path, source(), ["rl_b", "rl_a"])
+eq("a refusal (HTTP 403) is the library's, not the set's: asked once, nothing after it, and the build is marked",
+   (ASKED, claims(path), rep["unanswered"], rep["alone"], bool(rep["degraded"]), (meta(path) or {}).get("round")),
+   (['bib.ens2bib any "40000002"'], {}, ["rl_b", "rl_a"], [], True, "held"))
+REFUSED.clear()
+eq("own failure: a diagnostic about the query, a rejected or unknown request; not a refusal, a server error or the cap",
+   [H.own_failure(e) for e in (SRU.SourceDiagnostic("10", "x", "u"), urllib.error.HTTPError("u", 400, "x", None, None),
+                               urllib.error.HTTPError("u", 404, "x", None, None), urllib.error.HTTPError("u", 403, "x", None, None),
+                               urllib.error.HTTPError("u", 429, "x", None, None), urllib.error.HTTPError("u", 500, "x", None, None),
+                               SRU.SourceThrottled("x"), SRU.SourceBudget("x"), urllib.error.URLError("x"))],
+   [True, True, True, False, False, False, False, False, False])
+# ... but many sets failing on their own in one run is the library failing: the asking stops, the build is marked
+for n in range(5):
+    for k in (1501 + 10 * n, 1502 + 10 * n):
+        cache_isbn(k, record(k, k - 1500 - 10 * n, set_id="4000002%d" % n))
+    BAD.add("4000002%d" % n)
+path = make_db({"rl_%d" % n: [1501 + 10 * n, 1502 + 10 * n] for n in range(5)} | {"rl_a": [101, 102, 103]})
+del ASKED[:]
+rep, out = run(path, source(), ["rl_0", "rl_1", "rl_2", "rl_3", "rl_4", "rl_a"])
+eq("more than three sets failing on their own in one run: the library is failing -- the asking stops and the build is marked",
+   (len(ASKED), claims(path), len(rep["unanswered"]), bool(rep["degraded"]), (meta(path) or {}).get("round")),
+   (H.OWN_MAX + 1, {}, 6, True, "held"))
+eq("... and the mark names every set left unanswered, the ones that failed on their own among them",
+   sorted((meta(path) or {}).get("unanswered", [])),
+   sorted(['bib.ens2bib any "4000002%d"' % n for n in range(5)] + ['bib.ens2bib any "40000001"']))
+BAD.clear()
 
 # ---- the request cap: a full cold run needs more than the client's default -------------------------------
 s = source()

@@ -6,10 +6,12 @@ years (export/line_status.py). For a French line that is often the LIST stopping
 the article's table up. The national library receives every book published in France (legal deposit) and hangs
 the volumes of one edition under one set record (UNIMARC 461 $0). This stage asks, for each French line the
 export would call stalled, which volumes that set holds, and writes the answer down as the library's claim
-(`release_line.held_volumes`: {"sets": [the set numbers], "volumes": [[number, year, the volume's ark], ...]},
-its source the set's own record). The export reads it (line_status.held_extent): volumes held past the line's
-last listed one, dated no earlier than that one, say how far the edition went, and the line is called stalled
-only if the edition read that far still is. Nothing else comes of it -- no volume, no date, no `completed`.
+(`release_line.held_volumes`: {"sets": [the set numbers], "volumes": [[number, year or null, the volume's
+record], ...], "date_precision": "year", "date_type": "published"} -- the years are the library's coded
+publication years, and the claim says so -- its source the set's own record). The export reads it
+(line_status.held_extent): volumes held past the line's last listed one, dated no earlier than that one, say
+how far the edition went, and the line is called stalled only if the edition read that far still is. Nothing
+else comes of it -- no volume, no date, no `completed`.
 
   candidates   the French lines a dry run of the exporter calls stalled (the exporter itself, into a temp
                folder, after this stage's earlier claims are taken out: a line it cleared is asked about again)
@@ -20,17 +22,29 @@ only if the edition read that far still is. Nothing else comes of it -- no volum
   its volumes  bib.ens2bib any "<set number>", the interface's own key for the records of a set, through
                tier0/lib_sru.py (>= 3 s apart, a set cached whole or not at all, refreshed when older than
                BNF_REFRESH_DAYS): the records that name the set themselves, numbered by 200 $h and 461 $v
-               (volume_of), a boxed set, an extra or a record of several volumes left out. An answer that
+               (volume_of), each with the year the library codes as its publication year (year_of), a boxed
+               set, an extra or a record of several volumes left out. An answer that
                lists none of the line's own records is no answer about the set (the interface does not
                list every set), and nothing is written from it
   no answer    the line keeps the label it has, and the stage says how many. Offline (the CI probe found the
                library unreachable) the cache answers and the build is publishable. A library that FAILS
-               during the stage is not asked again in that run, and the build is marked (meta bnf:degraded:
-               built and gated, never published -- export/publish.sh), as a failed refresh in stage 3f is.
+               during the stage (a refusal, a 5xx after the client's retries, a transport error) is not asked
+               again in that run. A set it could not refresh keeps its earlier answer, which is a whole
+               answer, and that marks nothing (every fourth week all the sets are asked again, and the
+               library timed out on the 24th of a run in CI on 2026-12-09). A line it left without ANY
+               answer marks the build (meta bnf:degraded: built and gated, never published --
+               export/publish.sh): with a lost cache that line would otherwise lose the label an earlier
+               build gave it. A failure that is one set's own (own_failure: the library rejects the query,
+               miscounts its answer, or has stopped listing a set the cache holds) is no failure of the
+               library: the set's earlier answer stands, or its line goes unanswered, the next set is
+               asked, and the build is not marked -- the sets come from records cached for good, so a set
+               the library drops is asked about in every build from then on. More than OWN_MAX such sets in
+               one run, with no earlier answer, is the library failing after all.
 
 Run: python3 tier1/bnf_held.py DB [CARRY]
 """
 import collections, contextlib, datetime, io, json, os, re, shutil, sqlite3, sys, tempfile
+import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -47,7 +61,11 @@ from load import LICENCE
 FIELD = "held_volumes"
 QUERY = 'bib.ens2bib any "%s"'
 BUDGET = 200                 # live requests a run: a cold one asks about every candidate's set once (~80)
-NOW = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+OWN_MAX = 3                  # sets that may fail on their own account in one run before it is the library failing
+YEAR = re.compile(r"^(19|20)[0-9]{2}$")
+# What the years of a claim are, said in the claim itself (never a bare date): the library's coded publication
+# year of each volume's record, known to the year. The exporter reads the years only under this label.
+DATES = {"date_precision": "year", "date_type": "published"}
 
 
 def cap(bnf, environ):
@@ -55,6 +73,15 @@ def cap(bnf, environ):
     <NAME>_MAX_REQUESTS in the environment still rules."""
     if not environ.get(bnf.name.upper() + "_MAX_REQUESTS"):
         bnf.budget = BUDGET
+
+
+def own_failure(e):
+    """A failure that is one set's and not the library's: an SRU diagnostic for the query, an answer that comes
+    back empty where the cache holds records or announces more records than it returns, a request the library
+    rejects or does not know (HTTP 400, 404). Anything else -- a refusal (401, 403, 429: it is turning the
+    client away, and is not asked again), a 5xx after the client's retries, a transport error, the request cap
+    -- is the library, or this run, failing (tier0/lib_sru.py search(own=))."""
+    return isinstance(e, SRU.SourceDiagnostic) or (isinstance(e, urllib.error.HTTPError) and e.code in (400, 404))
 
 
 def home_sets(records):
@@ -68,9 +95,13 @@ def home_sets(records):
 
 
 def year_of(r):
-    """A record's year: the coded publication date (100 $a, positions 9-12), else the publication statement's."""
-    y = (M.first(r, "100", "a") or "")[9:13]
-    return y if len(y) == 4 and y.isdigit() else U.year(r)
+    """The year a record's book was published: the library's coded date (100 $a, positions 9-12) when its type
+    (position 8) is `d`, a book published within one year, and the year is a year. Nothing else is read: the
+    publication statement (214 / 210 $d) also carries legal-deposit and printing years ('DL 2006', 'impr. 2011'),
+    an uncertain date codes its earliest year and a span its first, and those are other kinds of date. Measured
+    2026-12-09: all 642 records of the 64 sets are of type `d` with a year; in 3 the statement's year differs."""
+    a = M.first(r, "100", "a") or ""
+    return a[9:13] if a[8:9] == "d" and YEAR.match(a[9:13]) else None
 
 
 def volume_of(h, v):
@@ -110,7 +141,13 @@ def set_volumes(pages, set_id):
         if n is not None:
             key = U.ark(r) or r["cf"]["001"]
             out[(n, key)] = [n, year_of(r), key]
-    return [out[k] for k in sorted(out)]
+    return in_order(out.values())
+
+
+def in_order(volumes):
+    """[number, year or None, record] entries by number, an undated one before a dated one of its number, then
+    by record: two records can share a number, and None does not compare with a year."""
+    return sorted(volumes, key=lambda v: (v[0], v[1] or "", v[2]))
 
 
 def line_records(db, rid):
@@ -147,12 +184,14 @@ def candidates(db_path, carry=None):
 def record_degraded(db, bnf, failed, reason):
     """meta bnf:degraded, this stage's part. Stage 3f owns the key and has written or cleared it earlier in the
     build (tier0/build_krcn.py record_meta); this stage adds its own part under `held` (or writes the key, marked
-    round 'held', when 3f left none) and takes away what an earlier run of itself left. -> the reason, or None."""
+    round 'held', when 3f left none) and takes away what an earlier run of itself left. -> the reason, or None.
+    reason: why a line was left without an answer by the library's failure. A set that could not be refreshed
+    and kept its earlier answer is no reason: that answer is whole, as the one an offline build reads."""
     old = db.execute("SELECT value FROM meta WHERE key='bnf:degraded'").fetchone()
     cur = json.loads(old[0]) if old else None
     if cur is not None:
         cur = None if cur.get("round") == "held" else {k: v for k, v in cur.items() if k != "held"}
-    why = bnf.degraded or reason
+    why = reason
     if why:
         val = {"reason": why, "kept_previous": list(bnf.degraded_queries), "unanswered": list(failed)}
         cur = dict(cur, held=val) if cur else dict(val, round="held")
@@ -172,7 +211,7 @@ def run(db_path, carry=None, bnf=None, candidates_of=None):
     cands = (candidates_of or candidates)(db_path, carry)
     rep = {"candidates": len(cands), "asked": 0, "written": 0, "unread": [], "no_set": [], "unlisted": [],
            "unanswered": []}
-    answers, failed, down = {}, [], [None]
+    answers, failed, alone, missed, down = {}, [], [], [], [None]
 
     def volumes(set_id):
         """(the set's volumes, when the library was asked, every record it lists) or None when it gave no answer."""
@@ -185,8 +224,14 @@ def run(db_path, carry=None, bnf=None, candidates_of=None):
                 if not bnf.cached_set(q):            # a set the cache holds whole still answers
                     raise SRU.SourceIncomplete(down[0])
             else:
-                bnf.search(q, refresh=True)
+                bnf.search(q, refresh=True, own=own_failure)
         except SRU.SourceOfflineMiss:
+            missed.append(q)
+            return None
+        except SRU.SourceNoAnswer as e:              # the set's own failure: the next set is still asked ...
+            alone.append(q)
+            if len(alone) > OWN_MAX:                 # ... unless set after set fails so: that is the library
+                down[0] = "%d sets failed on their own account in one run, the last: %s" % (len(alone), str(e)[:160])
             return None
         except SRU.SourceIncomplete as e:
             down[0] = down[0] or str(e)[:200]
@@ -220,11 +265,13 @@ def run(db_path, carry=None, bnf=None, candidates_of=None):
             continue
         db.execute("""INSERT OR REPLACE INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at,via)
                       VALUES('release_line',?,?,?,'bnf',?,?,?,'')""",
-                   (rid, FIELD, json.dumps({"sets": sets, "volumes": sorted(v for g in got for v in g[0])},
+                   (rid, FIELD, json.dumps({"sets": sets, "volumes": in_order(v for g in got for v in g[0]), **DATES},
                                            ensure_ascii=False),
                     U.url(U.ark_for(sets[0])), LICENCE["bnf"], min(g[1] for g in got)))
         rep["written"] += 1
-    rep["degraded"] = record_degraded(db, bnf, failed, down[0])
+    rep["alone"] = list(alone)
+    rep["not_refreshed"] = list(dict.fromkeys(list(bnf.unrefreshed) + list(bnf.degraded_queries)))
+    rep["degraded"] = record_degraded(db, bnf, failed + (alone if len(alone) > OWN_MAX else []), down[0])
     rep["live"] = bnf.live
     db.commit()
     db.close()
@@ -233,12 +280,17 @@ def run(db_path, carry=None, bnf=None, candidates_of=None):
           "library's interface does not list"
           % (rep["candidates"], rep["asked"], rep["live"], rep["written"], len(rep["unread"]), len(rep["no_set"]),
              len(rep["unlisted"])), flush=True)
+    if rep["not_refreshed"]:
+        print("  held volumes: %d set(s) could not be refreshed (%s): their earlier answer stands"
+              % (len(rep["not_refreshed"]), "the library failed: %s" % bnf.degraded if bnf.degraded else
+                 "on their own account, the library answers for others"), flush=True)
     if rep["unanswered"] or rep["degraded"]:
+        why = ((["the library failed: %s" % rep["degraded"]] if rep["degraded"] else [])
+               + (["%d set(s) it gave no usable answer for" % len(alone)] if alone else [])
+               + (["%d set(s) not in the cache while offline" % len(missed)] if missed else []))
         print("::warning::the French national library left %d line(s) unanswered (%s): they keep the label they "
-              "have%s" % (len(rep["unanswered"]),
-                          rep["degraded"] or "offline, and their sets are not in the cache",
-                          " -- the library failed during the build, which will not publish" if rep["degraded"] else ""),
-              flush=True)
+              "have%s" % (len(rep["unanswered"]), "; ".join(why),
+                          " -- this build will not publish" if rep["degraded"] else ""), flush=True)
     return rep
 
 

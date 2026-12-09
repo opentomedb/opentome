@@ -93,9 +93,11 @@
 #                      the library's records of the line's own ISBNs (stage 4's cached answers), its volumes
 #                      from one request a set (bib.ens2bib; whole sets cached, BNF_REFRESH_DAYS). ~70
 #                      requests at >= 3 s on a cold cache (~4 min), zero on a warm one. No answer: the line
-#                      keeps its label; a library that fails during the stage marks the build (meta
-#                      bnf:degraded, never published). On the final database, after the audit: the claim is
-#                      the library's, under its licence (tier1/bnf_held.py)
+#                      keeps its label; a library whose failure leaves a line with no answer at all marks
+#                      the build (meta bnf:degraded, never published); a set that could not be refreshed
+#                      keeps its earlier answer, and that, like a failure that is one set's own, marks
+#                      nothing. On the final database, after the audit: the claim is the library's, under
+#                      its licence (tier1/bnf_held.py)
 #   8. export          Mangarr-shaped artifact (+ curated aliases, + id carry)
 #   8a. anilist ids   series.anilist_id for English lines, for the KR/CN works without an English
 #                      comic line (export/resolve_anilist.py, cached; build/krcn-anilist-bindings.tsv) and for

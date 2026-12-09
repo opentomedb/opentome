@@ -892,6 +892,73 @@ try:
 except SRU.SourceBudget:
     eq("budget: <NAME>_MAX_REQUESTS stops the run", True, True)
 
+# ---- a failure that is the query's own: search(own=) (tier1/bnf_held.py asks one query per set, 2026-12-09) ----
+# A caller whose queries come from data (one per set of volumes) cannot let one dead query mark the whole source
+# as failing: the set would be asked again in every build and fail again in every build. With own(e) true for
+# the failure, the source is not marked: the earlier complete set answers, or SourceNoAnswer says there is none.
+import shutil
+_own_tmp = tempfile.mkdtemp(prefix="krcn-sru-own-")
+O = SRU.Source("own", "http://x.invalid/sru", "1.2", "unimarcxchange", 2, "test data", budget=0)
+O.relocate(_own_tmp, _own_tmp)
+OWN = {"ids": [1, 2, 3], "http": None, "asked": 0, "clock": 3_000_000.0}
+
+
+def fake_own(req, timeout=None):
+    OWN["asked"] += 1
+    if OWN["http"]:
+        raise urllib.error.HTTPError(req.full_url, OWN["http"], "x", email.message.Message(), None)
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(req.full_url).query)
+    start, size = int(q["startRecord"][0]), int(q["maximumRecords"][0])
+    return _R('<srw:searchRetrieveResponse xmlns:srw="x"><srw:numberOfRecords>%d</srw:numberOfRecords><srw:records>%s'
+              '</srw:records></srw:searchRetrieveResponse>'
+              % (len(OWN["ids"]), "".join(mxc_rec(i) for i in OWN["ids"][start - 1:start - 1 + size])))
+
+
+def own_sleep(t):
+    OWN["clock"] += t
+
+
+O.offline, O.refresh_days, O.urlopen, O.sleep, O.now = False, 1, fake_own, own_sleep, lambda: OWN["clock"]
+its_own = lambda e: isinstance(e, SRU.SourceDiagnostic) or (isinstance(e, urllib.error.HTTPError) and e.code < 500)
+O.search("a")
+OWN["clock"] += 3 * 86400                           # "a" is stale now, and the library has stopped listing it
+OWN["ids"] = []
+n, pages = O.search("a", refresh=True, own=its_own)
+eq("own: a refresh that fails on the query's own account keeps the earlier set and does not mark the source",
+   (n, O.distinct(pages), O.degraded, O.degraded_queries, O.unrefreshed), (3, 3, None, [], ["a"]))
+k = OWN["asked"]
+O.search("a", refresh=True, own=its_own)
+eq("own: ... and it is asked again the next time (nothing was learnt about it), noted once",
+   (OWN["asked"] - k, O.unrefreshed), (1, ["a"]))
+OWN["ids"], OWN["http"] = [1, 2, 3], 400
+try:
+    O.search("b", own=its_own)
+    eq("own: no earlier set to fall back on", "no exception", "SourceNoAnswer")
+except SRU.SourceNoAnswer as e:
+    eq("own: no earlier set to fall back on: SourceNoAnswer naming the failure, the source not marked",
+       ("HTTPError" in str(e), O.degraded, isinstance(e, SRU.SourceIncomplete)), (True, None, False))
+OWN["http"] = None
+n, pages = O.search("c", own=its_own)
+eq("own: the next query is asked as usual", (n, O.distinct(pages)), (3, 3))
+OWN["http"] = 500
+try:
+    O.search("d", own=its_own)
+    eq("own: a failure that is the source's (HTTP 500 after its retries)", "no exception", "SourceIncomplete")
+except SRU.SourceNoAnswer:
+    eq("own: a failure that is the source's (HTTP 500 after its retries)", "SourceNoAnswer", "SourceIncomplete")
+except SRU.SourceIncomplete:
+    eq("own: a failure that is the source's (HTTP 500 after its retries) is SourceIncomplete as before", True, True)
+OWN["clock"] += 3 * 86400
+n, pages = O.search("c", refresh=True, own=its_own)
+eq("own: ... and on a stale set it marks the source as before, the earlier set kept",
+   (n, bool(O.degraded), O.degraded_queries), (3, True, ["c"]))
+O.degraded, O.degraded_queries = None, []
+OWN["http"], OWN["ids"] = None, []
+n, pages = O.search("c", refresh=True)
+eq("own: without own=, the same empty answer marks the source (every earlier caller)",
+   (n, "SourceDiagnostic" in (O.degraded or ""), O.degraded_queries), (3, True, ["c"]))
+shutil.rmtree(_own_tmp, ignore_errors=True)
+
 # ---- Task 7 review fixes: lib_sru -------------------------------------------------------------------
 import socket, http.client
 
@@ -3037,6 +3104,23 @@ eq("licence gate: a 'DNB'-sourced description on an /04 url fails (source compar
 eq("licence gate: a link embedded mid-string in a publisher fails the link-value rule",
    lic_gate([("release_line", "rl_d", "publisher", "Altraverse (see www.altraverse.de/manhwa)", "dnb",
               "https://d-nb.info/1234567890", "cc0")]), ["dnb / loc / bnf claims whose value is a link"])
+
+# what the French national library holds of a line's set (tier1/bnf_held.py, 2026-12-09): one shape, and its years
+# say what kind of date they are -- a year with no precision and no type is a bare date
+HELD = "bnf held_volumes claims not in the documented shape (docs/schema-v1.md)"
+held = lambda **kw: json.dumps(dict({"sets": ["40000001"], "volumes": [[1, "2009", "ark:/12148/cb41000001x"]],
+                                     "date_precision": "year", "date_type": "published"}, **kw))
+SET_URL = "https://catalogue.bnf.fr/ark:/12148/cb400000012"
+eq("licence gate: a line's held volumes, in the documented shape, pass",
+   lic_gate([("release_line", "rl_h", "held_volumes", held(), "bnf", SET_URL, "open")]), [])
+eq("licence gate: held volumes whose years do not say what they are fail",
+   lic_gate([("release_line", "rl_h", "held_volumes", json.dumps({"sets": ["40000001"], "volumes": []}), "bnf", SET_URL, "open")]),
+   [HELD])
+eq("licence gate: held volumes with a year that is no year fail",
+   lic_gate([("release_line", "rl_h", "held_volumes", held(volumes=[[1, "DL 2009", "ark:/12148/cb41000001x"]]), "bnf",
+              SET_URL, "open")]), [HELD])
+eq("licence gate: held volumes on anything but a line fail",
+   lic_gate([("volume", "v_h", "held_volumes", held(), "bnf", SET_URL, "open")]), [HELD])
 
 # publish.sh refuses loc_degraded / bnf_degraded. publish.sh cd's to its repo root and writes
 # build/version.json: run a copy (tier0/test_dnb.py's pattern). The artifact here is cold-start with

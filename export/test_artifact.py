@@ -1044,6 +1044,28 @@ LIB_FIELDS = {"dnb": DNB_FIELDS, "loc": LOC_FIELDS, "bnf": BNF_FIELDS}
 LIB_HOSTS = ("d-nb.info", "dnb.de", "bnf.fr", "loc.gov")
 
 
+HELD_YEAR = re.compile(r"^(19|20)[0-9]{2}$")
+
+
+def held_ok(value):
+    """A release_line.held_volumes claim (tier1/bnf_held.py) in its documented shape and nothing else
+    (docs/schema-v1.md): the 8-digit record numbers of the sets asked about; each numbered volume as
+    [whole number, year or null, its record]; and what kind of date the years are -- the library's
+    publication years, to the year. A year that does not say what it is is a bare date (CLAUDE.md)."""
+    try:
+        v = json.loads(value)
+    except (TypeError, ValueError):
+        return False
+    return (isinstance(v, dict) and set(v) == {"sets", "volumes", "date_precision", "date_type"}
+            and v["date_precision"] == "year" and v["date_type"] == "published"
+            and isinstance(v["sets"], list) and bool(v["sets"])
+            and all(isinstance(x, str) and re.fullmatch(r"[0-9]{8}", x) for x in v["sets"])
+            and isinstance(v["volumes"], list)
+            and all(isinstance(x, list) and len(x) == 3 and type(x[0]) is int and x[0] >= 0
+                    and (x[1] is None or (isinstance(x[1], str) and bool(HELD_YEAR.match(x[1]))))
+                    and isinstance(x[2], str) and bool(x[2].strip()) for x in v["volumes"]))
+
+
 def is_link(v):
     """A claim value that is (or embeds) a link: '://' or 'www.' anywhere, or a leading '//'."""
     v = (v or "").strip().lower()
@@ -1060,6 +1082,8 @@ def run_krcn_licence(path, catalogue):
         (anchored: no /04 cover or TOC path), bnf an ark URL -- enrich_bnf's per-ISBN SRU URL only on
         an enrichment entity (its bnf claims all volume_number / page_count, none an ark, and not a
         krcn_member volume of a bnf line);
+      - a bnf held_volumes claim only on a release line, in its documented shape (held_ok): its years say
+        what kind of date they are;
       - no claim value that is or embeds a link ('://' or 'www.' anywhere, a leading '//'); no artifact
         cover_url on a library host (LIB_HOSTS); sources and cover_source compared case-insensitively;
       - no isbn13_alt column; meta.attribution names the Library of Congress;
@@ -1075,6 +1099,8 @@ def run_krcn_licence(path, catalogue):
     rule("dnb / loc / bnf claims outside the source's field allowlist", len(bad), str(bad[:5]))
     bad = [v for _, _, _, v, _, _, _ in rows if is_link(v)]
     rule("dnb / loc / bnf claims whose value is a link", len(bad), str(bad[:3]))
+    bad = [i for e, i, f, v, _, _, _ in rows if f == "held_volumes" and not (e == "release_line" and held_ok(v))]
+    rule("bnf held_volumes claims not in the documented shape (docs/schema-v1.md)", len(bad), str(bad[:3]))
     rule("loc claims not licensed us_gov_pd (DLC-created records only)",
          sum(1 for *_, s, _, l in rows if s == "loc" and l != "us_gov_pd"))
     bad = [u for *_, s, u, _ in rows if s == "loc" and not LCCN_URL.match(u or "")]

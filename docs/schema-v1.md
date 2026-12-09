@@ -479,9 +479,13 @@ they only take `stalled` away, and the line then reads as the rule's other steps
 "volumes 31 to 37" -- each part a line of its own. A part is behind the original's whole run by construction,
 and when the next part begins where it stops, it did not stop. The sibling is a line of the same work, market
 and medium whose lowest whole-numbered volume, from 1 up, is this line's last plus one; a sibling that starts
-two numbers on carries nothing on. Every market. 15 lines on 2026-12-09, 12 French and 3 English (Air Gear's
-volumes 1 to 30, the five seasons of Hajime no Ippo, Monogatari's First and Second Season). The last part of
-such an edition is judged as before.
+two numbers on carries nothing on. Nor does one from another publisher: that is another edition picking the
+title up where this one stopped, and this one did stop. Two lines are told apart by the first word of their
+publishers' names, folded, so that one house under two spellings is one house (`TOKYOPOP GmbH` and `Tokyopop`,
+`Egmont-Verl.-Ges.` and `Egmont Manga`); a line that names no publisher is not told apart from either. Every
+market. 15 lines on 2026-12-09, 12 French and 3 English (Air Gear's volumes 1 to 30, the five seasons of Hajime
+no Ippo, Monogatari's First and Second Season): 5 pairs name the same publisher and 10 name none. The last part
+of such an edition is judged as before.
 
 **The national library holds later volumes of the line's set** (French lines; `tier1/bnf_held.py`, stage 7c,
 after the audit and before the export). For each French line the export would call stalled, the stage reads
@@ -496,17 +500,23 @@ which set the line's own volumes belong to and asks the Bibliothèque nationale 
 - its volumes are one request, `bib.ens2bib any "<set number>"`, through the client the French library lines
   are read with (`tier0/lib_sru.py`: 3 s apart, a set cached whole or not at all, refreshed when older than
   `BNF_REFRESH_DAYS`). A volume's number is the book's own (200 $h) and its place in the set (461 $v), which
-  must agree when both are numbers; a boxed set, an extra and a record of several volumes are no volume;
+  must agree when both are numbers; a boxed set, an extra and a record of several volumes are no volume. Its
+  year is the library's coded publication year (100 $a, a book published within one year) and nothing else:
+  the publication statement also carries legal-deposit and printing years, which are other kinds of date (3 of
+  642 records), and a volume whose record codes no such year has none;
 - an answer that lists none of the line's own records says nothing about the set, and nothing is written from
   it (the interface does not list every set: 1 of the 64 asked).
 
 What the library answered is its claim: entity `release_line`, field `held_volumes`, source `bnf`, licence
 `open`, `source_url` the set's own record (its ark, made from the set number with the library's check
 character), `retrieved_at` the time the library was asked. The value is JSON:
-`{"sets": ["<set number>", ...], "volumes": [[<number>, "<year>" or null, "<ark of the volume's record>"], ...]}`.
-The status rule reads it and nothing else does: no volume row, date or ISBN comes of it, and it is not in the
-published file (`meta.claim_sources` counts it under `bnf`). The contract gate's list of the fields the French
-library may write gains `held_volumes`.
+`{"sets": ["<set number>", ...], "volumes": [[<number>, "<year>" or null, "<the volume's record>"], ...],
+"date_precision": "year", "date_type": "published"}` -- the volumes in order of number, a volume's record its
+ark (or its record number where the library gives no ark), and the two last keys saying what the years are, so
+that no date is stored bare. The status rule reads it, only under that label, and nothing else does: no volume
+row, date or ISBN comes of it, and it is not in the published file (`meta.claim_sources` counts it under
+`bnf`). The contract gate's list of the fields the French library may write gains `held_volumes`, and the gate
+checks the claim's shape.
 
 How the rule reads it. A held volume counts when it is numbered past the line's last listed volume and carries
 a year no earlier than the year of the line's last dated volume: a set can hold an older run under the same
@@ -528,9 +538,22 @@ months); and 3 went on and stopped again, and stay stalled (Futari Ecchi: 44 vol
 from 2017, the original still coming out).
 
 Failure. No answer means the label the list gives. Offline, the cache answers and a set never asked is simply
-not read; a set that cannot be refreshed keeps its earlier copy. When the library fails during the stage it is
-not asked again in that build, and the build is marked (`meta.bnf_degraded`, as when a refresh of the French
-library lines fails): it is not published.
+not read. When the library fails during the stage -- it turns the client away, answers with a server error
+after the client's retries, or cannot be reached -- it is not asked again in that build. A set it could not
+refresh keeps its earlier answer, and that marks nothing: the answer is whole, as the one an offline build
+reads, and every fourth week all the sets are asked again (in CI on 2026-12-09 the library timed out on the
+24th set of a run). A line it left without any answer marks the build (`meta.bnf_degraded`): it is not
+published, because with a lost cache that line would otherwise lose the label an earlier build gave it. A
+failure that is one set's own is not the library failing, and marks nothing either: the library rejects the
+request for that set, miscounts its answer, or has stopped listing a set the cache holds. The set's earlier
+answer stands, or its line goes unanswered, and the next set is asked. (The sets come from records cached for
+good, so a set the library drops is asked about in every build from then on; were that a failure of the
+library, no later build could be published.) More than three sets failing so in one build, with no earlier
+answer, is the library failing after all.
+
+A first build with no sets in its cache asks about every candidate's set (64 on 2026-12-09), and one slow
+answer leaves the rest unasked and the build marked. Its answers are kept, so the next build asks for the
+rest: a cold cache can take more than one build to fill, and none of them publishes until it has.
 
 A consumer needs no change: `stalled` and `ongoing` are values it already reads.
 
