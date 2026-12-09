@@ -50,6 +50,18 @@ def ark_number(a):
     return int(re.search(r"cb(\d{8})", a).group(1))
 
 
+XDIGITS = "0123456789bcdfghjkmnpqrstvwxz"
+
+
+def ark_for(number):
+    """A record number -> its ark: 'cb', the 8 digits, and the check character (the NOID check digit: each
+    character's place in XDIGITS times its position from 1, summed, modulo 29). 47253773 ->
+    'ark:/12148/cb47253773p'. A volume names the set it hangs under by number only (461 $0); this is that set's
+    own record (tier1/bnf_held.py cites it)."""
+    name = "cb%08d" % int(number)
+    return "ark:/12148/" + name + XDIGITS[sum(i * XDIGITS.index(c) for i, c in enumerate(name, 1)) % 29]
+
+
 def url(a):
     return BASE + a
 

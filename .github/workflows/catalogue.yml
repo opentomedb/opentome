@@ -227,6 +227,10 @@ jobs:
           # A 28-day window on the weekly cron: ~110-160 LoC and ~11 BnF requests every fourth week, the
           # canary (1 request) every week. A failure keeps the previous complete set and marks the build
           # degraded (built and gated, never published); a set with no complete copy fails the build.
+          # Stage 7c (tier1/bnf_held.py) reads the sets of the stalled French lines under the same BnF
+          # window: ~70 more requests every fourth week (one a set), and one when a line newly reads
+          # stalled. There a set with no complete copy does not fail the build: the line keeps its label
+          # and, if the library failed rather than being offline, the build is marked degraded.
           LOC_REFRESH_DAYS: "28"
           BNF_REFRESH_DAYS: "28"
           # a runaway LoC pager stops at 260 live requests (lib_sru SourceBudget; a full refresh is ~110-160)

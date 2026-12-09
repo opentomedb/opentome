@@ -1034,7 +1034,10 @@ BNF_ENRICH_FIELDS = {"volume_number", "page_count"}      # what enrich_bnf write
 # release_date | projected_date, page_count, volume_number on a volume); bnf enrichment: a subset.
 DNB_FIELDS = {"isbn13", "line_name", "page_count", "projected_date", "publisher", "release_date", "volume_number"}
 LOC_FIELDS = {"isbn13", "line_name", "page_count", "projected_date", "publisher", "release_date", "volume_number"}
-BNF_FIELDS = {"isbn13", "line_name", "page_count", "projected_date", "publisher", "release_date", "volume_number"}
+# bnf, since 2026-12-09: held_volumes on a French line -- the numbered volumes the library holds of the line's
+# set, written by stage 7c (tier1/bnf_held.py) and read by the status rule only; its source is the set's record
+BNF_FIELDS = {"held_volumes", "isbn13", "line_name", "page_count", "projected_date", "publisher", "release_date",
+              "volume_number"}
 LIB_FIELDS = {"dnb": DNB_FIELDS, "loc": LOC_FIELDS, "bnf": BNF_FIELDS}
 # library cover hosts: DNB serves covers from portal.dnb.de/opac/mvb/cover and services.dnb.de
 # (docs/dnb-design.md), BnF from catalogue.bnf.fr, LoC from *.loc.gov

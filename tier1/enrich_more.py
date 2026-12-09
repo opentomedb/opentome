@@ -339,10 +339,7 @@ def enrich_bnf(db, limit=None):
     print(f"  BnF: {len(rows):,} FR volumes (one SRU call each)", flush=True)
     found = {}                                               # volume -> its ISBN's record
     for n, (vid, isbn) in enumerate(rows, 1):
-        url = ("https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve"
-               "&recordSchema=unimarcxchange&maximumRecords=1&query=" +
-               urllib.parse.quote(f'bib.isbn all "{isbn}"'))
-        rec = bnf_witness.parse_record(_fetch_xml(url), isbn)
+        rec = bnf_witness.parse_record(_fetch_xml(bnf_isbn_url(isbn)), isbn)
         if rec:
             found[vid] = rec
         if n % 200 == 0:
@@ -370,6 +367,24 @@ def enrich_bnf(db, limit=None):
 
 
 _last = [0.0]
+def bnf_isbn_url(isbn):
+    """The one request a French ISBN is answered by. Its answer is cached under this very URL (_fetch_xml), and
+    tier1/bnf_held.py reads the cached answers by it: a change here orphans every one of them."""
+    return ("https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve"
+            "&recordSchema=unimarcxchange&maximumRecords=1&query=" +
+            urllib.parse.quote(f'bib.isbn all "{isbn}"'))
+
+
+def cached_xml(url):
+    """The answer _fetch_xml cached for a request, or None. Nothing is asked."""
+    from verify import CACHE
+    key = os.path.join(CACHE, hashlib.sha256(url.encode()).hexdigest()[:32] + ".xml")
+    if not os.path.exists(key):
+        return None
+    with open(key, encoding="utf8") as f:
+        return f.read()
+
+
 def _fetch_xml(url, interval=1.0):
     """XML sibling of _fetch -- same disk cache, same politeness."""
     import hashlib

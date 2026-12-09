@@ -84,6 +84,18 @@
 #                      has -> id_redirect to its successor, any market, work / line / volume
 #                      (tier0/carried_ids.py; docs/carried-ids.md); the export collapses chains
 #                      and 8c fails on any carried id left without a present target
+#   7c. held volumes   what the French national library holds of the set of each French line the export
+#                      would call stalled (its list stops short of the original and nothing on it is dated
+#                      in two years): volumes held past the line's last listed one mean the list is
+#                      behind the edition, and the export calls the line stalled only if the edition read
+#                      that far still is (export/line_status.py held_extent: one that went on and stopped
+#                      again). The candidates come from a dry run of the exporter itself, the set from
+#                      the library's records of the line's own ISBNs (stage 4's cached answers), its volumes
+#                      from one request a set (bib.ens2bib; whole sets cached, BNF_REFRESH_DAYS). ~70
+#                      requests at >= 3 s on a cold cache (~4 min), zero on a warm one. No answer: the line
+#                      keeps its label; a library that fails during the stage marks the build (meta
+#                      bnf:degraded, never published). On the final database, after the audit: the claim is
+#                      the library's, under its licence (tier1/bnf_held.py)
 #   8. export          Mangarr-shaped artifact (+ curated aliases, + id carry)
 #   8a. anilist ids   series.anilist_id for English lines, for the KR/CN works without an English
 #                      comic line (export/resolve_anilist.py, cached; build/krcn-anilist-bindings.tsv) and for
@@ -185,6 +197,7 @@ suite dnb         tier0/test_dnb.py
 suite "carried ids" tier0/test_carried_ids.py
 suite "cover uploads" tier1/test_cover_uploads.py
 suite "bnf witness" tier1/test_bnf_witness.py
+suite "bnf held"  tier1/test_bnf_held.py
 suite "registry titles" tier1/test_registry_titles.py
 suite "registry store" tier1/test_registry_store.py
 suite "registry witness" tier1/test_registry_witness.py
@@ -242,6 +255,7 @@ if [ "$DB" != "$FINAL" ]; then
   mv -f "$DB" "$FINAL"
   echo "   catalogue -> $FINAL"
 fi
+echo "== 7c. held volumes (French national library) =="; python3 tier1/bnf_held.py "$FINAL" "$ID_CARRY"
 echo "== 8. export ==";            python3 export/to_mangarr.py "$FINAL" "$ART.new" "$ID_CARRY"
 echo "== 8a. anilist ids ==";      python3 export/resolve_anilist.py "$ART.new" ${ID_CARRY:+--carry "$ID_CARRY"}
                                    python3 tier2/corrections.py --anilist "$ART.new"
