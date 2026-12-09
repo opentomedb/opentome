@@ -19,9 +19,12 @@ This rule reads the line's own dates against its original-market counterpart's.
                next number: the catalogue lists the edition in parts (seasons, arcs, "volumes 31 to 37"),
                and a part is "behind" the original's whole run by construction. Or the national library
                holds later volumes of the set the line's own volumes belong to (French lines,
-               tier1/bnf_held.py), and the edition read as far as those go is not stalled (held_extent:
-               one that went on and stopped again still is). Such a line reads as the steps below say;
-               nothing is called `completed` on that word alone
+               tier1/bnf_held.py), and the edition read as far as those go (extent, from held_extent) is
+               not stalled either: both ways are asked of it, the second whatever the language, because
+               the library has said how far the edition goes -- which is all a kept-up list stands for.
+               One that went on and stopped again stays stalled. A line not stalled reads as the steps
+               below say, on the list's own numbers: nothing is called `completed` on the library's
+               word, and nothing is stalled that the list does not stall
     ongoing    shipped within 24 months, or a main line on hiatus / one volume behind
     None       nothing to decide from
 
@@ -80,10 +83,10 @@ def held_extent(held, max_vol, last_dated):
     edition whatever its number -- no title is compared. The library dates by the year only; the end of the
     year is the latest the volume can be, which makes the edition as recent as it can be.
 
-    The exporter asks the stalled tests again of the edition read this far (to_mangarr.py): one still two or more
-    behind an original that kept going, with nothing in two years even so, stays stalled -- it went on and
-    stopped again. Any other is not stalled, and reads as the list alone says otherwise: the library never
-    makes a line `completed`, and never stalls one the list did not."""
+    line_status asks the stalled tests again of the edition read this far (its `extent`): one still two or more
+    behind with nothing in two years even so -- while the original kept going, or three years after it ended --
+    stays stalled: it went on and stopped again. Any other is not stalled, and reads as the list alone says
+    otherwise: the library never makes a line `completed`, and never stalls one the list did not."""
     if not held or max_vol is None or not last_dated:
         return None
     later = [(n, str(year)) for n, year in held if n > max_vol and year and str(year) >= last_dated[:4]]
@@ -100,7 +103,15 @@ def months_before(date_str, today, months):
 
 def line_status(work_status, is_named, max_vol, last_dated, origin_max, origin_last_dated, today,
                 months=STALLED_MONTHS, behind=STALLED_BEHIND, first_dated=None, sibling=False, thick=False,
-                kept_up=False, holes=False, origin_run_end=None, goes_on=False):
+                kept_up=False, holes=False, origin_run_end=None, goes_on=False, extent=None):
+    # extent: how far the edition goes past its list by what the national library holds, as (highest volume,
+    # 'YYYY-12') from held_extent. A line its list calls stalled stays so only if the edition read that far is
+    # stalled too, by either way (kept_up: the library has said where the edition stands). Nothing else is read
+    # from it: below, goes_on only takes `stalled` away.
+    if extent and not goes_on:
+        goes_on = line_status(work_status, is_named, extent[0], extent[1], origin_max, origin_last_dated, today,
+                              months=months, behind=behind, first_dated=first_dated, sibling=sibling, thick=thick,
+                              kept_up=True, holes=holes, origin_run_end=origin_run_end) != "stalled"
     # Only YYYY-MM or YYYY-MM-DD strings reach here (the exporter filters precision); a
     # shorter value is treated as unknown rather than crashing the export on one bad row.
     last_dated = last_dated if last_dated and len(last_dated) >= 7 else None

@@ -162,16 +162,42 @@ def run():
     eq("held: an empty set", held_extent([], 3, "2007-06-15"), None)
     eq("held: a line with no numbered volume has nothing to be past", held_extent([(4, "2009")], None, "2007-06-15"), None)
     eq("held: a line with no dated volume has no year to compare", held_extent([(4, "2009")], 3, None), None)
-    # ... and what the rule makes of an edition read that far (the exporter passes the extent in place of the
-    # list's top and last date): one that went on and is still coming out is not stalled, one that went on and
-    # stopped again is, one that reached the original is not
-    known = lambda held, **kw: line_status("ongoing", True, *(held_extent(held, 12, "2019-03-05") or (12, "2019-03-05")),
-                                           30, "2026-05-01", TODAY, **kw)
-    eq("extent: nothing later held: stalled as the list says", known([(12, "2019")]), "stalled")
-    eq("extent: a volume held from last year: not stalled", known([(13, "2025")]), "ongoing")
+    # ... and what the rule makes of an edition read that far (extent): a line its list calls stalled stays so only
+    # if the edition as held is stalled too. Both ways are asked of it, the second whatever the language: the
+    # library has said how far the edition goes, which is all the kept-up lists stand for. The list's own numbers
+    # decide everything else, so the library never makes a line `completed`, and never stalls one the list did not
+    still = lambda vols, **kw: line_status("ongoing", True, 12, "2019-03-05", 30, "2026-05-01", TODAY,
+                                           extent=held_extent(vols, 12, "2019-03-05"), **kw)
+    eq("extent: nothing later held: stalled as the list says", still([(12, "2019")]), "stalled")
+    eq("extent: a volume held from last year: not stalled", still([(13, "2025")]), "ongoing")
     eq("extent: two more volumes held, the last years ago, the original still going: stalled all the same",
-       known([(13, "2019"), (14, "2020")]), "stalled")
-    eq("extent: held up to one short of the original: not stalled", known([(29, "2020")]), "ongoing")
+       still([(13, "2019"), (14, "2020")]), "stalled")
+    eq("extent: held up to one short of the original: not stalled", still([(29, "2020")]), "ongoing")
+    eq("extent: a sibling line carrying the numbers on is enough, whatever the library holds",
+       still([(13, "2019")], goes_on=True), "ongoing")
+    eq("extent: never stalls a line its list does not (an undated list is not stalled; the extent alone would be)",
+       line_status("ongoing", True, 12, None, 30, "2026-05-01", TODAY, extent=(13, "2015-12")), "ongoing")
+    # an original that ended: 12 volumes, the last 2020-07. The list has 2 (the second 2020-06); a French line
+    ended = lambda extent, **kw: line_status("ended", True, 2, "2020-06-04", 12, "2020-07-03", TODAY, first_dated="2020-03-05",
+                                             origin_run_end="2020-07-03", extent=extent, **kw)
+    eq("extent, ended work: by its list, stalled (the original went on after volume 2)", ended(None), "stalled")
+    eq("extent, ended work: one more volume, from the original's last year, and nothing since: the year cannot say the "
+       "original went on after it (the first way), the second way says the edition stopped short", ended((3, "2020-12")),
+       "stalled")
+    eq("extent, ended work: ... its last held volume past the second way's 36 months", ended((3, "2022-12")), "stalled")
+    eq("extent, ended work: ... within them: not stalled", ended((3, "2023-12")), "ongoing")
+    eq("extent, ended work: held to the original's last volume: not stalled, and not `completed` on the library's word",
+       ended((12, "2020-12")), "ongoing")
+    eq("extent, ended work: the second way keeps its guards there: a sibling line (the rest may be on it)",
+       ended((3, "2020-12"), sibling=True), "ongoing")
+    eq("extent, ended work: ... thick books (6 may be all 12)", ended((6, "2020-12"), thick=True), "ongoing")
+    eq("extent, ended work: ... a hole in the list's numbers", ended((3, "2020-12"), holes=True), "ongoing")
+    # ... an edition begun after the original's last numbered volume (2020-07; a fan book followed in 2022, which is
+    # what the first way reads the original's last date from): stalled by its list, not judged as held
+    late = lambda extent: line_status("ended", True, 2, "2021-06-04", 12, "2022-01-10", TODAY, first_dated="2021-03-05",
+                                      origin_run_end="2020-07-03", extent=extent)
+    eq("extent, ended work: ... an edition begun after the original's last numbered volume",
+       (late(None), late((3, "2022-12"))), ("stalled", "ongoing"))
 
     if FAILS:
         print("FAILED: " + ", ".join(FAILS))

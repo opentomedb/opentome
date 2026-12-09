@@ -1074,7 +1074,7 @@ def export(src_path, out_path, carry_ids_from=None):
             starts[(wid, market, planned[rid]["medium"] if rid in planned else medium)].add(min(own))
     # The other: the national library holds later volumes of the set the line's own volumes belong to
     # (tier1/bnf_held.py asks for the French lines this rule would call stalled, and writes what the set holds),
-    # and the edition read as far as those go is not stalled (line_status.held_extent)
+    # and the edition read as far as those go is not stalled either (line_status: held_extent, extent)
     held_of = {rid: [(v[0], v[1]) for v in json.loads(value)["volumes"]] for rid, value in src.execute(
         "SELECT entity_id, value FROM claim WHERE entity='release_line' AND field='held_volumes'")}
 
@@ -1176,27 +1176,23 @@ def export(src_path, out_path, carry_ids_from=None):
             # arc to compare with.
             group = (wid, market, planned[rid]["medium"] if rid in planned else medium)
             top = max(reach) if reach else None
-            judge = lambda goes_on, top=top, last=last_dated_of.get(rid): line_status(
-                w_status, is_named, top, last, int_max.get(orid),
+            judge = lambda goes_on=False, extent=None: line_status(
+                w_status, is_named, top, last_dated_of.get(rid), int_max.get(orid),
                 last_dated_of.get(orid), TODAY, first_dated=run_dated_of.get(rid, (None, None))[0],
                 origin_run_end=run_dated_of.get(orid, (None, None))[1],
-                sibling=siblings[group] > 1, goes_on=goes_on,
+                sibling=siblings[group] > 1, goes_on=goes_on, extent=extent,
                 # thick books by their page counts, or by the line's own word: one flagged as an omnibus by its
                 # name or format lists no contents (is_omni is 0, so it comes here), and its 6 books may be all 18
                 thick=bool(flagged) or thick_books(p for _, p in line_vols.get(rid, ())),
                 kept_up=market in KEPT_UP_MARKETS, holes=has_holes(n for n, _ in line_vols.get(rid, ())))
-            mangarr_status = judge(False)
-            if mangarr_status == "stalled":
-                # by its list. Not when the edition is known to have gone on past it: a sibling carries its numbers
-                # on, or the library holds later volumes and the edition read that far is not stalled
-                extent = held_extent(held_of.get(rid), top, last_dated_of.get(rid))
-                if top + 1 in starts[group]:
-                    mangarr_status, way = judge(True), "sibling"
-                elif extent and judge(False, *extent) != "stalled":
-                    mangarr_status, way = judge(True), "library"
-                else:
-                    way = "stopped" if extent else None
-                went_on[way] += 1
+            # Stalled by its list alone? Not when the edition is known to have gone on past it: a sibling carries
+            # its numbers on, or the library holds later volumes and the edition read that far is not stalled
+            carried_on = top is not None and top + 1 in starts[group]
+            extent = held_extent(held_of.get(rid), top, last_dated_of.get(rid))
+            mangarr_status = judge(carried_on, extent)
+            if judge() == "stalled":
+                went_on["sibling" if carried_on else "library" if mangarr_status != "stalled" else
+                        "stopped" if extent else "nothing later known"] += 1
         else:
             # Origin-market lines, omnibus lines and lines with no counterpart keep the
             # work's status, with the reach correction as before.
