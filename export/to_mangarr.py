@@ -44,7 +44,7 @@ sys.path.insert(0, os.path.join(ROOT, "tier2"))
 from build_corpus import work_title, FR_LIST_ARTICLE, CONTRACTED_ARTICLE
 from release_lines import GENERIC, HELD
 from corrections import load_aliases, load_alias_removals, load_exclusions, removed_lines, NO_COVER
-from line_status import line_status, thick_books, has_holes, KEPT_UP_MARKETS
+from line_status import line_status, thick_books, has_holes, held_extent, KEPT_UP_MARKETS
 sys.path.insert(0, os.path.join(ROOT, "export"))
 from display_names import plan_names, lookup_holds, _family, DISAMBIG
 
@@ -1044,6 +1044,7 @@ def export(src_path, out_path, carry_ids_from=None):
             raise AssertionError("round C medium guard did not converge in 5 passes")
 
     transitions, newly_stalled = collections.Counter(), []
+    went_on = collections.Counter()         # lines kept from 'stalled' because the edition went on: by which way
     title_drops, n_title_kept = collections.Counter(), 0
     alias_rows = []
     line_format = dict(src.execute("SELECT id, format FROM release_line"))
@@ -1062,6 +1063,20 @@ def export(src_path, out_path, carry_ids_from=None):
     # not judge a line that has a sibling (the rest of the run may be on the other line)
     siblings = collections.Counter((wid, market, planned[rid]["medium"] if rid in planned else medium)
                                    for rid, wid, market, medium, *_rest in lines)
+    # An edition known to have gone on past a line's last listed volume is not stalled (line_status, goes_on).
+    # One way to know: a sibling line starts at the very next number -- the catalogue lists the edition in parts
+    # (seasons, arcs, "volumes 31 to 37"), and a part stops where the next begins. starts: the lowest numbered
+    # volume, 1 and up, of every line of a (work, market, medium).
+    starts = collections.defaultdict(set)
+    for rid, wid, market, medium, *_rest in lines:
+        own = [n for n, _ in line_vols.get(rid, ()) if n >= 1]
+        if own:
+            starts[(wid, market, planned[rid]["medium"] if rid in planned else medium)].add(min(own))
+    # The other: the national library holds later volumes of the set the line's own volumes belong to
+    # (tier1/bnf_held.py asks for the French lines this rule would call stalled, and writes what the set holds),
+    # and the edition read as far as those go is not stalled (line_status.held_extent)
+    held_of = {rid: [(v[0], v[1]) for v in json.loads(value)["volumes"]] for rid, value in src.execute(
+        "SELECT entity_id, value FROM claim WHERE entity='release_line' AND field='held_volumes'")}
 
     def collects(rid, wid, market, medium):
         main = main_of.get((wid, market, medium))
@@ -1159,15 +1174,29 @@ def export(src_path, out_path, carry_ids_from=None):
             # A licensed line with a counterpart: its own dates against the origin's
             # (export/line_status.py). Named or not no longer matters -- an arc has an
             # arc to compare with.
-            mangarr_status = line_status(
-                w_status, is_named, max(reach) if reach else None, last_dated_of.get(rid), int_max.get(orid),
+            group = (wid, market, planned[rid]["medium"] if rid in planned else medium)
+            top = max(reach) if reach else None
+            judge = lambda goes_on, top=top, last=last_dated_of.get(rid): line_status(
+                w_status, is_named, top, last, int_max.get(orid),
                 last_dated_of.get(orid), TODAY, first_dated=run_dated_of.get(rid, (None, None))[0],
                 origin_run_end=run_dated_of.get(orid, (None, None))[1],
-                sibling=siblings[(wid, market, planned[rid]["medium"] if rid in planned else medium)] > 1,
+                sibling=siblings[group] > 1, goes_on=goes_on,
                 # thick books by their page counts, or by the line's own word: one flagged as an omnibus by its
                 # name or format lists no contents (is_omni is 0, so it comes here), and its 6 books may be all 18
                 thick=bool(flagged) or thick_books(p for _, p in line_vols.get(rid, ())),
                 kept_up=market in KEPT_UP_MARKETS, holes=has_holes(n for n, _ in line_vols.get(rid, ())))
+            mangarr_status = judge(False)
+            if mangarr_status == "stalled":
+                # by its list. Not when the edition is known to have gone on past it: a sibling carries its numbers
+                # on, or the library holds later volumes and the edition read that far is not stalled
+                extent = held_extent(held_of.get(rid), top, last_dated_of.get(rid))
+                if top + 1 in starts[group]:
+                    mangarr_status, way = judge(True), "sibling"
+                elif extent and judge(False, *extent) != "stalled":
+                    mangarr_status, way = judge(True), "library"
+                else:
+                    way = "stopped" if extent else None
+                went_on[way] += 1
         else:
             # Origin-market lines, omnibus lines and lines with no counterpart keep the
             # work's status, with the reach correction as before.
@@ -1670,6 +1699,9 @@ def export(src_path, out_path, carry_ids_from=None):
     for (a, b), n in sorted(transitions.items(), key=lambda kv: -kv[1]):
         if a != b:
             print("    %-10s -> %-10s %s" % (a or "NULL", b or "NULL", format(n, ",")))
+    print("  not stalled, the edition went on past the list: %d carried on by a sibling line, %d held later by the "
+          "national library (%d more went on and stopped again: still stalled)"
+          % (went_on["sibling"], went_on["library"], went_on["stopped"]))
     print("  newly stalled: %d" % len(newly_stalled))
     # None-safe: origin_last_dated (and a tie on name+lang, e.g. two "Aria the Scarlet
     # Ammo" lines) can put a None next to a str, which a bare sorted() can't compare

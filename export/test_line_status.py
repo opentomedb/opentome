@@ -2,7 +2,7 @@
 """Per-line status rule (spec 2026-09-21 D2): one case per rule plus the boundaries."""
 import datetime, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from line_status import line_status, thick_books, has_holes, months_before, KEPT_UP_MARKETS
+from line_status import line_status, thick_books, has_holes, held_extent, months_before, KEPT_UP_MARKETS
 
 TODAY = datetime.date(2026, 9, 21)
 FAILS = []
@@ -122,6 +122,56 @@ def run():
     eq("no volumes at all", line_status("ongoing", True, None, None, 10, "2026-01-01", TODAY), "ongoing")
     eq("a year-only date is unknown, not a crash", line_status("ongoing", True, 3, "2019", 10, "2026", TODAY), "ongoing")
     eq("exactly two behind can stall", line_status("ongoing", True, 10, "2019-03-05", 12, "2026-01-01", TODAY), "stalled")
+
+    # goes_on (2026-12-09) -- the edition is known to have gone on past the line's last listed volume: a sibling
+    # line carries its numbering on, or the national library holds a later volume of its set. Then the line's
+    # list is behind its edition, and neither way calls it stalled; nothing else changes
+    eq("the first way: an edition that went on is not stalled",
+       line_status("ongoing", True, 12, "2019-03-05", 30, "2026-05-01", TODAY, goes_on=True), "ongoing")
+    eq("... of a work that has ended as well (never 'completed' on that word alone)",
+       line_status("ended", True, 23, "2011-08-02", 77, "2019-08-02", TODAY, goes_on=True), "ongoing")
+    eq("... and an arc line", line_status("ongoing", False, 2, "2018-01-01", 6, "2020-01-01", TODAY, goes_on=True), "ongoing")
+    eq("the second way: an edition that went on is not stalled", ended(goes_on=True), "ongoing")
+    eq("unless told, a line is judged as before",
+       (line_status("ongoing", True, 12, "2019-03-05", 30, "2026-05-01", TODAY, goes_on=False), ended(goes_on=False)),
+       ("stalled", "stalled"))
+    eq("a work with no status and an edition that went on: nothing to say",
+       line_status(None, True, 12, "2019-03-05", 30, "2026-05-01", TODAY, goes_on=True), None)
+    eq("it takes nothing from a completed line",
+       line_status("ended", True, 34, "2021-10-19", 34, "2021-04-09", TODAY, goes_on=True), "completed")
+    eq("... nor from a finished arc",
+       line_status("ongoing", False, 6, "2018-01-01", 6, "2018-06-01", TODAY, goes_on=True), "completed")
+    eq("... nor from a line still shipping",
+       line_status("ongoing", True, 12, "2026-03-05", 20, "2026-06-01", TODAY, goes_on=True), "ongoing")
+
+    # held_extent: how far the edition goes by what the national library holds of the set the line's own volumes
+    # belong to, as (number, year) pairs -> (its highest volume, the end of its latest year), or None when the
+    # library holds nothing past the list. The stalled tests are then asked of the edition that far
+    eq("held: a volume past the line's last listed one: the edition goes that far, to the end of that year",
+       held_extent([(1, "2005"), (4, "2009")], 3, "2007-06-15"), (4, "2009-12"))
+    eq("held: the highest volume and the latest year, whichever volume each is on",
+       held_extent([(4, "2010"), (5, "2009")], 3, "2007-06-15"), (5, "2010-12"))
+    eq("held: nothing past it", held_extent([(1, "2005"), (2, "2006"), (3, "2007")], 3, "2007-06-15"), None)
+    eq("held: a later number from before the line's last listed year is another run of the set",
+       held_extent([(4, "2001")], 3, "2007-06-15"), None)
+    eq("held: ... from that very year counts", held_extent([(4, "2007")], 3, "2007-06"), (4, "2007-12"))
+    eq("held: a later volume the library gives no year for is not read (a record made ahead of a book)",
+       held_extent([(4, None)], 3, "2007-06-15"), None)
+    eq("held: ... beside dated ones, only the dated ones are", held_extent([(4, "2009"), (6, None)], 3, "2007-06-15"), (4, "2009-12"))
+    eq("held: no answer from the library", held_extent(None, 3, "2007-06-15"), None)
+    eq("held: an empty set", held_extent([], 3, "2007-06-15"), None)
+    eq("held: a line with no numbered volume has nothing to be past", held_extent([(4, "2009")], None, "2007-06-15"), None)
+    eq("held: a line with no dated volume has no year to compare", held_extent([(4, "2009")], 3, None), None)
+    # ... and what the rule makes of an edition read that far (the exporter passes the extent in place of the
+    # list's top and last date): one that went on and is still coming out is not stalled, one that went on and
+    # stopped again is, one that reached the original is not
+    known = lambda held, **kw: line_status("ongoing", True, *(held_extent(held, 12, "2019-03-05") or (12, "2019-03-05")),
+                                           30, "2026-05-01", TODAY, **kw)
+    eq("extent: nothing later held: stalled as the list says", known([(12, "2019")]), "stalled")
+    eq("extent: a volume held from last year: not stalled", known([(13, "2025")]), "ongoing")
+    eq("extent: two more volumes held, the last years ago, the original still going: stalled all the same",
+       known([(13, "2019"), (14, "2020")]), "stalled")
+    eq("extent: held up to one short of the original: not stalled", known([(29, "2020")]), "ongoing")
 
     if FAILS:
         print("FAILED: " + ", ".join(FAILS))

@@ -264,6 +264,20 @@ def run():
        "they hold: left alone (and flagged as before)", (st["rl_h_en"], st["flagged"]), ("ongoing", ["rl_h_en"]))
     eq("export: a special on the original's line, dated after its last numbered volume, does not keep the original "
        "'still coming out': an edition that began after volume 8 is left alone", st["rl_i_en"], "ongoing")
+    # ---- an edition known to have gone on past its list is not stalled (2026-12-09) ----
+    eq("export: a line whose sibling starts at the very next number is one part of an edition listed in parts: not "
+       "stalled; the last part, which nothing carries on, still is", (st["rl_k_en"], st["rl_k_en2"]), ("ongoing", "stalled"))
+    eq("export: a sibling that starts two numbers on carries nothing on", (st["rl_k_fr"], st["rl_k_fr2"]), ("stalled", "stalled"))
+    eq("export: a French line the national library holds a volume of from last year is not stalled; one it holds "
+       "nothing later of still is", (st["rl_l_fr"], st["rl_m_fr"]), ("ongoing", "stalled"))
+    eq("export: an edition that went on for one more volume years ago, while the original ran on, is stalled all the same",
+       st["rl_n_fr"], "stalled")
+    eq("export: an edition the library holds to the original's last volume is not stalled -- and not 'completed' on "
+       "the library's word: its list is still three volumes", st["rl_o_fr"], "ongoing")
+    eq("export: the build's log counts the lines each of the two kept from 'stalled'",
+       [l.strip() for l in st["log"].splitlines() if "the edition went on" in l],
+       ["not stalled, the edition went on past the list: 1 carried on by a sibling line, 2 held later by the "
+        "national library (1 more went on and stopped again: still stalled)"])
     eq("export: nor does an unnumbered first book make the edition begin earlier: its run starts with volume 1",
        st["rl_j_en"], "ongoing")
 
@@ -1757,7 +1771,8 @@ def fixture_stalled():
     db = sqlite3.connect(src_path)
     db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
     works = {"w_a": "Sample Saga", "w_b": "Kuro Quest", "w_c": "Kuro Bound", "w_d": "Kuro Files", "w_e": "Kuro Gamble",
-             "w_f": "Kuro Twin", "w_g": "Kuro Single", "w_h": "Kuro Renamed", "w_i": "Kuro Missing", "w_j": "Kuro Never"}
+             "w_f": "Kuro Twin", "w_g": "Kuro Single", "w_h": "Kuro Renamed", "w_i": "Kuro Missing", "w_j": "Kuro Never",
+             "w_k": "Kuro Offline", "w_l": "Kuro Comics", "w_m": "Kuro Unknown", "w_n": "Kuro Sample", "w_o": "Kuro Jumeau"}
     for wid, title in works.items():
         db.execute("INSERT INTO work(id,primary_title,status,created_at,updated_at) VALUES(?,?,'ended','x','x')", (wid, title))
     # line: (work, market, language, medium, name, volumes, first year, years between volumes, pages each)
@@ -1786,7 +1801,21 @@ def fixture_stalled():
             "rl_i_jp": ("w_i", "JP", "ja", "manga", None, 8, 2001, 1, None),         # and a special in 2013, added below
             "rl_i_en": ("w_i", "EN", "en", "manga", None, 5, 2010, 1, None),         # began two years after volume 8
             "rl_j_jp": ("w_j", "JP", "ja", "manga", None, 8, 2001, 1, None),
-            "rl_j_en": ("w_j", "EN", "en", "manga", None, 5, 2010, 1, None)}         # and a preview book in 2005, added below
+            "rl_j_en": ("w_j", "EN", "en", "manga", None, 5, 2010, 1, None),         # and a preview book in 2005, added below
+            # editions known to have gone on past their list (the originals run to 2015, as w_e's does)
+            "rl_k_jp": ("w_k", "JP", "ja", "manga", None, 8, 2001, 2, None),
+            "rl_k_en": ("w_k", "EN", "en", "manga", None, 3, 2005, 1, None),         # 1-3 ...
+            "rl_k_en2": ("w_k", "EN", "en", "manga", "Kuro Offline (Part 2)", 2, 2008, 1, None),     # ... and 4, 5 (below)
+            "rl_k_fr": ("w_k", "FR", "fr", "manga", None, 3, 2005, 1, None),         # 1-3 ...
+            "rl_k_fr2": ("w_k", "FR", "fr", "manga", "Kuro Offline (Partie 2)", 2, 2008, 1, None),   # ... and 5, 6: a hole
+            "rl_l_jp": ("w_l", "JP", "ja", "manga", None, 8, 2001, 2, None),
+            "rl_l_fr": ("w_l", "FR", "fr", "manga", None, 3, 2005, 1, None),         # the library holds a volume 4 from last year
+            "rl_m_jp": ("w_m", "JP", "ja", "manga", None, 8, 2001, 2, None),
+            "rl_m_fr": ("w_m", "FR", "fr", "manga", None, 3, 2005, 1, None),         # the library holds 1-3 and no more
+            "rl_n_jp": ("w_n", "JP", "ja", "manga", None, 8, 2001, 2, None),
+            "rl_n_fr": ("w_n", "FR", "fr", "manga", None, 3, 2005, 1, None),         # the library holds a volume 4 from 2009
+            "rl_o_jp": ("w_o", "JP", "ja", "manga", None, 8, 2001, 2, None),
+            "rl_o_fr": ("w_o", "FR", "fr", "manga", None, 3, 2005, 1, None)}         # the library holds all 8, the last from 2016
     for rid, (wid, market, lang, medium, name, n_vols, year, step, pp) in rows.items():
         db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
                       VALUES(?,?,?,?,?,'x','x')""", (rid, wid, medium, market, lang))
@@ -1802,6 +1831,15 @@ def fixture_stalled():
                 db.execute("INSERT INTO resolution(entity,entity_id,field,value,confidence,basis) VALUES('volume',?,'page_count',?,1.0,'single_source')",
                            (vid, str(pp)))
     db.execute("DELETE FROM volume WHERE id='v_rl_g_en_4'")       # 1, 2, 3, 5: the list has a hole
+    for rid, shift in (("rl_k_en2", 3), ("rl_k_fr2", 4)):         # the second parts are numbered 4, 5 and 5, 6
+        db.execute("UPDATE volume SET number=CAST(CAST(number AS INTEGER)+? AS TEXT) WHERE release_line_id=?", (shift, rid))
+    held = [[1, "2005", "ark:/12148/cb400000011"], [2, "2006", "ark:/12148/cb400000022"], [3, "2007", "ark:/12148/cb400000033"]]
+    more = lambda *pairs: held + [[n, str(year), "ark:/12148/cb4000000%d%d" % (n, n)] for n, year in pairs]
+    for rid, vols in (("rl_l_fr", more((4, datetime.date.today().year - 1))), ("rl_m_fr", held), ("rl_n_fr", more((4, 2009))),
+                      ("rl_o_fr", more((4, 2009), (5, 2011), (6, 2013), (7, 2015), (8, 2016)))):
+        db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,source_url,licence,retrieved_at)
+                      VALUES('release_line',?,'held_volumes',?,'bnf','https://catalogue.bnf.fr/api/SRU','open','x')""",
+                   (rid, json.dumps({"sets": ["40000001"], "volumes": vols})))
     for vid, rid, number, date in (("v_rl_i_jp_sp", "rl_i_jp", "8.5", "2013-06-15"),      # a fan book after the last volume
                                    ("v_rl_j_en_pre", "rl_j_en", "0.5", "2005-06-15")):    # a preview before volume 1
         db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,
@@ -1809,13 +1847,15 @@ def fixture_stalled():
     db.commit()
     db.close()
     real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-", dir=tmp)
+    log = io.StringIO()
     try:
-        with contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(log):
             export(src_path, out_path)
     finally:
         corr.DIR = real_dir
     o = sqlite3.connect(out_path)
     got = dict(o.execute("SELECT tome_id, status FROM series"))
+    got["log"] = log.getvalue()
     got["flagged"] = sorted(t for (t,) in o.execute("SELECT tome_id FROM series WHERE is_omnibus=1"))
     o.close()
     shutil.rmtree(tmp, ignore_errors=True)

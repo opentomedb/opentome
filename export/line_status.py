@@ -13,6 +13,15 @@ This rule reads the line's own dates against its original-market counterpart's.
                KEPT_UP_MARKETS, the English lists). Known false positive, no signal tells it apart:
                an edition complete in fewer books than the original with no gap in its numbers and
                no word for it in its name (36 books for 38 volumes) reads like one dropped two short
+               Neither way when the edition is known to have gone on past the line's last listed volume
+               (goes_on, 2026-12-09): then the list is behind its edition, which is not the edition stopping.
+               Two things say so. A sibling line of the same work, language and medium starts at the very
+               next number: the catalogue lists the edition in parts (seasons, arcs, "volumes 31 to 37"),
+               and a part is "behind" the original's whole run by construction. Or the national library
+               holds later volumes of the set the line's own volumes belong to (French lines,
+               tier1/bnf_held.py), and the edition read as far as those go is not stalled (held_extent:
+               one that went on and stopped again still is). Such a line reads as the steps below say;
+               nothing is called `completed` on that word alone
     ongoing    shipped within 24 months, or a main line on hiatus / one volume behind
     None       nothing to decide from
 
@@ -60,6 +69,29 @@ def thick_books(page_counts):
     return len(known) >= THICK_KNOWN and known[len(known) // 2] >= THICK_PAGES
 
 
+def held_extent(held, max_vol, last_dated):
+    """How far an edition goes by what the national library holds of it -> (its highest volume, the end of its
+    latest year as 'YYYY-12'), or None when the library holds nothing past the line's last listed volume (or was
+    not asked, or did not answer). held: the numbered volumes of the set the line's own volumes belong to, as
+    (number, year) pairs (tier1/bnf_held.py). A volume counts when it is numbered past the line's last listed
+    one and carries a year no earlier than the year of the line's last dated volume: a set can hold an older run
+    under the same numbers, and a record with no year may have been made ahead of a book that never came. The
+    set is the library's own link between its records, so a later volume of it is a later volume of this
+    edition whatever its number -- no title is compared. The library dates by the year only; the end of the
+    year is the latest the volume can be, which makes the edition as recent as it can be.
+
+    The exporter asks the stalled tests again of the edition read this far (to_mangarr.py): one still two or more
+    behind an original that kept going, with nothing in two years even so, stays stalled -- it went on and
+    stopped again. Any other is not stalled, and reads as the list alone says otherwise: the library never
+    makes a line `completed`, and never stalls one the list did not."""
+    if not held or max_vol is None or not last_dated:
+        return None
+    later = [(n, str(year)) for n, year in held if n > max_vol and year and str(year) >= last_dated[:4]]
+    if not later:
+        return None
+    return max(n for n, _ in later), max(y for _, y in later) + "-12"
+
+
 def months_before(date_str, today, months):
     """True when date_str (YYYY-MM-DD or YYYY-MM) is more than `months` whole months before today."""
     y, m = int(date_str[:4]), int(date_str[5:7])
@@ -68,7 +100,7 @@ def months_before(date_str, today, months):
 
 def line_status(work_status, is_named, max_vol, last_dated, origin_max, origin_last_dated, today,
                 months=STALLED_MONTHS, behind=STALLED_BEHIND, first_dated=None, sibling=False, thick=False,
-                kept_up=False, holes=False, origin_run_end=None):
+                kept_up=False, holes=False, origin_run_end=None, goes_on=False):
     # Only YYYY-MM or YYYY-MM-DD strings reach here (the exporter filters precision); a
     # shorter value is treated as unknown rather than crashing the export on one bad row.
     last_dated = last_dated if last_dated and len(last_dated) >= 7 else None
@@ -82,8 +114,9 @@ def line_status(work_status, is_named, max_vol, last_dated, origin_max, origin_l
     # 1. today's rule: the work is over and the licence covered it (or no origin to compare)
     if work_status == "ended" and (reached or origin_max is None):
         return "completed"
-    # 2. stalled: well behind, dead for 24 months, while the origin kept publishing
-    if (gap is not None and gap >= behind and last_dated and quiet
+    # 2. stalled: well behind, dead for 24 months, while the origin kept publishing -- unless the edition is
+    #    known to have gone on past the list (goes_on, above)
+    if (not goes_on and gap is not None and gap >= behind and last_dated and quiet
             and (origin_last_dated is None or origin_last_dated[:7] > last_dated[:7])):
         return "stalled"
     # 2b. stalled: well behind a work that has ended, dead for 36 months, and the line had begun while the origin
@@ -102,7 +135,7 @@ def line_status(work_status, is_named, max_vol, last_dated, origin_max, origin_l
     if (work_status == "ended" and gap is not None and gap >= behind and last_dated
             and months_before(last_dated, today, ENDED_MONTHS)
             and first_dated and origin_run_end and first_dated[:7] <= origin_run_end[:7]
-            and kept_up and not sibling and not thick and not holes):
+            and kept_up and not sibling and not thick and not holes and not goes_on):
         return "stalled"
     # 3. still shipping
     if not quiet:
