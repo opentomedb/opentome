@@ -467,3 +467,82 @@ leaned on the phantom rows changes with them (13 lines; The Misfit of Demon King
 `completed` at 4 of 4, not four behind). Known, not fixed here: a German table of several manga series is still
 read as one list by number, the German entry of a light-novel row still loads as a German manga row, and a
 French or English article that itself files a light novel's table as manga is not touched.
+
+## 2026-12-09 — `stalled`: not when the edition went on past its list; `release_line.held_volumes` (pipeline only)
+
+Both ways into `series.status = 'stalled'` read "the list has no later volume" as "the edition stopped". Two
+things can say the list is simply behind its edition, and a line they speak for is not stalled
+(`export/line_status.py`, `goes_on` and `extent`). Neither makes a line `completed` and neither stalls a line:
+they only take `stalled` away, and the line then reads as the rule's other steps say, on the list's own numbers.
+
+**A sibling line starts at the very next number.** The catalogue lists some editions in parts -- seasons, arcs,
+"volumes 31 to 37" -- each part a line of its own. A part is behind the original's whole run by construction,
+and when the next part begins where it stops, it did not stop. The sibling is a line of the same work, market
+and medium whose lowest whole-numbered volume, from 1 up, is this line's last plus one; a sibling that starts
+two numbers on carries nothing on. Every market. 15 lines on 2026-12-09, 12 French and 3 English (Air Gear's
+volumes 1 to 30, the five seasons of Hajime no Ippo, Monogatari's First and Second Season). The last part of
+such an edition is judged as before.
+
+**The national library holds later volumes of the line's set** (French lines; `tier1/bnf_held.py`, stage 7c,
+after the audit and before the export). For each French line the export would call stalled, the stage reads
+which set the line's own volumes belong to and asks the Bibliothèque nationale de France what that set holds:
+
+- the candidates come from a dry run of the exporter itself, with this stage's earlier claims taken out, so a
+  line it cleared is asked about again in the next build;
+- the set is the library's own link between its records (UNIMARC 461 $0), read from the records of the line's
+  ISBNs that stage 4 has already cached (nothing is asked; an ISBN the witness refuted is not read). A set is
+  asked about when two of the line's records name it, or when it is the only set they name. No title is
+  compared, so a publisher's rename, or a list kept under another name, changes nothing;
+- its volumes are one request, `bib.ens2bib any "<set number>"`, through the client the French library lines
+  are read with (`tier0/lib_sru.py`: 3 s apart, a set cached whole or not at all, refreshed when older than
+  `BNF_REFRESH_DAYS`). A volume's number is the book's own (200 $h) and its place in the set (461 $v), which
+  must agree when both are numbers; a boxed set, an extra and a record of several volumes are no volume;
+- an answer that lists none of the line's own records says nothing about the set, and nothing is written from
+  it (the interface does not list every set: 1 of the 64 asked).
+
+What the library answered is its claim: entity `release_line`, field `held_volumes`, source `bnf`, licence
+`open`, `source_url` the set's own record (its ark, made from the set number with the library's check
+character), `retrieved_at` the time the library was asked. The value is JSON:
+`{"sets": ["<set number>", ...], "volumes": [[<number>, "<year>" or null, "<ark of the volume's record>"], ...]}`.
+The status rule reads it and nothing else does: no volume row, date or ISBN comes of it, and it is not in the
+published file (`meta.claim_sources` counts it under `bnf`). The contract gate's list of the fields the French
+library may write gains `held_volumes`.
+
+How the rule reads it. A held volume counts when it is numbered past the line's last listed volume and carries
+a year no earlier than the year of the line's last dated volume: a set can hold an older run under the same
+numbers, and a record with no year may have been made ahead of a book that never came. The counted volumes say
+how far the edition goes: its highest volume, and the end of its latest year (the library dates by the year,
+and December is the latest the volume can be). The line stays `stalled` only if the edition read that far is
+stalled too. Both ways are asked of it, the second whatever the language: the second way is kept from French
+lists because a list may be behind its edition (2026-12-08), and for this line the library has said how far
+the edition goes. The second way's own guards hold there as well (a sibling line, thick books, a hole in the
+list's numbers, an edition begun after the original ended: not judged). So an edition that went on and stopped
+again is still stalled; one that reached the original, or had a volume in the last two years, is not.
+
+Measured 2026-12-09 on a local build: 72 French lines stalled by their lists. The library answered for 63 (64
+sets asked; of 642 records naming their set, 638 are numbered). 7 lines have no library record of their own
+ISBNs, the records of 1 name no set, and 1 set the interface does not list: those 9 keep `stalled`. Of the 63,
+37 sets hold nothing past the list; 23 lines are not stalled (13 had a volume in the last two years, 9 stand
+within one volume of the original, 1 went on after its original had ended and is inside the second way's 36
+months); and 3 went on and stopped again, and stay stalled (Futari Ecchi: 44 volumes listed, 50 held, the last
+from 2017, the original still coming out).
+
+Failure. No answer means the label the list gives. Offline, the cache answers and a set never asked is simply
+not read; a set that cannot be refreshed keeps its earlier copy. When the library fails during the stage it is
+not asked again in that build, and the build is marked (`meta.bnf_degraded`, as when a refresh of the French
+library lines fails): it is not published.
+
+A consumer needs no change: `stalled` and `ongoing` are values it already reads.
+
+Known, and not told apart:
+
+- a line the library clears reads `ongoing` even when the library holds the whole run (Cross Game: 10 volumes
+  listed, 17 held, 17 in the original). `completed` is read from the catalogue's own volumes, and the volumes
+  the library holds are not added as rows;
+- the year. An edition whose last held volume is from 2024 reads as active until January 2027, up to eleven
+  months longer than a dated list would say;
+- a finished part reads `ongoing` where `completed` would be truer (a first series whose sequel is its
+  sibling). What a part's status means is a definition this change leaves alone;
+- the last part of an edition listed in parts, the 9 lines the library could not be asked about, and every
+  German line are judged by their lists as before;
+- the library holds what was deposited and catalogued: a later volume it has no record of is not held.

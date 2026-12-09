@@ -347,6 +347,19 @@ volume" as "the edition stopped", so it is kept to lists known to be kept up
 (English ones), and it leaves alone a line that calls itself an omnibus
 (`docs/schema-v1.md`, 2026-12-08, with what it cannot tell apart).
 
+Neither way stalls a line whose edition is known to have gone on past its list
+(2026-12-09). A sibling line of the same work, market and medium that starts
+at the very next number says so: the edition is listed in parts, and a part is
+behind the whole run by construction. So does the French national library,
+for the French lines the list would stall: stage 7c (`tier1/bnf_held.py`)
+finds the set the line's own volumes belong to in the library records already
+cached, asks which volumes that set holds, and files the answer as the
+library's claim (`release_line.held_volumes`). The rule reads the edition as
+far as the held volumes go and asks both ways again of that; an edition that
+went on and stopped again stays stalled. The library takes `stalled` away and
+does nothing else: no line is `completed` on its word, none is stalled by it,
+and no volume is added (`docs/schema-v1.md`, 2026-12-09).
+
 List templates inside infobox fields (`{{ubl|[[Kodansha]]|[[Kodansha USA]]}}`,
 `{{Plain list| * … }}`) are split depth-aware and the first entry taken; the
 first cut shipped "{{ubl" as the publisher of 80 lines. `{{English manga
