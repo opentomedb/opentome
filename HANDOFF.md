@@ -1,5 +1,159 @@
 # HANDOFF — OpenTome
 
+## 2026-12-09 (26) — a line is not `stalled` when its edition went on past its list: parts of one edition, and what the French national library holds (one publish; live sha bd651cb2)
+
+The second round under Nick's cut-off "Go ahead the", read as "Go ahead then" (entry 25 says how I told him).
+Entry 24 kept French lists out of the second way into `stalled` because a French list is often behind its
+edition; this round asks who can say how far the edition went. The design went through a moderated debate
+with two other models first. They ended agreeing that a library may only take `stalled` away, never give
+`completed`; where the build differs from them is said below.
+
+**Shipped** (branch french-stalled, commits 3dfb8e2, 924363b, b6f2dd2, 8aa12a0, 0e5483a, 464bd65,
+fast-forwarded into main; build-only run 48205433167, rehearsal 48209432776, publish run 48209558710;
+opentome-2026-12-09, sha256 bd651cb2ef7deb58c2ce1152e1bd3658a461c8c43302b0e6ddb5a6397d8122cb; 5,031 series /
+13,232 editions / 123,701 volumes, as before).
+
+- **The rule** (`export/line_status.py`). Both ways into `stalled` read "the list has no later volume" as "the
+  edition stopped". Two things can say the list is only behind, and a line they speak for is not stalled.
+  Neither makes a line `completed` and neither stalls one. *A sibling line starts at the very next number*:
+  the catalogue lists some editions in parts (seasons, arcs, "volumes 31 to 37"), and a part is behind the
+  original's whole run by construction. The sibling is a line of the same work, market and medium whose
+  lowest whole-numbered volume, from 1 up, is this line's last plus one, and which does not name another
+  publisher (two lines are told apart by the first word of the publisher's name, folded; a line that names
+  none is not told apart). *The national library holds later volumes of the line's set*: the edition read as
+  far as the held volumes go is asked both stalled tests again, the second whatever the language, and the
+  line stays `stalled` only if that edition is stalled too.
+- **Stage 7c** (`tier1/bnf_held.py`, after the audit, before the export). For each French line a dry run of
+  the exporter calls stalled: the set its own volumes belong to is the library's own link between records
+  (UNIMARC 461 $0), read from the per-ISBN records stage 4 already cached; the set's volumes are one request,
+  `bib.ens2bib any "<set number>"`, through `tier0/lib_sru.py` (3 s apart, whole sets cached, refreshed after
+  `BNF_REFRESH_DAYS`). No title is compared anywhere. A volume's number is the book's own (200 $h) and its
+  place in the set (461 $v), which must agree; its year is the library's coded publication year and nothing
+  else. An answer that lists none of the line's own records says nothing about the set.
+- **The claim**: `release_line.held_volumes`, source `bnf`, licence `open`, cited to the set's own record,
+  dated when the library was asked. JSON: the sets, each numbered volume as [number, year or null, record],
+  and `date_precision: year`, `date_type: published`, so no date is stored bare. Pipeline only: no volume
+  row, date or ISBN comes of it and it is not in the published file. The contract gate's list of what the
+  French library may write gains the field, and the gate checks the claim's shape.
+- **When the library does not answer.** No answer means the label the list gives. Offline, the cache
+  answers. One set the library does not answer (a timeout, a server error after the client's three tries)
+  does not end the asking; a refusal, or two sets in a row, does. A set it could not refresh keeps its earlier
+  answer and marks nothing. A line it left with no answer at all marks the build `bnf_degraded`, which is not
+  published. A failure that is one set's own (a rejected request, a miscounted answer, a set no longer
+  listed) marks nothing, and more than three of those in one build count as the library failing.
+
+**What the file changes** (the run's own list, 44 lines; a separate set difference over every table gives the
+same rows): `series.status` on 38 editions, all `stalled` to `ongoing`: 35 French and 3 English. 15 are parts
+of an edition listed in parts (Hajime no Ippo's five French seasons, Monogatari's two English seasons, Initial
+D part 1, Re:Zero's French arcs 3 and 4, Chainsaw Man part 1, Air Gear, Kenichi, Magical Girl Apocalypse's two
+seasons); 23 are French editions the library holds later volumes of. One chapter list filled by the Wikipedia
+refresh (Wind Breaker, Japanese volume 28). Five `meta` values: the label, the build time, the carried release
+and its sha, and `claim_sources` (bnf +60). No row added or removed; no id, ISBN, name or date changed.
+`stalled` in the file: English 154 to 151, French 81 to 46.
+
+**Checked.** 34 of 34 suites, locally and in CI. Run 48205433167: 160 gate lines ok and none failed, the
+artifact contract, the measure gate and the library gate ok, the new shape rule 0 claims out of shape, no
+source marked. Its 38 status changes are, id for id, the 38 a local build predicted before the run, and each
+of those was read by name with why it changes. The rehearsal passed every check a publish makes; the
+published file is byte-identical to the one read. In that run: 69 French lines stalled by their lists, 61
+sets read, 60 answers; 7 lines have no library record of their own ISBNs, the records of 1 name no set, and 1
+set the interface does not list, so those 9 keep `stalled`. Of the 60, 34 have nothing held past the list, 23
+lines leave `stalled` (13 had a volume in the last two years, 9 stand within one volume of the original, 1
+went on after its original had ended and is inside the second way's 36 months), and 3 went on and stopped
+again and stay stalled (Futari Ecchi: 44 volumes listed, 50 held, the last from 2017). The local build the
+schema note measures had three more candidates (72 lines, 64 sets, 63 answers): lines it calls stalled and
+CI's build does not.
+
+**The review** (one fresh opus reviewer on the whole branch, one fix pass, each fix with a test that failed
+first). It reproduced every count and found the rule sound: it can only take `stalled` away. It found: two
+records under one number with one undated would have stopped the build (latent; ordered by number, undated
+first, now); one set that can never be answered would have marked every later build unpublishable (a failure
+that is one set's own marks nothing now); the claim stored years without saying what kind of date they are,
+and could take a legal-deposit or printing year (the coded publication year only, labelled, gate-checked,
+now); and a chance sibling from another publisher at the next number would have cleared a dropped edition
+(told apart by publisher now; of the 15 real pairs, 5 name the same publisher and 10 name none).
+
+**Two changes after the review, on CI's evidence. Nobody reviewed them.** The branch's first CI run
+(48197516851) met the library answering 23 sets in 80 seconds and then timing out three times on the 24th:
+38 lines unasked, the build marked. So, in 0e5483a: a set that could not be refreshed keeps its earlier
+answer and marks nothing (every fourth week all the sets are asked again, and a mark for each slow minute
+would hold most of those builds back). And in 464bd65: one set the library does not answer no longer ends the
+asking; the next set is tried, and a refusal or two sets in a row stop it. Both have tests that failed first
+and mutation checks; neither went back to a reviewer, by the one-fix-pass rule.
+
+**What I got wrong on the way.** The first cut cleared any line with a later volume at the library, and with
+it two editions that had gone on and stopped years ago (Futari Ecchi, Kurosagi); reading why each line
+changed caught it. The first number reader dropped real volumes ("Volume un", "IV", "Livre 1"). An empty
+answer was read as "the set holds nothing" until one set turned out not to be listed at all. Year-only dates
+hid a dropped licence (Act-Age: a third volume and the original's last, both 2020) until the edition as held
+was asked the second way too. And the reviewer's crash and publish-block findings, above.
+
+**Where it departs from the debate.** Both models wanted only the next one or two numbers to count; with the
+library's own set link as identity a hole no longer signals a wrong series, so any later number of the set
+counts. Both wanted the second way to stay English-only; here it is asked of a French edition once the
+library has said how far that edition goes, and only to keep a stall the list already has. On the failure
+policy one model was asked afterwards: its "stop after two failures in a row, no retry at the end" is what
+464bd65 builds; its "mark a build whose answers are older than 35 days" and its other way of counting the
+three own failures were not taken (an old answer can only delay a label, and an offline build reads the same
+answers with no age limit).
+
+**Next / waiting on Nick.** "delete them" for the 20 old branches that still build and publish in one run,
+and for the merged round branches (jp-isbn-stalled, publish-what-was-read, change-list-registry-cache,
+french-stalled). The auto-publish decision after the shadow weeks of 12-13, 12-20 and 12-27 (not approved).
+German-only works. Whether a finished part of an edition should read `completed`: that changes what the value
+means, and today in 4 editions the last part reads `completed` beside an earlier part that reads `ongoing`
+(Air Gear, Magical Girl Apocalypse seasons 1 and 2, Initial D part 1). Adding the volumes the library holds
+as rows is a round of its own and needs its own go. Not now, as before: AniList ids for ~170 Japanese-only
+series, English digital-first dates. The Search Console Pages report (ask around 12-22). Proposed, not built:
+only the scheduled weekly build refreshes the libraries (DNB, LoC, BnF) and a dispatched build reads the
+cache, so a day of rounds costs the libraries nothing (see the first gotcha); and the weekly check holding on
+any column it has no rule for (see the second).
+
+**Gotchas.**
+
+- **The German library refused us (HTTP 429), and that one is mine.** A build with `DNB_REFRESH_DAYS` set
+  re-pages up to ten of the stalest `partof` batches (`CHILD_REFRESH`): about 28 requests, sized for one build
+  a week. 14 builds ran between 2026-12-08 06:19Z and 12-09 02:39Z (six rounds), five of them in the last two
+  and a half hours, each branch on its own cache, so several re-paged batches another had just fetched. In the
+  last one (48214830311) DNB answered 429 twice. The client stopped as built, one result set kept its earlier
+  copy, and that build is marked `dnb_degraded`: nothing ships from it. The published build (48205433167) had
+  28 answers and no refusal. No build was started afterwards; the next one is Sunday's. Until something caps
+  this across builds: two or three build-only runs in an evening at most, and none only to warm a cache.
+- **The weekly check does not see this kind of change.** The shadow release check read this build as
+  `nothing_changed`: it has no rule for `series.status` (nor for a filled chapter list). The build's own
+  change list does see it. Whatever is decided about publishing on a schedule, that check must first hold on
+  a column it has no rule for.
+- **The library is slow from CI's runners.** In run 48205433167, 7 of 45 requests failed after 15 to 25
+  seconds and were answered on the client's retry, and several answers took 20 to 37 seconds; an answer
+  normally comes in about 2 seconds. Stage 7c took 12 minutes of that build for 38 sets.
+- **A cold cache can take more than one build to fill.** A build with none of the sets cached asks about 64;
+  one left unanswered marks that build `bnf_degraded` (not published) and the rest are kept, so the next
+  build asks only for that one. Caches are per branch: main never sees the sets a branch run fetched.
+- **Main's own cache after this merge.** Main's first build (48209964638) took the registry's old blocks over
+  as entry 25 said (4,554 ISBNs asked in 57 requests) and asked the library for 61 sets: 60 answered, and one
+  timed out on all three tries. That build was marked, reads that one line `stalled` again (Crimson Prince,
+  French) and shipped nothing. A second build (48214830311) fetched it in one request: main's cache holds all
+  61 sets, and that build's data equals the live release.
+- **Time moves these labels.** The library dates by the year and the rule reads a year as its December: an
+  edition whose last held volume is from 2024 reads as active until January 2027. A line cleared now goes
+  back to `stalled` when its last held volume ages out (The World Is Still Beautiful in 2027-01).
+- **`ongoing` here can mean finished.** 9 of the 23 are editions the library holds to within one volume of
+  the original's end (Cross Game: 17 of 17 held, the list shorter). The library's counts never give
+  `completed` and the list is still short, so they read `ongoing`. Adding the held volumes as rows is what
+  would fix that.
+- **The claim is pipeline only**; the published file changes in `series.status` and nowhere else.
+- **A publisher is told apart by the first word of its name.** `Éditions X` and `Éditions Y` are one house to
+  it; a publisher renamed mid-series is two, and its first part keeps `stalled` as before.
+- **More than three sets failing on their own with no cached answer** mark the build (`OWN_MAX` in
+  `tier1/bnf_held.py`): raise it, or correct the lines, if four real sets ever do.
+- **Not built, known:** nothing bounds a held volume number (a record whose 200 $h is only a year, with no
+  place in the set, would read as volume 2019; none in 642 records); the stage's dry run and the real export
+  each read the clock, so a build crossing a month boundary between them can stall one unasked line for that
+  build; the client tries a rejected request three times before calling it the set's own; an empty first
+  answer for a set is cached as an empty set for the refresh window; the published file's `meta` does not say
+  how many sets could not be refreshed or how old the oldest answer is (the build log does); sets read past
+  their window while offline are not named in the `bnf:offline` note.
+
 ## 2026-12-08 (25) — a build lists what it changes, a publish is refused without that list, the registry is kept by ISBN (one publish; live sha fab0b630)
 
 Nick's message was cut off ("Go ahead the"); I read it as "Go ahead then" and told him so: this small round
