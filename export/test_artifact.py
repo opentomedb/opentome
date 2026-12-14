@@ -1856,8 +1856,13 @@ def carried_regressions(db, C, retagged=(), rehomed=()):
         # a name the heading-cleaner fix corrected, and the rows derived from it (its normalize() form)
         fixed = {x for x in c_al.get(t, set()) if any(_corrected_heading(x, y) for y in a_al.get(t, set()))}
         fixed |= {_ascii_normalize(x) for x in fixed}
+        # the same text in other capitals (2026-12-13): the export keeps one row per lower-cased text (to_mangarr's
+        # `seen`) and lookups ignore case, so the capitals that ship follow the order of the line's candidates -- a
+        # new title without the hyphen takes the row a hyphenated title's normalize() form held. Not a lost row.
+        still = {y.lower() for y in a_al.get(t, set())}
         lost = sorted(x for x in c_al.get(t, set()) - a_al.get(t, set())
-                      if (t, x) not in ALIAS_LOSS_OK and not policy_explains(t, x) and x not in fixed)
+                      if (t, x) not in ALIAS_LOSS_OK and not policy_explains(t, x) and x not in fixed
+                      and x.lower() not in still)
         if lost and not (explained or regrouped):
             out.append((t, "alias rows lost", "%d %s" % (len(lost), lost[:4])))
     return out

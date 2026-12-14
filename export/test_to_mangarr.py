@@ -885,6 +885,19 @@ def run():
         d.execute("DELETE FROM series_alias WHERE alias IN (': Kaze-hen', '2de partie : Kaze-hen', 'Kurogane (: Kaze-hen)', "
                   "'Kurogane (2de partie : Kaze-hen)', 'kurogane kaze hen', 'kaze hen')")
         d.commit()
+    # a row replaced by the same text in other capitals (2026-12-13, the first weekly build): the export keeps one
+    # row per lower-cased text (to_mangarr's `seen`) and lookups ignore case (idx_alias_alias_nc), so which capitals
+    # ship follows the order of the candidates -- a new title "Kurogane Zwei 01" takes the row that was the
+    # normalize() form "kurogane zwei 01" of a hyphenated one. Nothing a lookup finds is lost. No policy bump here
+    # (a bump explains a normalize() form by itself): the carry is given the artifact's policy for these checks.
+    RC.execute("INSERT OR REPLACE INTO meta VALUES('alias_policy', '2')")
+    alias_row(RC, "kurogane zwei 01"); alias_row(RA, "Kurogane Zwei 01"); RA.commit(); RC.commit()
+    named = lambda: any("'kurogane zwei 01'" in r[2] for r in TA.carried_regressions(RA, RC) if r[0] == "rl_e_later")
+    eq("E1: a row the line still carries in other capitals is not lost", named(), False)
+    RA.execute("DELETE FROM series_alias WHERE alias='Kurogane Zwei 01'"); RA.commit()
+    eq("E1: ... and lost when no row of the line reads the same without case", named(), True)
+    RC.execute("DELETE FROM series_alias WHERE alias='kurogane zwei 01'")
+    RC.execute("DELETE FROM meta WHERE key='alias_policy'"); RC.commit()
     # the German retirement gate (2026-11-30, gate semantics): a carried DE volume whose ISBN this artifact exports
     # under the id its redirect names is the same book re-keyed -- moved, not retired (DNB's set re-cataloguing
     # re-keys dozens in a week); one whose ISBN is gone, or redirected to a line, counts
