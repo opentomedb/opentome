@@ -339,6 +339,12 @@ def run():
     eq("... a curated removal (corrections/aliases.json) still wins, on its line only",
        (ROM(rc["removed"]["rl_en"]), ROM(rc["removed"]["rl_de"])),
        (["JI GO JI SUN", "Ji go ji sun"], ["Ji go ji sun", "Jigojisun"]))
+    eq("... with the normalize() form a build makes beside a title: under alias policy 2 that form is a row of its own "
+       "(kind 'search'), and a carried title without it has no lookup key (the first weekly build, 2026-12-13)",
+       [r for r in rc["search"]["rl_de"] if r[0] in ("Ji-go: Jisun 01", "ji go jisun 01")],
+       [("Ji-go: Jisun 01", "ko", "romanized"), ("ji go jisun 01", "ko", "search")])
+    eq("... made as a build makes it: none when the title is its own form but for capitals, none of one character",
+       [r for r in rc["search"]["rl_de"] if r[0] in ("jigojisun", "j")], [])
     eq("... the counts are in the artifact's meta", (rc["meta"], rc["meta_removed"]),
        ({"romanised_aliases_carried": "3", "original_aliases_carried": "1"},
         {"romanised_aliases_carried": "3", "original_aliases_carried": "1"}))
@@ -1199,8 +1205,18 @@ def fixture_roman_continuity():
     _, a1, m1 = exp("a1.sqlite", carry)
     _, a2, m2 = exp("a2.sqlite", carry, [{"line": "rl_en", "alias": "Jigojisun", "remove": True,
                                            "source_url": "https://example.org/x", "checked": "2026-11-06"}])
+    # a carry made under alias policy 2: a title's normalize() form is a row of its own, kind 'search'
+    carry3 = os.path.join(tmp, "carry3.sqlite")
+    shutil.copy(carry, carry3)
+    c = sqlite3.connect(carry3)
+    c.executemany("INSERT INTO series_alias VALUES(?,?,?,?)", [
+        (sid["rl_de"], "Ji-go: Jisun 01", "ko", "romanized"), (sid["rl_de"], "ji go jisun 01", "ko", "search"),
+        (sid["rl_de"], "J", "ko", "romanized")])                    # a form of one character is no search key
+    c.commit()
+    c.close()
+    _, a3, _ = exp("a3.sqlite", carry3)
     shutil.rmtree(tmp, ignore_errors=True)
-    return {"cold": a0, "carried": a1, "removed": a2, "meta": m1, "meta_removed": m2}
+    return {"cold": a0, "carried": a1, "removed": a2, "meta": m1, "meta_removed": m2, "search": a3}
 
 
 def fixture_omnibus_flag():

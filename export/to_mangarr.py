@@ -1434,6 +1434,16 @@ def export(src_path, out_path, carry_ids_from=None):
             continue
         n = out.execute("""INSERT OR IGNORE INTO series_alias (gcd_series_id, alias, language, kind)
                            VALUES(?,?,?,?)""", (sid, alias, alang, akind)).rowcount
+        # ... with its normalize() form, the row Mangarr's lookup queries (2026-12-13). Since alias policy 2 that
+        # form is a row of its own (kind 'search'), which the carry query does not read: the first title to
+        # leave the catalogue under that policy kept its row and lost its lookup key, and E1 stopped the weekly
+        # build (run 49184742069, 'sss class revival hunter 01'). Made as the loop above makes it: no form of one
+        # character, none when the line already carries that text in any capitals.
+        form = normalize(alias)
+        if n and form != alias and len(form.replace(" ", "")) >= 2 and not out.execute(
+                "SELECT 1 FROM series_alias WHERE gcd_series_id=? AND alias=? COLLATE NOCASE", (sid, form)).fetchone():
+            out.execute("INSERT INTO series_alias (gcd_series_id, alias, language, kind) VALUES(?,?,?,'search')",
+                        (sid, form, alang))
         if akind == "romanized":
             n_roman += n
         else:
