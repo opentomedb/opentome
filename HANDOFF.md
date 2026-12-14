@@ -1,5 +1,53 @@
 # HANDOFF — OpenTome
 
+## 2026-12-13 (27) — the first weekly build stopped at E1: a carried romanised title keeps its lookup form (nothing published; live stays bd651cb2)
+
+**What happened.** The first scheduled build of the shadow weeks (run 49184742069, at 8048675) stopped at gate
+E1: line rl_f8c707a41fc2 lost the alias row `sss class revival hunter 01`. A build that stops at a gate
+publishes nothing; the live file is still opentome-2026-12-09.
+
+**Cause.** The work's romanised title left the catalogue this week (a library dropped the original-title
+field, the case the continuity rule of 2026-11-06 was written for). That rule re-inserts the title's row from
+the carry. Since alias policy 2 (2026-12-01) a title's normalize() form is a row of its own, kind `search`,
+and the rule's carry query reads only `romanized` and foreign `official` rows: the title stayed, its lookup
+key did not. Every romanised title leaving the catalogue would have stopped a weekly build the same way.
+
+**Shipped** (main, both remotes):
+- 3f1cbfe `export/to_mangarr.py`: the continuity rule makes the normalize() form beside a title it carries,
+  as the main loop does (kind `search`, the title's language; none of one character; none when the line
+  already carries that text in any capitals; only when the rule itself inserted the title).
+  Test: `fixture_roman_continuity` in `export/test_to_mangarr.py`, RED first.
+- c3620fd `export/test_artifact.py`: E1 does not count a row the line still carries in other capitals as
+  lost. This was my first reading of the failure and it was WRONG as the cause (its commit message says
+  otherwise; the next commit's message corrects it). It stays because it matches the export, which keeps one
+  row per lower-cased text, and it would have spared the hand-written Aria allowance.
+
+**Checked.** Build-only run 49190598862 on c3620fd failed at E1 exactly as before, which is what disproved
+the first reading. Build-only run 49192528133 on 3f1cbfe passed every gate; its file (label
+opentome-2026-12-14, sha256 38b4cf67a40b7eede3a80790bc27c860b1c5b44bf11d29bd7f85f51aa3aeb734, NOT published)
+has `SSS-Class Revival Hunter 01` (ko, romanized) and `sss class revival hunter 01` (ko, search) on the line,
+after the line's own rows. All 36 unit test files pass. Three builds asked the libraries today (the weekly
+one and two build-only): the evening's allowance is used.
+
+**Shadow week 1.** The release check of run 49192528133 says `would_hold`: code_changed 2, retired 11,
+merged 2, new_library_works 2, year_overwrites 29 (limit 10). An unattended publish would not have gone out
+this week, with or without my two commits.
+
+**Not published, and what to read first.** 24 German volumes lose the month they were announced for
+(`2026-12` or `2026-11` -> no date; 10 Egmont Manga, 6 Crunchyroll, 3 Dokico, 2 KAZÉ, 2 Pegasus Manga,
+1 Altraverse), 4 more drop from a month to the bare year, and 5 French or English dates move into 2027. The
+German ones look like the library cataloguing a volume it had announced (the announcement record carried
+the month); not confirmed. Read these before any publish. If that is the cause, the answer may be the same
+shape as the title rule (a carried announced month stays when the library now gives none); not decided.
+
+**Next (mine).** (1) The dates above. (2) E1's message names the lost row but not what the line carries
+now, and a failed build uploads no file: print the line's current alias rows on an E1 alias failure, so the
+log alone shows the cause. (3) Still open from entry 26: the weekly check has no rule for a
+`series.status` change (7 changed this week); only the scheduled build should refresh DNB / LoC / BnF.
+
+**Waits on the maintainer** (unchanged): auto-publish after the shadow weeks 12-13 / 12-20 / 12-27; German-only
+works; deleting old branches.
+
 ## 2026-12-09 (26) — a line is not `stalled` when its edition went on past its list: parts of one edition, and what the French national library holds (one publish; live sha bd651cb2)
 
 The second round under Nick's cut-off "Go ahead the", read as "Go ahead then" (entry 25 says how I told him).
