@@ -1681,6 +1681,26 @@ eq("an ordinal template with no text of its own, at the head of the entry",
 eq("an ordinal template inside a title does not replace the list",
    parse_chapters("* '''Chapitre 35''' : Promesse\n* '''Chapitre 36''' : La {{8e}} brigade ({{1re|partie}})\n"
                   "* '''Chapitre 37''' : La {{8e}} brigade ({{2e|partie}})"), [35, 36, 37])
+# the review of 2026-12-17
+eq("an ordinal that opens the title's own template is the head",
+   parse_chapters("*{{japonais|''{{1er|r\u00e9cit}} : Un''|x|y}}<ref group=\"Note\">''Mag'', mai 1996.</ref>\n"
+                  "*{{japonais|''{{2e|r\u00e9cit}} : Deux''|x|y}}<ref group=\"Note\">''Mag'', juin 1996.</ref>"), [1, 2])
+eq("a year in a footnote is no chapter", parse_chapters("* Un<ref>''Mag'', mai 1996.</ref>\n* Deux<ref name=\"b\">juin 1997.</ref>"), [])
+eq("a chapter cut in parts by its template",
+   parse_chapters("* {{chap.|123}} : Un\n* {{chap.|124, partie 1}} : Deux\n* {{chap.|124, partie 2}} : Trois\n* {{chap.|125}} : Quatre"),
+   [123, 124, 125])
+eq("a part heading over plain chapters does not replace them",
+   parse_chapters("{{1re}} partie : Wall\n* Chapitre 1 : a\n* Chapitre 2 : b\n* Chapitre 3 : c"), [1, 2, 3])
+eq("a side story's few numbers far under the volume's own run are left out",
+   parse_chapters("\n".join("* Le\u00e7on %d : Un" % n for n in range(87, 93)) + "\n* Sc\u00e8ne 1 : a\n* Sc\u00e8ne 2 : b\n* Sc\u00e8ne 3 : c"),
+   [87, 88, 89, 90, 91, 92])
+eq("... a volume that collects its chapters out of order keeps them",
+   parse_chapters("\n".join("* %03d. \"One\"" % n for n in (55, 56, 58, 59, 61, 94, 95, 96, 97, 98, 99))),
+   [55, 56, 58, 59, 61, 94, 95, 96, 97, 98, 99])
+eq("... and a chapter 0 or a half chapter printed in a late volume stays",
+   parse_chapters("\n".join("* %d. \"One\"" % n for n in range(198, 204)) + "\n* 0. \"side-A\"\n* 120.5. \"two\""),
+   [0, 120.5, 198, 199, 200, 201, 202, 203])
+eq("a glued SP whose title holds a number", parse_chapters("* SP1. Episode 17: x\n* 15. y\n* 16. z"), [15, 16])
 eq("the ordinal that names the episode still does", parse_chapters("* {{5e|\u00e9pisode}} : Un\n* {{6e|\u00e9pisode}} : Deux"), [5, 6])
 eq("a label, a hyphen and a number that counts up: the hyphen is a separator",
    parse_chapters("* Kill-1 : Un\n* Kill-2 : Deux 1\n* Kill-3 : Deux 2"), [1, 2, 3])

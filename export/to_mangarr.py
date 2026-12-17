@@ -179,18 +179,20 @@ def pick_chapters(lists):
     Over a line's whole run, the choice that leaves the most lists without a hole and the most volumes going on
     where the volume before ends; on a tie a list that holds all of another, then the one stored first."""
     def whole(a):
-        return all(y - x <= 1 for x, y in zip(a, a[1:]))
+        return all(float(y) - float(x) <= 1 for x, y in zip(a, a[1:]))
+
+    def goes_on(a, b):
+        return bool(a and b) and float(a[-1]) < float(b[0]) and int(float(b[0])) - int(float(a[-1])) <= 1
 
     best, before = {}, None         # best: {index of the list: (score, -rank, the lists chosen so far)}
     for n in sorted(lists):
-        options = sorted(lists[n], key=lambda a: -sum(set(b) < set(a) for b in lists[n]))      # stable: stored order
+        options = sorted(lists[n], key=lambda a: -sum(set(b) < set(a) for b in lists[n])) or [[]]   # stable: stored order
         here = {}
         for rank, a in enumerate(options):
             def after(prev):
                 score, ranks, path = prev
-                goes_on = bool(path) and before == n - 1 and bool(a) and bool(path[-1]) and \
-                    path[-1][-1] < a[0] and int(a[0]) - int(path[-1][-1]) <= 1
-                return score + whole(a) + goes_on, ranks - rank, path + [a]
+                follows = bool(path) and before == n - 1 and goes_on(path[-1], a)
+                return score + whole(a) + follows, ranks - rank, path + [a]
             here[rank] = max((after(p) for p in (best.values() or [(0, 0, [])])), key=lambda t: t[:2])
         best, before = here, n
     chosen = max(best.values(), key=lambda t: t[:2])[2] if best else []

@@ -737,7 +737,8 @@ _CH_MINUS = re.compile(r"[\s'\"“”‘’]*[-−]\d")
 # The French ordinal template at the head of an entry, its text inside or after it: "{{5e|épisode}} : ...",
 # "{{17e}} Down."
 _CH_ORDINAL_TPL = re.compile(r"[\s'\"“”‘’]*\{\{\s*(\d{1,4})\s*(?:e|er|re)\s*(?:\|([^{}]*))?\}\}\s*([^\W\d_]*)", re.I)
-_CH_CHAP_TPL = re.compile(r"\{\{\s*chap\.?\s*\|\s*(\d{1,4}(?:\.\d+)?)\s*\}\}", re.I)      # fr: "{{chap.|46}} : ..."
+_CH_CHAP_TPL = re.compile(r"\{\{\s*chap\.?\s*\|\s*(\d{1,4}(?:\.\d+)?)\s*(?:,[^{}]{0,40})?\}\}", re.I)   # fr: "{{chap.|46}} : ...", "{{chap.|46, partie 1}}"
+_CH_REF = re.compile(r"<ref\b[^<>]{0,200}(?<!/)>.{0,3000}?</ref>", re.I | re.S)        # a footnote: "Nemuki, mai 1996."
 # "SPECIAL : La course 1 : ...": what stands before the first separator is the whole label.
 _CH_OPENING_WORD = re.compile(r"[\s'\"“”‘’]*([^\W\d_]+)[\s'\"“”‘’]*[:–-]")
 _CH_VOLUMES = {"volumes", "vols", "tomes"}              # "(volumes 4-7/chapters 15-26)": a note on an arc
@@ -763,15 +764,29 @@ def _unglued(entries):
 
 def _ordinals(entries):
     """The numbers of the entries that open with the French ordinal template. A part ("{{2e}} partie : ...") is
-    the list's chapter only where nothing else is."""
+    the list's chapter only where most entries are parts."""
     chapters, parts = [], []
     for _, line in entries:
-        m = _CH_ORDINAL_TPL.match(line)
+        m = _CH_ORDINAL_TPL.match(line) or _CH_ORDINAL_TPL.match(_CH_WRAPPED.sub("", line))
         if m:
             word = (_words(m.group(2) or m.group(3) or "")[:1] or [""])[0]
             if not _one_of(word, _CH_APART):
                 (parts if _one_of(word, _CH_NOT_CHAPTERS) else chapters).append(int(m.group(1)))
-    return chapters or parts
+    return chapters or (parts if len(parts) * 2 > len(entries) else [])
+
+
+def _own_run(nums):
+    """The sorted numbers without a side story's: three at most, all more than ten below an unbroken run of five or
+    more. A chapter 0, a half chapter and a volume that collects its chapters out of order stay as printed."""
+    runs = []
+    for n in nums:
+        if runs and n - runs[-1][-1] <= 1:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    main = max(runs, key=len, default=[])
+    far = [n for r in runs if len(main) >= 5 and r[-1] + 10 < main[0] for n in r if n >= 1 and n == int(n)]
+    return [n for n in nums if n not in far] if len(far) <= 3 else nums
 
 
 def parse_chapters(v):
@@ -787,6 +802,7 @@ def parse_chapters(v):
     gives nothing.
     """
     nums = []
+    v = _CH_REF.sub("", v)
     v = _CH_CHAP_TPL.sub(r"Chapitre \1", v)
     entries = _unglued(_entries(v))
     # fr: "* {{5e|episode}} : ..." -- the ordinal template carries the number, at the head of its entry: in a
@@ -881,7 +897,7 @@ def parse_chapters(v):
     for n in sorted(deep):
         if len(set(nums)) < 2 or min(nums) - 1 <= n <= max(nums) + 1:
             nums.append(n)
-    return sorted(set(nums))
+    return _own_run(sorted(set(nums)))
 
 
 

@@ -1983,7 +1983,7 @@ def fixture_two_chapter_lists():
     db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
     db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_a','Sample Saga','x','x')")
     db.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) VALUES('rl_a','w_a','manga','JP','ja','x','x')")
-    for k, lists in ((1, ("[1, 2, 3]",)), (2, ("[4, 5, 6]", "[6]")), (3, ("[7, 8, 9]",))):
+    for k, lists in ((1, ("[1, 2, 3]",)), (2, ("[2, 3]", "[4, 5, 6]", "[6]")), (3, ("[7, 8, 9]",))):
         db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,created_at,updated_at)
                       VALUES(?,'rl_a',?,?,'day','x','x')""", ("v_%d" % k, str(k), "2020-01-%02d" % k))
         for l in lists:
@@ -2019,6 +2019,8 @@ def run_chapter_picks():
         ("a missing volume between: no neighbour, the first stored unless it has a hole",
          {1: [[1, 2]], 3: [[7, 8], [3, 4]], 5: [[2, 11, 12], [11, 12]]}, {1: [1, 2], 3: [7, 8], 5: [11, 12]}),
         ("nothing", {}, {}),
+        ("a volume without a list moves nobody else's", {1: [[1, 2]], 2: [], 3: [[5, 6]]}, {1: [1, 2], 2: [], 3: [5, 6]}),
+        ("numbers stored as text, as the schema allows", {1: [["1", "2.5"]], 2: [["9"], ["3", "4"]]}, {1: ["1", "2.5"], 2: ["3", "4"]}),
     )
     bad = 0
     for label, given, want in cases:
