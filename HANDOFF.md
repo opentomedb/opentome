@@ -1,5 +1,47 @@
 # HANDOFF — OpenTome
 
+## 2026-12-17 (28) — chapter lists: what the French articles write, and the pick between two lists (one publish; live sha 68858abb)
+
+**Report** (#corrections, 2026-12-16): French chapter lists wrong for Bleach, Eyeshield 21, Fire Force and Sailor
+Moon. All confirmed; the fault was wider than those four and reached Japanese lines too.
+
+**Shipped** (b69cb77, a745ccd; build-only run 50167553707, rehearsal 50173058746, publish run 50173186323;
+opentome-2026-12-17, sha256 68858abb9712053da2cc6bbeb9f368b068310cac9456e518a666500b943a7d1b; 13,233 editions /
+123,819 volumes).
+
+- **`tier0/wikipedia_volumes.py`, reads now:** a series name glued to the number (`Bleach62. Title`; two entries must
+  share it), `{{17e}} Down.` and an ordinal inside `{{japonais|`, `{{chap.|46}}` and `{{chap.|124, partie 1}}`.
+  **No longer reads:** an ordinal template inside a title (`({{1re|partie}})`), numbers below zero (`-17.`), 0.x other
+  than 0 and 0.5, entries headed SPECIAL or `SP1.`, "(volumes 4-7/chapters 15-26)" notes, footnotes (years, issue
+  numbers), and up to three numbers more than ten below an unbroken run of five or more (`_own_run`: a side
+  story's count). `_own_run` keeps a chapter 0, a half chapter, and volumes that collect out of order (Astro Boy).
+- **`export/to_mangarr.py` `pick_chapters`:** a volume with a list from the English article and one from the French
+  article's original slot used to ship whichever came last as text. Now the choice, over the line's whole run, that
+  goes on from the neighbouring volumes; on a tie the list that holds all of the other, then the one stored first.
+
+**Measured on the finished files:** 1,206 volumes' lists changed: 533 filled, 657 replaced, 16 emptied (all 16 were
+wrong, such as `[512]` and `[1987..1990]`). Volumes that go on where the one before ends 35,214 -> 36,342; lists with a
+hole 861 -> 645; whole chapters claimed twice in a line 18,384 -> 17,643. Every changed line was read. Do not compare a
+tier-0 database with a finished one (I did first: it looked like 3,200 new lists, the rest are rows merged later).
+
+**Left as it is.** The main French Sailor Moon edition numbers its chapters 1-52 in the article itself, against 60
+acts in the Japanese list, so its lists stay shifted: that is the source's count, not a misreading. Great Teacher
+Onizuka and similar side stories with their own count are dropped, not mapped.
+
+**The 24 German months of entry 27: read, no rule needed.** When a book reaches the library, its record first loses
+the planned month (263) while still at announcement level, and gets its full form days later with the year. All 27
+records were asked again on 12-17: 23 are full records dated 2026, 4 are still in between. A trial build uses the
+records cached by the last scheduled build, so this publish ships those 24 without a date; the scheduled build of
+12-20 should give most of them `2026`, published. Eight German volumes left the file because the library now says
+next year (the held-back rule).
+
+**After a publish** wait for opentomedb.com/catalogue/version.json to name the new sha before asking Mangarr to
+update: it reads that page first, and the site refreshes some minutes later.
+
+**Next (mine):** print the line's current alias rows when E1 fails; the weekly check has no rule for a
+`series.status` change. **Waits on the maintainer** (unchanged): auto-publish after the shadow weeks; German-only
+works; deleting old branches.
+
 ## 2026-12-13 (27) — the first weekly build stopped at E1: a carried romanised title keeps its lookup form (nothing published; live stays bd651cb2)
 
 **What happened.** The first scheduled build of the shadow weeks (run 49184742069, at 8048675) stopped at gate
