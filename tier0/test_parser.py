@@ -1654,6 +1654,58 @@ eq("chapter rows sharing the tankobon's Japanese ISBN and the licensed day still
    [(r["markets"].get("licensed") or {}).get("contains")
     for r in collapse_licensed(parse_volumes(_run, "List of Test chapters", "en"))], [[1, 2, 3], None, None])
 
+# ---- the French chapter lists reported 2026-12-16 (every title below is invented) ---------------
+# the series name glued to the number: "Sample62. Lesson2-2"
+eq("a name glued to the number is the list's label: the number after it is the chapter",
+   parse_chapters("<div>\n* Sample62. Lesson2-2 : Bad End\n* Sample63. Lesson2-3 : Breakdown\n* Sample64. BACK\n"
+                  "* Sample65. Les vacances<ref group=\"to\" name=\"ch65\"/>\n* Sample66. 25:00 gathering\n</div>"),
+   [62, 63, 64, 65, 66])
+eq("a glued label that is numbered apart still gives nothing",
+   parse_chapters("* Bonus1. One\n* Bonus2. Two"), [])
+eq("one glued entry alone is a title's word, as before",
+   parse_chapters("* 7. One\n* Area51. Two\n* 8. Three"), [7, 8])
+# numbers below zero and the fractions under chapter 1 are no chapters of the main count
+eq("a minus before the number is no chapter (glued label)",
+   parse_chapters("* Sample124. One\n* Sample125. Two\n* Sample-17. Prelude"), [124, 125])
+eq("a minus before the number is no chapter (plain)",
+   parse_chapters("* 124. \"One\"\n* 125. \"Two\"\n* -17. {{nihongo|\"Prelude\"|x|y}}"), [124, 125])
+eq("a volume of minus chapters has no list", parse_chapters("* -108. \"Turn\"\n* -107. \"Turn 2\""), [])
+eq("a list bullet typed as a dash and a space is no minus",
+   parse_chapters("* - 12. One\n* - 13. Two"), [12, 13])
+eq("0.8 is not chapter 0", parse_chapters("* 99. \"One\"\n* 100. \"Two\"\n* 0.8. \"a small error\""), [99, 100])
+eq("chapter 0 and 0.5 stay", parse_chapters("* 0. \"One\"\n* 0.5. \"Two\"\n* 1. \"Three\""), [0, 0.5, 1])
+# the French ordinal template
+eq("an ordinal template with no text of its own, at the head of the entry",
+   parse_chapters("<div>\n* '''{{17e}} Down.''' {{japonais|''Le combat''|x|Y}}\n"
+                  "* '''{{18e}} Down.''' {{japonais|''Le receveur 80''|x 80|Y 80}}\n</div>"), [17, 18])
+eq("an ordinal template inside a title does not replace the list",
+   parse_chapters("* '''Chapitre 35''' : Promesse\n* '''Chapitre 36''' : La {{8e}} brigade ({{1re|partie}})\n"
+                  "* '''Chapitre 37''' : La {{8e}} brigade ({{2e|partie}})"), [35, 36, 37])
+eq("the ordinal that names the episode still does", parse_chapters("* {{5e|\u00e9pisode}} : Un\n* {{6e|\u00e9pisode}} : Deux"), [5, 6])
+eq("a label, a hyphen and a number that counts up: the hyphen is a separator",
+   parse_chapters("* Kill-1 : Un\n* Kill-2 : Deux 1\n* Kill-3 : Deux 2"), [1, 2, 3])
+eq("... and one that counts down is a countdown below zero",
+   parse_chapters("* Sample-108. Turn\n* Sample-107. Turn 2\n* Sample-106. Turn 3"), [])
+eq("a glued SP is a special", parse_chapters("* SP1. One\n* 15. Two\n* 16. Three\n* SP2. Four"), [15, 16])
+eq("ordinal parts that number the whole list are its chapters",
+   parse_chapters("* {{1re|partie}} : {{japonais|Un|x|y}}\n* {{2e|partie}} : {{japonais|Deux|x|y}}"), [1, 2])
+eq("... but not beside ordinal chapters",
+   parse_chapters("{{2e}} partie : Wall\n* {{6e}} \u00e9pisode : Un\n* {{7e}} \u00e9pisode : Deux"), [6, 7])
+eq("the French chapter template",
+   parse_chapters("* {{chap.|46}} : {{Japonais|''Un''|x|y}}\n* {{chap.|47}} : {{Japonais|''Dragon {{5e|g\u00e9n\u00e9ration}}''|x|y}}"),
+   [46, 47])
+# notes and extras
+eq("a note that names volumes gives no chapter",
+   parse_chapters("Start of the arc {{nihongo|\"Dark\"|x|\"y\"}}. (volumes 4-7/chapters 15-26)\n* Act 14: {{nihongo|\"One\"|x|y}}\n"
+                  "* Act 15: {{nihongo|\"Two\"|x|y}}"), [14, 15])
+eq("an entry headed SPECIAL is numbered apart to its end",
+   parse_chapters("* Chapitre 37 : Un\n* Chapitre 38 : Deux\n* SPECIAL : La course 1 : le spleen\n* SPECIAL : La course 2 : fin"),
+   [37, 38])
+eq("a number deep in an entry counts only when it goes on with the cell's own",
+   parse_chapters("* Acte 22 : Un\n* Acte 23 : Deux\n* Le journal de Sample - Chapitre 1 : Attention"), [22, 23])
+eq("... and stays when it does", parse_chapters("* Acte 22 : Un\n* Acte 23 : Deux\n* Le long retour, Acte 24 : Trois"),
+   [22, 23, 24])
+
 print()
 if FAILS:
     print(f"{len(FAILS)} FAILED: {FAILS}")

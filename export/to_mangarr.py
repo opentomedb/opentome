@@ -172,6 +172,31 @@ def prefix_run(numbers):
     return run if sorted(run.values()) == list(range(1, len(labels) + 1)) else {}
 
 
+def pick_chapters(lists):
+    """{volume number: its chapter lists, in the order they were stored} -> {volume number: one list}.
+
+    A Japanese volume can have a list from the English article and one from the French article's original slot.
+    Over a line's whole run, the choice that leaves the most lists without a hole and the most volumes going on
+    where the volume before ends; on a tie a list that holds all of another, then the one stored first."""
+    def whole(a):
+        return all(y - x <= 1 for x, y in zip(a, a[1:]))
+
+    best, before = {}, None         # best: {index of the list: (score, -rank, the lists chosen so far)}
+    for n in sorted(lists):
+        options = sorted(lists[n], key=lambda a: -sum(set(b) < set(a) for b in lists[n]))      # stable: stored order
+        here = {}
+        for rank, a in enumerate(options):
+            def after(prev):
+                score, ranks, path = prev
+                goes_on = bool(path) and before == n - 1 and bool(a) and bool(path[-1]) and \
+                    path[-1][-1] < a[0] and int(a[0]) - int(path[-1][-1]) <= 1
+                return score + whole(a) + goes_on, ranks - rank, path + [a]
+            here[rank] = max((after(p) for p in (best.values() or [(0, 0, [])])), key=lambda t: t[:2])
+        best, before = here, n
+    chosen = max(best.values(), key=lambda t: t[:2])[2] if best else []
+    return dict(zip(sorted(lists), chosen))
+
+
 def pick_cover(claims, market):
     """-> (cover_url, cover_source) from a volume's cover claims {source: url}. A picked cover
     (corrections/volumes.json) wins; NO_COVER there removes a wrong one -- no cover beats a
@@ -1106,11 +1131,19 @@ def export(src_path, out_path, carry_ids_from=None):
         vols = src.execute("""SELECT id, number, title, release_date, release_date_precision,
                                      isbn13, isbn10, format, release_date_type
                               FROM volume WHERE release_line_id=? ORDER BY rowid""", (rid,)).fetchall()
-        comp_vol, comp_ch = {}, {}
+        comp_vol, comp_ch, ch_lists = {}, {}, {}
         for vid, contains, ref_list in src.execute(
                 """SELECT volume_id, contains, ref_list FROM composition c
-                   WHERE c.volume_id IN (SELECT id FROM volume WHERE release_line_id=?)""", (rid,)):
-            (comp_vol if contains == "volume" else comp_ch)[vid] = ref_list
+                   WHERE c.volume_id IN (SELECT id FROM volume WHERE release_line_id=?) ORDER BY c.rowid""", (rid,)):
+            if contains == "volume":
+                comp_vol[vid] = ref_list
+            else:
+                ch_lists.setdefault(vid, []).append(json.loads(ref_list))
+        plain = {int(v[1]): v[0] for v in reversed(vols) if str(v[1]).strip().isdecimal() and v[0] in ch_lists}
+        for n, picked in pick_chapters({n: ch_lists[vid] for n, vid in plain.items()}).items():
+            comp_ch[plain[n]] = json.dumps(picked)
+        for vid, ls in ch_lists.items():
+            comp_ch.setdefault(vid, json.dumps(ls[0]))
         ints_written, dated, years, is_omni = set(), 0, [], 0
         run = prefix_run([v[1] for v in vols])
         for vid, num, title, rdate, prec, i13, i10, fmt, rtype in vols:

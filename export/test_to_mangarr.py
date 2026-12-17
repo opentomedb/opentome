@@ -10,7 +10,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tier2"))
 sys.path.insert(0, os.path.join(ROOT, "schema"))
 sys.path.insert(0, os.path.join(ROOT, "tier0"))
-from to_mangarr import title_for_export, pick_origin, origin_markets, export, local_title, local_name_for, pick_cover, prefix_run
+from to_mangarr import title_for_export, pick_origin, origin_markets, export, local_title, local_name_for, pick_cover, prefix_run, pick_chapters
 import corrections as corr
 
 FAILS = []
@@ -1974,8 +1974,67 @@ def fixture_pages():
     return got
 
 
+def fixture_two_chapter_lists():
+    """A Japanese volume with a list from the English article and one from the French article's original slot:
+    the published file takes the one that goes on from its neighbours. -> {volume_number: volume_chapters}"""
+    tmp = tempfile.mkdtemp(prefix="opentome-twolists-")
+    src_path, out_path = os.path.join(tmp, "pipeline.db"), os.path.join(tmp, "artifact.sqlite")
+    db = sqlite3.connect(src_path)
+    db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+    db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_a','Sample Saga','x','x')")
+    db.execute("INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at) VALUES('rl_a','w_a','manga','JP','ja','x','x')")
+    for k, lists in ((1, ("[1, 2, 3]",)), (2, ("[4, 5, 6]", "[6]")), (3, ("[7, 8, 9]",))):
+        db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,created_at,updated_at)
+                      VALUES(?,'rl_a',?,?,'day','x','x')""", ("v_%d" % k, str(k), "2020-01-%02d" % k))
+        for l in lists:
+            db.execute("INSERT INTO composition(volume_id,contains,ref_list) VALUES(?,'chapter',?)", ("v_%d" % k, l))
+    db.commit(); db.close()
+    real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-", dir=tmp)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            export(src_path, out_path)
+    finally:
+        corr.DIR = real_dir
+    out = sqlite3.connect(out_path)
+    got = dict(out.execute("SELECT volume_number, volume_chapters FROM volumes"))
+    out.close()
+    shutil.rmtree(tmp, ignore_errors=True)
+    return got
+
+
+def run_chapter_picks():
+    """pick_chapters({volume number: its lists, in the order they were stored}) -> {volume number: one list}"""
+    cases = (
+        ("one list is kept whatever it says", {1: [[5, 9]]}, {1: [5, 9]}),
+        ("the list that goes on from its neighbours, whichever was stored first",
+         {1: [[1, 2, 3]], 2: [[6], [4, 5, 6]], 3: [[7, 8], [2]]}, {1: [1, 2, 3], 2: [4, 5, 6], 3: [7, 8]}),
+        ("a stray number in one of them", {2: [[1, 2, 3, 6, 7, 8], [6, 7, 8]], 3: [[9, 10]]}, {2: [6, 7, 8], 3: [9, 10]}),
+        ("two whole numberings one apart: the first stored, all the way through",
+         {1: [[1, 2], [2, 3]], 2: [[3, 4], [4, 5]], 3: [[5, 6], [6, 7]]}, {1: [1, 2], 2: [3, 4], 3: [5, 6]}),
+        ("the fuller list when both go on", {1: [[1, 2]], 2: [[3, 4], [3, 4, 5]]}, {1: [1, 2], 2: [3, 4, 5]}),
+        ("... but not over the next volume's first chapter",
+         {1: [[1, 2]], 2: [[3, 4], [3, 4, 5]], 3: [[5, 6]]}, {1: [1, 2], 2: [3, 4], 3: [5, 6]}),
+        ("a half chapter between two volumes is no break",
+         {1: [[1, 2.5]], 2: [[8], [3, 4]]}, {1: [1, 2.5], 2: [3, 4]}),
+        ("a missing volume between: no neighbour, the first stored unless it has a hole",
+         {1: [[1, 2]], 3: [[7, 8], [3, 4]], 5: [[2, 11, 12], [11, 12]]}, {1: [1, 2], 3: [7, 8], 5: [11, 12]}),
+        ("nothing", {}, {}),
+    )
+    bad = 0
+    for label, given, want in cases:
+        got = pick_chapters(given)
+        bad += got != want
+        print(("  ok   " if got == want else "  FAIL ") + "two chapter lists: " + label + ("" if got == want else "  got=%r want=%r" % (got, want)))
+    got, want = fixture_two_chapter_lists(), {1: "[1, 2, 3]", 2: "[4, 5, 6]", 3: "[7, 8, 9]"}
+    bad += got != want
+    print(("  ok   " if got == want else "  FAIL ") + "export: volume_chapters takes the list that goes on" + ("" if got == want else "  got=%r" % got))
+    return bad
+
+
 if __name__ == "__main__":
     run()
+    if run_chapter_picks():
+        sys.exit(1)
     got = fixture_pages()
     want = {1: None, 2: 200, 3: 210, 4: 220}
     print(("  ok   " if got == want else "  FAIL ") + "pages: Open Library alone is not exported; a library's, a corroborated one and an unsourced one are"

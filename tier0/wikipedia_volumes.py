@@ -729,6 +729,51 @@ def _entries(v):
     return [(first if parts[1:2] == [_CH_STRICT] else "*", parts[0])] + list(zip(parts[1::2], parts[2::2]))
 
 
+# A name glued to the number at the head of the entries: "Sample62. Lesson2-2", "Sample-17. Prelude" (2026-12-17).
+_CH_GLUED = re.compile(r"([\s'\"“”‘’]*)([^\W\d_]{2,})(?=([-−]?)(\d{1,4})(?:\.\d+)?\s*[:.–-])")
+_CH_GLUED_SP = re.compile(r"[\s'\"“”‘’]*SP\d{1,4}\b")
+# A chapter numbered below zero: "-17. Prelude". A dash and a space is a bullet somebody typed.
+_CH_MINUS = re.compile(r"[\s'\"“”‘’]*[-−]\d")
+# The French ordinal template at the head of an entry, its text inside or after it: "{{5e|épisode}} : ...",
+# "{{17e}} Down."
+_CH_ORDINAL_TPL = re.compile(r"[\s'\"“”‘’]*\{\{\s*(\d{1,4})\s*(?:e|er|re)\s*(?:\|([^{}]*))?\}\}\s*([^\W\d_]*)", re.I)
+_CH_CHAP_TPL = re.compile(r"\{\{\s*chap\.?\s*\|\s*(\d{1,4}(?:\.\d+)?)\s*\}\}", re.I)      # fr: "{{chap.|46}} : ..."
+# "SPECIAL : La course 1 : ...": what stands before the first separator is the whole label.
+_CH_OPENING_WORD = re.compile(r"[\s'\"“”‘’]*([^\W\d_]+)[\s'\"“”‘’]*[:–-]")
+_CH_VOLUMES = {"volumes", "vols", "tomes"}              # "(volumes 4-7/chapters 15-26)": a note on an arc
+
+
+def _unglued(entries):
+    """The entries without the name glued to their numbers, when two or more of them share it. One alone is a
+    word of a title ("Area51."), and a word for things numbered apart ("Bonus1.") is left for its own rule.
+    "Kill-1", "Kill-2": the hyphen is the separator and the entry stays as it is. It is a minus when the same name
+    also stands without one ("Sample130.", "Sample-17.") or the numbers count down ("Sample-108.", "Sample-107.")."""
+    heads = [_CH_GLUED.match(line) for _, line in entries]
+    plain, dashed = {}, {}
+    for m in heads:
+        if m:
+            (dashed if m.group(3) else plain).setdefault(m.group(2).lower(), []).append(int(m.group(4)))
+    labels = {w for w in set(plain) | set(dashed)
+              if len(plain.get(w, []) + dashed.get(w, [])) > 1
+              and (w in plain or all(x > y for x, y in zip(dashed[w], dashed[w][1:])))
+              and not _one_of(w, _CH_NOT_CHAPTERS | _CH_WORDS | {"sp"})}
+    return [(mark, line[m.end():] if m and m.group(2).lower() in labels else line)
+            for (mark, line), m in zip(entries, heads)]
+
+
+def _ordinals(entries):
+    """The numbers of the entries that open with the French ordinal template. A part ("{{2e}} partie : ...") is
+    the list's chapter only where nothing else is."""
+    chapters, parts = [], []
+    for _, line in entries:
+        m = _CH_ORDINAL_TPL.match(line)
+        if m:
+            word = (_words(m.group(2) or m.group(3) or "")[:1] or [""])[0]
+            if not _one_of(word, _CH_APART):
+                (parts if _one_of(word, _CH_NOT_CHAPTERS) else chapters).append(int(m.group(1)))
+    return chapters or parts
+
+
 def parse_chapters(v):
     """Chapter NUMBERS only -- pure facts, never titles.
 
@@ -742,16 +787,24 @@ def parse_chapters(v):
     gives nothing.
     """
     nums = []
-    # fr: "* {{5e|episode}} : ..." -- ordinal template carries the number
-    ord_hits = re.findall(r"\{\{\s*(\d{1,4})\s*(?:e|er|re)\s*\|", v)
+    v = _CH_CHAP_TPL.sub(r"Chapitre \1", v)
+    entries = _unglued(_entries(v))
+    # fr: "* {{5e|episode}} : ..." -- the ordinal template carries the number, at the head of its entry: in a
+    # title ("La {{8e}} brigade ({{1re|partie}})") it counts something else
+    ord_hits = _ordinals(entries)
     if ord_hits:
-        return sorted({int(x) for x in ord_hits})
+        return sorted(set(ord_hits))
     nums = _counted(v)
     if nums:
         return sorted(set(nums))
-    bare, tails, words, pair_starts, lead, runs = [], [], set(), {}, None, {}
-    for mark, line in _entries(v):
+    bare, tails, words, pair_starts, lead, runs, deep = [], [], set(), {}, None, {}, []
+    for mark, line in entries:
         line = line.strip()
+        if _CH_MINUS.match(line):
+            continue                # "-17. Prelude": numbered below zero, apart from the chapters
+        m = _CH_OPENING_WORD.match(line)
+        if m and _one_of(m.group(1).lower(), _CH_APART):
+            continue                # "SPECIAL : La course 1 : ...": the 1 counts the specials
         m = _CH_BARE.fullmatch(line)
         if m:
             if mark != _CH_HEADING:
@@ -776,13 +829,19 @@ def parse_chapters(v):
             if word:
                 words.add(word.rstrip("s"))
             continue
+        if _CH_GLUED_SP.match(line):
+            continue                # "SP1. A Title": a special
         m = _CH_FIRST.search(line)
         if not m:
             continue
         if m.group(3) == "." and line[m.end():m.end() + 1].isdecimal():
             continue                # "103.5 A Title", "24.12.2029": a decimal point or a date, no separator
+        if m.group(2) not in (None, ".5") and int(m.group(1)) == 0:
+            continue                # "0.8. A Title": a part of no chapter
         first = _chapter_number(m.group(1), m.group(2))
         head = line[:m.start(1)]
+        if (_words(head)[-1:] or [""])[0] in _CH_VOLUMES:
+            continue                # "(volumes 4-7/chapters 15-26)": a note, not an entry
         if _in_title(line, m):
             continue                # "X/1999", "365-Step", "Sample (2–3)": a title's number, not the entry's
         if any(_one_of(w, _CH_APART) for w in _words(head)[-2:]):
@@ -796,7 +855,10 @@ def parse_chapters(v):
             lead = word.rstrip("s")
         elif mark != "*" and word.rstrip("s") != lead:
             continue
-        nums.append(first)
+        if len(_words(head)) > 2:
+            deep.append(first)      # a sentence before the number: weighed below against the entry heads
+        else:
+            nums.append(first)
         apart = _one_of(word, _CH_NOT_CHAPTERS)
         word = word.rstrip("s")
         if word and not apart and _CH_HEAD.fullmatch(head):
@@ -814,6 +876,11 @@ def parse_chapters(v):
         if all(w == m.group(1).lower() for w in words):
             nums.append(_chapter_number(m.group(2), m.group(3)))
     nums += _runs(runs)
+    # "Le journal de Sample - Chapitre 1 : ..." under Acte 22, 23: a number deep in its entry counts only when it
+    # goes on with the numbers the other entries open with. A cell with fewer than two of those has no say.
+    for n in sorted(deep):
+        if len(set(nums)) < 2 or min(nums) - 1 <= n <= max(nums) + 1:
+            nums.append(n)
     return sorted(set(nums))
 
 
