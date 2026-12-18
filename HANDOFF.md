@@ -1,5 +1,43 @@
 # HANDOFF — OpenTome
 
+## 2026-12-18 (29) — German dates: a planned month is kept while the library catalogues the book (one publish; live sha 4f6da299)
+
+**Why.** Entry 28 shipped 24 German volumes with no date and said the next scheduled build would mend them. The
+maintainer asked whether that could be corrected sooner. Entry 28 was also wrong about the cause: every build runs
+with the six-day window, not only the scheduled one. The 12-17 build re-read the e-book slices (their copy was
+older) and left the print slices, four days old, alone.
+
+**Shipped** (fca6c9b, aac5e10, 9e24db8; build-only runs 50299748248 and 50306173776, rehearsal 50308906531,
+publish run 50309054083; opentome-2026-12-18, sha256
+4f6da29903c890f3c4c6d9e24717b2145233d675b846a8316906b7852915f393; 13,234 editions / 123,826 volumes).
+
+- **Workflow input `dnb_refresh_days`** (default 6; a scheduled run has no inputs and keeps 6). A started build
+  can re-read DNB records sooner. The build step refuses anything but a whole number, 1 or more: 0 means
+  "no refresh" to `dnb_sru`. Caches are per branch: a build on a branch restores that branch's newest cache, else
+  main's, so a re-read on a branch does not move the weekly build's clock.
+- **`build_dnb.group_date`, both German rounds:** an announcement with no 263 keeps the planned month the last
+  release dated it with (`carried_months`, by ISBN, from the carry), while the record still states that month's
+  year. The existing rules judge it like any plan (held back, dropped after 12 months). It ends when the record
+  is finished (its year) or names a month again. A run prints how many volumes kept one.
+
+**Measured.** The first build (window 4, no rule) gave 31 volumes `2026` and emptied 17 other December months:
+the re-read alone only moves the gap. The second build (with the rule) is the first one's list minus those
+volumes and their six series-level changes: 31 undated -> `2026`, one month -> year, none emptied; 16 months kept
+(10 in the JP round, 6 in KR/CN). Of entry 28's 24: 20 dated, 4 still announcements at the library.
+
+**Rulings.** A kept month is written as a DNB `projected_date` claim with today's retrieval date: nothing in the
+claims tells it from a month the record still states (only the run's log line does). A kept month is `projected`,
+so `tier2/resolve.write_back` and the PROJECTED_OUTRANKED rule now apply to those volumes.
+
+**Deferred minors (review).** The input re-reads at most ten series batches a run, and records fetched by ISBN
+(recovery) never; a group holding two carried ISBNs takes the first one's month; the KR/CN wiring test passes
+`None` as the carry; `carried_months` answers a changed schema with "none kept" (the log line would show 0 of N).
+
+**Next (mine):** the scheduled build of 12-20 re-reads everything on main's own cache: read its list as usual, and
+check the kept count in its log. Unchanged from entry 28: print the alias rows when E1 fails; a rule for a
+`series.status` change in the weekly check. **Waits on the maintainer** (unchanged): auto-publish after the shadow
+weeks; German-only works; deleting old branches (`chapter-lists-fr` is merged and is one more).
+
 ## 2026-12-17 (28) — chapter lists: what the French articles write, and the pick between two lists (one publish; live sha 68858abb)
 
 **Report** (#corrections, 2026-12-16): French chapter lists wrong for Bleach, Eyeshield 21, Fire Force and Sailor
