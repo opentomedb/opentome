@@ -471,9 +471,12 @@ def recover_carried(recs, isbns, verbose=True):
     record of this run holds is fetched by `num=<isbn> and bbg=A*`, once: DNB re-catalogues records and
     the channels lose them (Das Biest des Königs Bd. 2-16, 18 on 2026-11-07: the Pegasus Manga records
     lost their 041$h, so `spo=jpn` no longer returns them, while `num=` still does). The answer is a
-    cached result set like any other, never refreshed, so a rerun costs nothing; at most RECOVER_MAX new
-    lookups a run (lowest ISBNs first; the rest are counted and come next run); a DNB failure skips the
-    lookup and never fails or degrades the build (the volume is then absent, as it was). build_dnb judges
+    cached result set like any other, so a rerun costs nothing, and it is not refreshed -- except one that
+    holds an announcement (2026-12-18: 3 of 34; the library finishes such a record later, and the copy kept
+    its planned month), which a refresh run re-reads like a year slice: a failure there keeps the previous
+    answer and degrades the run, as every refresh does. At most RECOVER_MAX new
+    lookups a run (lowest ISBNs first; the rest are counted and come next run); a DNB failure on a new
+    lookup skips it and never fails or degrades the build (the volume is then absent, as it was). build_dnb judges
     a recovered record like every other (select, origin_in_scope): a record DNB deleted returns nothing
     and the volume retires as before. -> ({idn: record}, tally)."""
     # a bridged record (channel 5) holds a print ISBN without being the print record: recovery still asks for it
@@ -490,6 +493,8 @@ def recover_carried(recs, isbns, verbose=True):
             continue
         try:
             _, seen = _page(q)
+            if cached and any(M.is_announcement(r) for r in seen.values()):
+                _, seen = _page(q, refresh=True)      # in a refresh run, once the copy is older than the window
         except Exception as ex:               # a 5xx, a throttle, offline without a cache: skip, say so
             tally["recover_failed"] += 1
             if verbose:

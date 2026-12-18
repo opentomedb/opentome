@@ -3220,12 +3220,25 @@ try:
     fresh_catalogue(cat)
     _months_read, _set_months = [], BK.B.set_carried_months
     BK.B.set_carried_months = lambda carry: _months_read.append(carry) or _set_months(carry)
+    # a last release this round has no ids in (no series.tome_id: krcn_identity.read_carry reads it as none),
+    # holding one German volume dated with DNB's planned month
+    _carry = os.path.join(_btmp, "last-release.sqlite")
+    _C = sqlite3.connect(_carry)
+    _C.executescript("CREATE TABLE series (gcd_series_id INTEGER PRIMARY KEY, language TEXT);"
+                     "CREATE TABLE volumes (id INTEGER PRIMARY KEY, gcd_series_id INTEGER, isbn13 TEXT, release_date_raw TEXT,"
+                     " release_date_precision TEXT, release_date_type TEXT, release_date_source TEXT);"
+                     "INSERT INTO series VALUES(1, 'de');"
+                     "INSERT INTO volumes VALUES(1, 1, '9783000000017', '2026-12', 'month', 'projected', 'dnb');")
+    _C.commit()
+    _C.close()
     try:
-        BK.run(cat, None)
+        BK.run(cat, _carry)
     finally:
         BK.B.set_carried_months = _set_months
     eq("3f reads the last release's planned months (build_dnb.group_date keeps one for an announcement that "
-       "lost its 263) from the carry it was given", _months_read, [None])
+       "lost its 263) from the carry it was given", (_months_read, dict(BK.B.CARRIED_MONTHS)),
+       ([_carry], {"9783000000017": "2026-12"}))
+    BK.B.set_carried_months(None)
     db = sqlite3.connect(cat)
     roles = dict(db.execute("SELECT key, role FROM krcn_line"))
     eq("roles: LoC Solo Leveling merged into the EN line; Mystery a new work; Raeliana review; The Gamer a new work (the lift)",

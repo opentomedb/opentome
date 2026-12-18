@@ -1323,9 +1323,9 @@ def fake_urlopen(req, timeout=None):
         ids = sorted(i for y, xs in SERVER["years"].items() for i in xs if _matches(y, cond))
     start, maxr = int(q["startRecord"][0]), int(q["maximumRecords"][0])
     isbn_of = {v: k for k, v in SERVER.get("isbn", {}).items()}
-    body = "".join('<record xmlns="http://www.loc.gov/MARC21/slim"><leader>00000pam a2200000 cc4500</leader>'
+    body = "".join('<record xmlns="http://www.loc.gov/MARC21/slim"><leader>%s</leader>'
                    '<controlfield tag="001">%s</controlfield>%s</record>'
-                   % (i, '<datafield tag="020" ind1=" " ind2=" "><subfield code="a">%s</subfield></datafield>' % isbn_of[i]
+                   % ("00000nam a22000008c 4500" if i in SERVER.get("announced", ()) else "00000pam a2200000 cc4500", i, '<datafield tag="020" ind1=" " ind2=" "><subfield code="a">%s</subfield></datafield>' % isbn_of[i]
                       if i in isbn_of else "") for i in ids[start - 1:start - 1 + maxr])
     return _Resp('<searchRetrieveResponse><numberOfRecords>%d</numberOfRecords><records>%s</records>'
                  '</searchRetrieveResponse>' % (len(ids), body))
@@ -1615,6 +1615,27 @@ try:
     eq("... at most RECOVER_MAX new lookups a run, lowest ISBNs first (cached answers are free); the rest are counted",
        (sorted(got3), tally3["recover_found"], tally3["recover_deferred"], len(CALLS) - n2), (["r1", "r2"], 2, 1, 1))
     E.RECOVER_MAX = 60
+    # 2026-12-18: an answer is cached for good, so a volume found this way while its record was an announcement
+    # kept that copy after the library finished the record: 3 of 34 such volumes were announcements with a
+    # planned month. A refresh run re-reads the answers that hold an announcement, and no others.
+    SERVER["isbn"]["9783753936081"], SERVER["announced"] = "r8", {"r8"}
+    got5, _ = E.recover_carried({}, {"9783753936024", "9783753936081"}, verbose=False)
+    eq("... an announcement found by its ISBN", (sorted(got5), M.is_announcement(got5["r8"])), (["r1", "r8"], True))
+    SERVER["announced"] = set()                                # the library finishes the record
+    for f in os.listdir(tmp):
+        os.utime(os.path.join(tmp, f), (CLOCK[0] - 3 * 86400,) * 2)
+    n5 = len(CALLS)
+    got6, _ = E.recover_carried({}, {"9783753936024", "9783753936081"}, verbose=False)
+    eq("... not a refresh run: the cached answers, however old", (M.is_announcement(got6["r8"]), len(CALLS) - n5), (True, 0))
+    S.REFRESH_DAYS = 1
+    got7, _ = E.recover_carried({}, {"9783753936024", "9783753936081"}, verbose=False)
+    eq("... a refresh run re-reads the answer that held an announcement, and only that one",
+       (M.is_announcement(got7["r8"]), sorted(got7), len(CALLS) - n5), (False, ["r1", "r8"], 1))
+    n7 = len(CALLS)
+    got8, _ = E.recover_carried({}, {"9783753936024", "9783753936081"}, verbose=False)
+    eq("... and once it holds a finished record it is left alone again", len(CALLS) - n7, 0)
+    S.REFRESH_DAYS = 0
+    del SERVER["isbn"]["9783753936081"], SERVER["announced"]
     S.urllib.request.urlopen = always_incomplete_get           # DNB failing on every attempt
     got4, tally4 = E.recover_carried({}, {"9783753936074"}, verbose=False)
     eq("... a DNB failure skips the lookup (counted) and never fails the build", (got4, tally4["recover_failed"]), ({}, 1))
