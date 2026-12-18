@@ -292,15 +292,22 @@ def group_of(ms, boxset):
         "series": series[0] if series else None,
         "isbn": isbns[0] if isbns else None, "isbns": isbns,
         "pages": next((n for n in (M.pages(v["r"]) for v in ms) if n), None),
-        "date": group_date(ms),
+        "date": group_date(ms, isbns),
         "publisher": M.publisher(r), "bare": M.bare_title(r),
         # known only through its e-book (dnb_enumerate.bridge_ebooks): never keys a line or wins a number
         "bridged": all(v["r"].get("ebook") for v in ms),
     }
 
 
-def group_date(ms):
-    """-> (value, precision, type) | ('HELD', ...) for a future-year announcement | None."""
+# {isbn13: 'YYYY-MM'}: the planned months of the last published artifact (set_carried_months, called by a
+# run of either German round). Empty in a build with no carry and in the reload gates, which read ids only.
+CARRIED_MONTHS = {}
+
+
+def group_date(ms, isbns=(), months=None):
+    """-> (value, precision, type) | ('HELD', ...) for a future-year announcement | None.
+    isbns: the group's own ISBNs; months: {isbn13: 'YYYY-MM'}, the planned months the last published
+    artifact carries (default CARRIED_MONTHS)."""
     deposited = [v for v in ms if not v["ann"]]
     if deposited:
         ys = sorted(y for y in (M.year(v["r"]) for v in deposited) if y)
@@ -308,6 +315,14 @@ def group_date(ms):
         kind = "digital" if all(v["r"].get("ebook") for v in deposited) else "published"
         return (ys[0], "year", kind) if ys else None
     planned = next((m for m in (M.planned_month(v["r"]) for v in ms) if m), None)
+    if not planned:
+        # DNB takes the 263 off an announcement when it starts cataloguing the book, days or weeks before
+        # the record is finished and dated (leader/17 still '8', 264$c and 008 a bare year). The volume
+        # keeps the month it was published with until the record is finished or names a month again:
+        # 24 volumes went out undated on 2026-12-17, in the weeks their books reached the shops. The
+        # rules below judge a kept month like any other plan (held back, or dropped after 12 months).
+        months = CARRIED_MONTHS if months is None else months
+        planned = next((months[i] for i in isbns if i in months), None)
     ys = [int(y) for y in (M.year(v["r"]) for v in ms) if y]
     if planned:
         ys.append(int(planned[:4]))
@@ -1036,6 +1051,27 @@ def carried_isbns(carry):
     return dict(out)
 
 
+def carried_months(carry):
+    """{isbn13: 'YYYY-MM'} of the German volumes (both rounds) the carried artifact dates with a DNB planned
+    month -- what group_date keeps for a volume whose announcement lost its 263."""
+    if not carry or not os.path.exists(carry):
+        return {}
+    try:
+        return {i: d for i, d in sqlite3.connect(carry).execute(
+            "SELECT v.isbn13, v.release_date_raw FROM series s JOIN volumes v USING(gcd_series_id) "
+            "WHERE s.language='de' AND v.isbn13 IS NOT NULL AND v.release_date_type='projected' "
+            "AND v.release_date_precision='month' AND v.release_date_source='dnb'")
+            if re.fullmatch(r"(19|20)\d\d-(0[1-9]|1[0-2])", d or "")}
+    except sqlite3.DatabaseError:
+        return {}
+
+
+def set_carried_months(carry):
+    """Read the carried artifact's planned months into CARRIED_MONTHS (run() of both German rounds)."""
+    CARRIED_MONTHS.clear()
+    CARRIED_MONTHS.update(carried_months(carry))
+
+
 def carried_names(carry):
     """{tome_id: name} of the German lines in the carried artifact (adopt_published_ids keeps a
     published name)."""
@@ -1202,6 +1238,7 @@ def run(dbpath, carry=None):
     # carried-ISBN recovery (dnb_enumerate.recover_carried): a published German volume the channels no
     # longer return is fetched by ISBN once; its set record too, when it is new
     c_isbns = carried_isbns(carry)
+    set_carried_months(carry)
     recovered, rtally = E.recover_carried(recs, {i for s_ in c_isbns.values() for i in s_}, verbose=True)
     if recovered:
         recs.update(recovered)

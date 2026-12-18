@@ -1274,6 +1274,7 @@ def run(dbpath, carry=None):
     if gaps and not d_tally.get("degraded"):
         raise SystemExit("DNB KR/CN enumeration incomplete -- slices miss records: %s" % gaps)
     K = KI.read_carry(carry) or NO_K
+    B.set_carried_months(carry)       # a DNB announcement that lost its 263 keeps its published month (group_date)
     l_recs, l_report = LS.enumerate_loc(verbose=False)            # the canary first; fails the stage on a bad canary
     # a published LoC volume no channel delivered this run (its record was re-catalogued out of every channel, or
     # a one-read set skipped it) is asked for by ISBN, so a line never vanishes for the way it is searched

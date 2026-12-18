@@ -3218,7 +3218,14 @@ try:
     LS2.enumerate_loc = lambda verbose=False: ({r["cf"]["001"]: r for r in (SL, SL1, MS, MS4)}, {"degraded": None})
     BS2.enumerate_bnf = lambda verbose=False: ({U.ark(r): r for r in (gam, g2)}, {"degraded": None})
     fresh_catalogue(cat)
-    BK.run(cat, None)
+    _months_read, _set_months = [], BK.B.set_carried_months
+    BK.B.set_carried_months = lambda carry: _months_read.append(carry) or _set_months(carry)
+    try:
+        BK.run(cat, None)
+    finally:
+        BK.B.set_carried_months = _set_months
+    eq("3f reads the last release's planned months (build_dnb.group_date keeps one for an announcement that "
+       "lost its 263) from the carry it was given", _months_read, [None])
     db = sqlite3.connect(cat)
     roles = dict(db.execute("SELECT key, role FROM krcn_line"))
     eq("roles: LoC Solo Leveling merged into the EN line; Mystery a new work; Raeliana review; The Gamer a new work (the lift)",

@@ -274,6 +274,55 @@ eq("announcement-only, 263 more than 12 months past -> the date is dropped",
 eq("announcement-only, no 263 -> undated",
    B.group_date([m(rec("1", ann=True, year=str(Y - 1)))]), None)
 
+# 2026-12-18: DNB takes the 263 off an announcement while it catalogues the book, days or weeks before
+# the record is finished and dated. 24 volumes went out undated on 12-17 and 17 more would have on 12-18.
+KI = "9783000000017"
+kept = {KI: "%d-12" % Y}
+eq("announcement-only, the 263 gone, the last release dated the volume with a planned month -> the month is kept",
+   B.group_date([m(rec("1", ann=True, year=str(Y)))], isbns=[KI], months=kept), ("%d-12" % Y, "month", "projected"))
+eq("the same record, a volume the last release did not date that way -> undated, as before",
+   B.group_date([m(rec("1", ann=True, year=str(Y)))], isbns=["9783000000024"], months=kept), None)
+eq("a record that names a month again: its own month, not the kept one",
+   B.group_date([m(rec("1", ("263", [("a", "%d11" % Y)]), ann=True, year=str(Y)))], isbns=[KI], months=kept),
+   ("%d-11" % Y, "month", "projected"))
+eq("a finished record: its year, not the kept month",
+   B.group_date([m(rec("1", year=str(Y)))], isbns=[KI], months=kept), (str(Y), "year", "published"))
+eq("a kept month more than 12 months past is dropped like any other plan",
+   B.group_date([m(rec("1", ann=True, year=str(old.year)))], isbns=[KI], months={KI: old.strftime("%Y-%m")}), None)
+eq("a kept month of a later year holds the volume back like any other plan",
+   B.group_date([m(rec("1", ann=True, year=str(Y)))], isbns=[KI], months={KI: "%d-01" % (Y + 1)})[0], "HELD")
+eq("no list of kept months given, none set by a run: undated", B.group_date([m(rec("1", ann=True, year=str(Y)))], isbns=[KI]), None)
+
+km = os.path.join(tempfile.mkdtemp(), "carry.sqlite")
+KM = sqlite3.connect(km)
+KM.executescript("CREATE TABLE series (gcd_series_id INTEGER PRIMARY KEY, tome_id TEXT, language TEXT);"
+                 "CREATE TABLE volumes (id INTEGER PRIMARY KEY, gcd_series_id INTEGER, isbn13 TEXT, release_date_raw TEXT,"
+                 " release_date_precision TEXT, release_date_type TEXT, release_date_source TEXT);"
+                 "INSERT INTO series VALUES(1, 'rl_a', 'de'); INSERT INTO series VALUES(2, 'rl_b', 'en');")
+KM.executemany("INSERT INTO volumes VALUES(?,?,?,?,?,?,?)", [
+    (1, 1, KI, "%d-12" % Y, "month", "projected", "dnb"),
+    (2, 1, "9783000000024", str(Y), "year", "published", "dnb"),             # finished: nothing to keep
+    (3, 1, "9783000000031", "%d-11" % Y, "month", "published", "wikipedia"),    # another source's month
+    (4, 1, None, "%d-12" % Y, "month", "projected", "dnb"),                   # no ISBN to know it by
+    (5, 2, "9781000000045", "%d-12" % Y, "month", "projected", "loc"),         # not a German line
+])
+KM.commit()
+KM.close()
+eq("carried_months: the German volumes the last release dates with DNB's planned month, by ISBN", B.carried_months(km), kept)
+eq("carried_months: no last release", B.carried_months(None), {})
+plain = os.path.join(tempfile.mkdtemp(), "plain.sqlite")
+sqlite3.connect(plain).executescript("CREATE TABLE series (gcd_series_id INTEGER PRIMARY KEY, language TEXT);"
+                                     "CREATE TABLE volumes (id INTEGER PRIMARY KEY, gcd_series_id INTEGER, isbn13 TEXT);")
+eq("carried_months: a file without the date columns", B.carried_months(plain), {})
+B.set_carried_months(km)
+tw, _ = B.twins([{"r": rec("1", ann=True, year=str(Y)), "idn": "1", "medium": "manga", "num": "3", "numsrc": "245n",
+                  "isbns": [KI], "ann": True, "parent": None}])
+eq("a run that read the last release: the volume keeps its month", tw[0]["date"], ("%d-12" % Y, "month", "projected"))
+B.set_carried_months(None)
+tw, _ = B.twins([{"r": rec("1", ann=True, year=str(Y)), "idn": "1", "medium": "manga", "num": "3", "numsrc": "245n",
+                  "isbns": [KI], "ann": True, "parent": None}])
+eq("no last release: undated", tw[0]["date"], None)
+
 parent = rec("1200000000", JPN, ("245", [("a", "Snowball earth")]), ("264", [("b", "Altraverse GmbH")]), parent=True)
 more = {r["cf"]["001"]: r for r in (
     vol("1400000001", "4", "9783753935904", series="Snowball earth",

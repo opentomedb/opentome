@@ -159,7 +159,9 @@ Code: `tier0/dnb_sru.py` (client), `tier0/dnb_enumerate.py`, `tier0/dnb_marc.py`
 - **Announcements.** leader/17 = '8' marks an announcement record. Announcement-only
   volumes dated after the current year are not volumes at all (held back, not exported
   undated -- undated they would sink date coverage and ship placeholders). Current-year
-  announcements without a 263 month stay undated.
+  announcements without a 263 month stay undated -- except (2026-12-18) one the last release dated with
+  a planned month: DNB takes the 263 off a record while it catalogues the book, and the volume keeps
+  its month until the record is finished or names a month again (`build_dnb.group_date`, both rounds).
 - **264$c months** are not read (9/930 in the spike; not worth the second date semantics).
 - **Linker.** The prefix tier reads original titles only ("Detektiv Conan" is the start of
   every Conan spin-off's German title); among several matching works, the one whose title IS
