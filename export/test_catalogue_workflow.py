@@ -177,6 +177,16 @@ class CatalogueWorkflowTests(unittest.TestCase):
                 self.assertNotIn("inputs", expression, line)
                 self.assertNotIn("secrets", expression, line)
 
+    def test_a_started_build_can_re_read_the_german_records_sooner_and_the_weekly_one_keeps_six_days(self):
+        # 2026-12-17: 24 German volumes were published undated from a four-day-old copy of their records,
+        # most of which the library had finished that evening; the only way to re-read them was to wait
+        declared = re.search(r"(?ms)^      dnb_refresh_days:\n(.*?)(?=^      \w|^\S)", self.text)
+        self.assertIsNotNone(declared, "no dnb_refresh_days input")
+        self.assertRegex(declared.group(1), r"(?m)^        default: '6'$")
+        rebuild = dict(steps(self.jobs["build"]))["rebuild (every gate)"]
+        # a scheduled run has no inputs: the expression must fall back to the weekly window
+        self.assertRegex(rebuild, r"(?m)^          DNB_REFRESH_DAYS: \$\{\{ inputs\.dnb_refresh_days \|\| '6' \}\}$")
+
     def test_nothing_but_the_checkout_runs_before_the_upload(self):
         # an action can write the environment of every later step; the upload step holds the release token
         uses = [name for name, step in steps(self.jobs["publish"]) if step.startswith("uses:")]

@@ -47,6 +47,10 @@ on:
         description: 'Build without the published artifact, or publish such a build (first build only; ids are assigned cold)'
         type: boolean
         default: false
+      dnb_refresh_days:
+        description: 'Re-read German library (DNB) records whose cached copy is older than this many days. 6 is the weekly window; a lower number re-reads them sooner'
+        type: string
+        default: '6'
 
 permissions:
   contents: read
@@ -222,7 +226,10 @@ jobs:
       # not degraded, publishable, recorded as meta.dnb_offline).
       - name: rebuild (every gate)
         env:
-          DNB_REFRESH_DAYS: "6"
+          # A started build may name a shorter window (input dnb_refresh_days): on 2026-12-17 a build
+          # shipped 24 volumes undated from a four-day-old copy of their records; the library had
+          # finished most of them that evening. A scheduled run has no inputs and keeps 6.
+          DNB_REFRESH_DAYS: ${{ inputs.dnb_refresh_days || '6' }}
           # KR/CN sources (docs/krcn-design.md §3): LoC ECIP records are upgraded later; BnF barely moves.
           # A 28-day window on the weekly cron: ~110-160 LoC and ~11 BnF requests every fourth week, the
           # canary (1 request) every week. A failure keeps the previous complete set and marks the build
