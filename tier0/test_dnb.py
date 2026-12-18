@@ -289,9 +289,13 @@ eq("a finished record: its year, not the kept month",
    B.group_date([m(rec("1", year=str(Y)))], isbns=[KI], months=kept), (str(Y), "year", "published"))
 eq("a kept month more than 12 months past is dropped like any other plan",
    B.group_date([m(rec("1", ann=True, year=str(old.year)))], isbns=[KI], months={KI: old.strftime("%Y-%m")}), None)
-eq("a kept month of a later year holds the volume back like any other plan",
-   B.group_date([m(rec("1", ann=True, year=str(Y)))], isbns=[KI], months={KI: "%d-01" % (Y + 1)})[0], "HELD")
+eq("a record and a kept month of a later year: held back like any other plan",
+   B.group_date([m(rec("1", ann=True, year=str(Y + 1)))], isbns=[KI], months={KI: "%d-01" % (Y + 1)})[0], "HELD")
 eq("no list of kept months given, none set by a run: undated", B.group_date([m(rec("1", ann=True, year=str(Y)))], isbns=[KI]), None)
+# review 2026-12-18: a book planned for one year and moved to the next keeps no month of the old year
+eq("a kept month of another year than the record now states is not kept (a postponed book)",
+   B.group_date([m(rec("1", ann=True, year=str(Y)))], isbns=[KI], months={KI: "%d-12" % (Y - 1)}), None)
+eq("a record that states no year keeps no month", B.group_date([m(rec("1", ann=True, year="uuuu"))], isbns=[KI], months=kept), None)
 
 km = os.path.join(tempfile.mkdtemp(), "carry.sqlite")
 KM = sqlite3.connect(km)
@@ -318,10 +322,12 @@ B.set_carried_months(km)
 tw, _ = B.twins([{"r": rec("1", ann=True, year=str(Y)), "idn": "1", "medium": "manga", "num": "3", "numsrc": "245n",
                   "isbns": [KI], "ann": True, "parent": None}])
 eq("a run that read the last release: the volume keeps its month", tw[0]["date"], ("%d-12" % Y, "month", "projected"))
+eq("and the run can say which volumes kept one", B.KEPT_MONTHS, [KI])
 B.set_carried_months(None)
 tw, _ = B.twins([{"r": rec("1", ann=True, year=str(Y)), "idn": "1", "medium": "manga", "num": "3", "numsrc": "245n",
                   "isbns": [KI], "ann": True, "parent": None}])
 eq("no last release: undated", tw[0]["date"], None)
+eq("and nothing is counted as kept", B.KEPT_MONTHS, [])
 
 parent = rec("1200000000", JPN, ("245", [("a", "Snowball earth")]), ("264", [("b", "Altraverse GmbH")]), parent=True)
 more = {r["cf"]["001"]: r for r in (

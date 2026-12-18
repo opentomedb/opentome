@@ -302,6 +302,7 @@ def group_of(ms, boxset):
 # {isbn13: 'YYYY-MM'}: the planned months of the last published artifact (set_carried_months, called by a
 # run of either German round). Empty in a build with no carry and in the reload gates, which read ids only.
 CARRIED_MONTHS = {}
+KEPT_MONTHS = []        # the ISBNs group_date dated with a kept month since set_carried_months (a run reports them)
 
 
 def group_date(ms, isbns=(), months=None):
@@ -315,15 +316,18 @@ def group_date(ms, isbns=(), months=None):
         kind = "digital" if all(v["r"].get("ebook") for v in deposited) else "published"
         return (ys[0], "year", kind) if ys else None
     planned = next((m for m in (M.planned_month(v["r"]) for v in ms) if m), None)
+    ys = [int(y) for y in (M.year(v["r"]) for v in ms) if y]
+    kept = None
     if not planned:
         # DNB takes the 263 off an announcement when it starts cataloguing the book, days or weeks before
         # the record is finished and dated (leader/17 still '8', 264$c and 008 a bare year). The volume
         # keeps the month it was published with until the record is finished or names a month again:
-        # 24 volumes went out undated on 2026-12-17, in the weeks their books reached the shops. The
-        # rules below judge a kept month like any other plan (held back, or dropped after 12 months).
+        # 24 volumes went out undated on 2026-12-17, in the weeks their books reached the shops. Only
+        # while the record still states the month's year: a book moved to another year keeps no month
+        # of the old one. The rules below judge a kept month like any other plan (dropped after 12 months).
         months = CARRIED_MONTHS if months is None else months
-        planned = next((months[i] for i in isbns if i in months), None)
-    ys = [int(y) for y in (M.year(v["r"]) for v in ms) if y]
+        kept = next((i for i in isbns if i in months and int(months[i][:4]) in ys), None)
+        planned = months[kept] if kept else None
     if planned:
         ys.append(int(planned[:4]))
     if ys and max(ys) > CURRENT_YEAR:
@@ -334,6 +338,8 @@ def group_date(ms, isbns=(), months=None):
     # if it had happened.
     if planned and _months_ago(planned) > PROJECTED_MAX_AGE:
         return None
+    if kept:
+        KEPT_MONTHS.append(kept)
     return (planned, "month", "projected") if planned else None
 
 
@@ -1070,6 +1076,14 @@ def set_carried_months(carry):
     """Read the carried artifact's planned months into CARRIED_MONTHS (run() of both German rounds)."""
     CARRIED_MONTHS.clear()
     CARRIED_MONTHS.update(carried_months(carry))
+    del KEPT_MONTHS[:]
+
+
+def kept_months_note():
+    """One line for a run's log: how many volumes kept a planned month, and which."""
+    kept = sorted(set(KEPT_MONTHS))
+    return ("  planned months kept for announcements that lost their 263: %d of %d the last release carries %s"
+            % (len(kept), len(CARRIED_MONTHS), kept[:8]))
 
 
 def carried_names(carry):
@@ -1282,6 +1296,7 @@ def run(dbpath, carry=None):
     lines, stats, lost = build(recs, parents, idx, W, w_isbn, carried_lines(carry),
                                link_work=CORR.load_link_work(), carried_isbns=c_isbns,
                                carried_names=carried_names(carry), link_medium=CORR.load_link_medium())
+    print(kept_months_note(), flush=True)
     if stats["adopted"]:
         print("  continuity: %d line(s) keep their published id under a new key: %s"
               % (stats["adopted"], ["%s <- %s" % (t, k) for t, k in stats["adopted_ids"][:6]]), flush=True)

@@ -187,6 +187,18 @@ class CatalogueWorkflowTests(unittest.TestCase):
         # a scheduled run has no inputs: the expression must fall back to the weekly window
         self.assertRegex(rebuild, r"(?m)^          DNB_REFRESH_DAYS: \$\{\{ inputs\.dnb_refresh_days \|\| '6' \}\}$")
 
+    def test_a_window_that_would_switch_the_re_read_off_stops_the_build_before_it_starts(self):
+        # tier0/dnb_sru.py reads 0 as "no refresh": the value somebody types to re-read everything now
+        rebuild = after(dict(steps(self.jobs["build"]))["rebuild (every gate)"], "mkdir -p tier0",
+                        """printf 'echo rebuilt >> "$CALLS"\\n' > tier0/rebuild_all.sh""")
+        for days in ("6", "4", "1", "12"):
+            r = run_step(rebuild, {}, DNB_REFRESH_DAYS=days)
+            self.assertEqual((r.code, r.calls.strip()), (0, "rebuilt"), days)
+        for days in ("0", "", "00", "-1", "2.5", "soon", "4 "):
+            r = run_step(rebuild, {}, DNB_REFRESH_DAYS=days)
+            self.assertEqual((r.code, r.calls), (1, ""), repr(days))
+            self.assertIn("dnb_refresh_days", r.out)
+
     def test_nothing_but_the_checkout_runs_before_the_upload(self):
         # an action can write the environment of every later step; the upload step holds the release token
         uses = [name for name, step in steps(self.jobs["publish"]) if step.startswith("uses:")]

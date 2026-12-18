@@ -250,7 +250,13 @@ jobs:
           # ~1.5 h at worst; ~210 revision checks of 50 titles first). The rest wait for next week.
           # Unreachable: a warning, and the build reads the cache.
           WIKI_REFRESH_BUDGET: "4000"
-        run: bash tier0/rebuild_all.sh
+        # 0 means "no refresh" to tier0/dnb_sru.py, so the number somebody types to re-read everything now
+        # would re-read nothing, and say nothing: a window is a whole number of days, 1 or more.
+        run: |
+          case "$DNB_REFRESH_DAYS" in
+            ''|0*|*[!0-9]*) echo "::error::dnb_refresh_days must be a whole number of days, 1 or more (got '$DNB_REFRESH_DAYS'); 0 would switch the re-read off"; exit 1 ;;
+          esac
+          bash tier0/rebuild_all.sh
       # What this build changes, against the release it would replace: every column of every table, read
       # from the two files themselves (export/change_list.py) -- on the run's page and, line by line, in
       # the artifact next to the file. This is the list that is read before a publish: on 2026-12-08 a

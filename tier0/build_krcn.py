@@ -1286,6 +1286,7 @@ def run(dbpath, carry=None):
         lines += ls_
         lost += lo
         src_stats[name] = st_
+    print(B.kept_months_note(), flush=True)
     # P25: a DNB set whose volumes split between the rounds gives BOTH rounds the key 'dnb:<parent IDN>'
     # (14 such sets in the cached records, King of Hell's published German line among them). The German
     # JP round keeps the key (its output is frozen); 3f defers the line -- not staged, listed in the
