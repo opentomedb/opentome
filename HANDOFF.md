@@ -29,9 +29,19 @@ volumes and their six series-level changes: 31 undated -> `2026`, one month -> y
 claims tells it from a month the record still states (only the run's log line does). A kept month is `projected`,
 so `tier2/resolve.write_back` and the PROJECTED_OUTRANKED rule now apply to those volumes.
 
-**Deferred minors (review).** The input re-reads at most ten series batches a run, and records fetched by ISBN
-(recovery) never; a group holding two carried ISBNs takes the first one's month; the KR/CN wiring test passes
-`None` as the carry; `carried_months` answers a changed schema with "none kept" (the log line would show 0 of N).
+**Deferred minors (review).** The input re-reads at most ten series batches a run (left: of the 676 records only
+that channel finds, none is an announcement); a group holding two carried ISBNs takes the first one's month (left:
+a published volume has one ISBN); `carried_months` answers a changed schema with "none kept" (the log line would
+show 0 of N).
+
+**Later the same day, on the maintainer's question about those minors (af3e182; build-only run 50319803253, green,
+not published).** Two were closed. `dnb_enumerate.recover_carried`: an answer fetched by ISBN that holds an
+announcement is re-read in a refresh run (3 of the 34 volumes found that way; the run made exactly 3 `num=`
+requests); a finished record's answer and an empty one stay cached for good. The KR/CN wiring test now gives a
+last-release file and reads the month back. No second reviewer: both were findings of the day's review, fixed
+test-first. That build's list against the live file is one Wikipedia edit (Private Tutor to the Duke's Daughter:
+prequel volumes moved to lines of their own, two new volumes); it ships with the next publish. The 16 kept
+months held on the second pass (10 + 6 of the 149 the live file carries).
 
 **Next (mine):** the scheduled build of 12-20 re-reads everything on main's own cache: read its list as usual, and
 check the kept count in its log. Unchanged from entry 28: print the alias rows when E1 fails; a rule for a
