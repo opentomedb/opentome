@@ -1,5 +1,41 @@
 # HANDOFF — OpenTome
 
+## 2026-12-20 (30) — weekly build: one failed read of the German library, a clean re-run, one publish (live sha 76b3a0f4)
+
+**What happened.** The scheduled build (run 50640735784, 15:00 UTC) stopped at the DNB gate:
+`ebook_jpn_slice_gap: -4` (9,512 distinct records in the year slices, the unsliced total said 9,508), after the
+frozen slices 2022-2024 had been re-counted and re-paged. A build-only re-run on the same commit eight hours later
+(run 50695641193, 6395b3f, default six-day window, 243 live DNB requests) re-paged the same slices and came out
+consistent. So the library's totals moved while the first run was reading; nothing in the code changed between the
+two. The failed run saved no cache, so the re-run started from the 12-14 cache and re-read everything itself.
+
+**Shipped.** Rehearsal 50699833197, publish run 50700001935; `opentome-2026-12-21` (the build finished after
+midnight UTC), sha256 76b3a0f4a32e981ef5b7b32851925ae35d5dc95d94852c6fdbc46d6acff2fa25, 37,412,864 B;
+13,236 editions / 123,857 volumes. No code change; this is the first release built with af3e182 (entry 29's
+addendum). The 139-line change list was read in full: 33 new volumes (mostly 2027 dates from Wikipedia), Private
+Tutor to the Duke's Daughter prequel volumes moved to their own lines in en and ja (two `id_redirect` rows), Return
+from Death [ja] 1-3 with day dates and other ISBNs from Wikipedia where openBD had a month, Dark Gathering [fr] 18
+moved to 2027-03-18, one `status` completed -> ongoing, six `release_date_type` unknown -> published, one
+chapter list, one special's date emptied beside a new special.
+
+**German dates (entry 29).** Kept months: 10 of 149 in the JP round, 6 of 149 in the KR/CN round, the same as on
+12-18. Of the 24 volumes entry 28 left undated, 20 carry 2026; four are still unfinished at the library after a
+full re-read (Vagabond 14 new edition, Solo Leveling: Ragnarok novel 1, I Was Reincarnated as the 7th Prince 1,
+Leichtfüßig auf der Tanzfläche 2).
+
+**Corrections forum.** The 12-16 report on French chapter lists got its "this is live" follow-up on 12-20, naming
+Sailor Moon's first French edition as still open (the French article counts its chapters differently).
+
+**Deferred minors.**
+- `run_channel` gives up after one re-count when the slices and the unsliced total still disagree. A source that is
+  being loaded while we read fails the whole build (today). One more read of the total after a short wait, before
+  reporting a gap, would have passed; not built, since one occurrence is not yet a pattern. If the 12-27 build stops
+  the same way, do it test-first.
+- The ones listed in entry 29 stand.
+
+**Next.** Scheduled build 12-27 (third shadow week; publishes nothing). Auto-publish, German-only works and the
+old branches are still the maintainer's decisions.
+
 ## 2026-12-18 (29) — German dates: a planned month is kept while the library catalogues the book (one publish; live sha 4f6da299)
 
 **Why.** Entry 28 shipped 24 German volumes with no date and said the next scheduled build would mend them. The
