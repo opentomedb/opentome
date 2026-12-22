@@ -38,5 +38,21 @@
     "source_url": "https://d-nb.info/967726875",
     "reason": "Berserk (Panini / Planet Manga first German edition) volume 5 has no ISBN in the line; DNB's record of the same edition gives it (between volume 2's 978-3-89921-323-2 and volume 6's -327-0)",
     "checked": "2026-12-02"
+  },
+  {
+    "volume": "v_6fc55c485a39",
+    "field": "cover_url",
+    "value": "https://covers.openlibrary.org/b/id/10840209.jpg",
+    "source_url": "https://openlibrary.org/books/OL29403561M",
+    "reason": "The Rising of the Shield Hero (One Peace light novel) Vol. 10: Open Library files the Vol. 1 cover under this ISBN, and this book's own cover under the manga Vol. 10's ISBN",
+    "checked": "2026-12-22"
+  },
+  {
+    "volume": "v_ea63cb5be2b5",
+    "field": "cover_url",
+    "value": "none",
+    "source_url": "https://openlibrary.org/books/OL29403561M",
+    "reason": "The Rising of the Shield Hero (One Peace manga) Vol. 10: Open Library's only cover for this ISBN is the light novel Vol. 10's",
+    "checked": "2026-12-22"
   }
 ]

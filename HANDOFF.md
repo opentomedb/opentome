@@ -1,5 +1,14 @@
 # HANDOFF — OpenTome
 
+## 2026-12-22 (31) — two cover corrections, waiting for the next publish
+
+Open Library has two of The Rising of the Shield Hero's (One Peace, en) pictures under the wrong ISBN. Light novel
+Vol. 10 (9781944937263) showed Vol. 1's cover and now has its own, which Open Library files under the manga's Vol. 10
+(9781642730166); manga Vol. 10 has no right picture there, so its cover is removed (`"none"`). The other 26 linked
+covers of both lines were looked at and are right. This is the first picked (not removed) cover correction: in the
+next build's change list expect one `cover_url` changed with `cover_source` `correction`, and one emptied.
+Not published on its own; it goes out with the next catalogue update.
+
 ## 2026-12-20 (30) — weekly build: one failed read of the German library, a clean re-run, one publish (live sha 76b3a0f4)
 
 **What happened.** The scheduled build (run 50640735784, 15:00 UTC) stopped at the DNB gate:
