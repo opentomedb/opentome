@@ -1772,6 +1772,22 @@ eq("KR/CN round (home=False): every section moves, as published on 11-06",
    sorted(B.cluster(sg2, sp_k)), ["dnb:1800000000#gold", "dnb:1800000000#rotundblau"])
 eq("a section key's url is the set record's", B.url("1800000000#gold"), "https://d-nb.info/1800000000")
 
+# --- known sets (2026-12-27): a set no channel finds is seeded by its record; its children come with channel 4 ---
+_saved = {n: getattr(E, n) for n in ("run_channel", "fetch_parents", "fetch_children", "bridge_ebooks")}
+_asked = []
+E.run_channel = lambda *a, **k: ({}, 0, False)
+E.bridge_ebooks = lambda e, p: ({}, {})
+E.fetch_parents = lambda have, want, verbose=True: _asked.append(set(want)) or {k: k for k in want}
+E.fetch_children = lambda series, have, verbose=True: _asked.append(set(series)) or ({}, {})
+try:
+    _r, _p, _t = E.enumerate_all(verbose=False)
+finally:
+    for _n, _f in _saved.items():
+        setattr(E, _n, _f)
+eq("known sets: the first German Sailor Moon edition's set record is fetched as a parent",
+      "955283434" in _asked[0] and "955283434" in _p, True)
+eq("known sets: ... and its volumes are asked for as children", "955283434" in _asked[1], True)
+
 print()
 if FAILS:
     print("%d FAILED: %s" % (len(FAILS), FAILS))

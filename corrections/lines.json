@@ -2494,5 +2494,19 @@
     "source_url": "https://en.wikipedia.org/wiki/Lezhin_Comics",
     "reason": "The volumes are the Korean webtoon 4 Cut Hero's; they are listed in the English Wikipedia article about its publisher, Lezhin Comics, under the heading '4 Cut Hero', so the line was named 'Lezhin Comics (4 Cut Hero)' and the series page was titled with the publisher's name.",
     "checked": "2026-12-07"
+  },
+  {
+    "line": "rl_a7008996bb59",
+    "medium": "artbook",
+    "source_url": "https://d-nb.info/95782565X",
+    "reason": "Sailor Moon 'Art ed.' (Egmont Ehapa 1999-2000): five art booklets of 46 to 48 pages, not the manga; the manga is DNB set 955283434 (18 volumes)",
+    "checked": "2026-12-27"
+  },
+  {
+    "line": "rl_efd757dd72e9",
+    "medium": "artbook",
+    "source_url": "https://d-nb.info/956051677",
+    "reason": "Sailor Moon '[original artbook]' (Egmont Ehapa 1999): five artbooks of 62 to 69 pages, not the manga",
+    "checked": "2026-12-27"
   }
 ]

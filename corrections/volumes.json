@@ -54,5 +54,69 @@
     "source_url": "https://openlibrary.org/books/OL29403561M",
     "reason": "The Rising of the Shield Hero (One Peace manga) Vol. 10: Open Library's only cover for this ISBN is the light novel Vol. 10's",
     "checked": "2026-12-22"
+  },
+  {
+    "volume": "v_d1e21d6eab1b",
+    "field": "isbn13",
+    "value": "9784088900810",
+    "source_url": "https://api.openbd.jp/v1/get?isbn=9784088900810",
+    "reason": "Tokyo Ghoul:re (ja) volume 1: the English article's cell carries the first series' volume 1; its own citation and openBD name this one",
+    "checked": "2026-12-27"
+  },
+  {
+    "volume": "v_a8aef01e62d6",
+    "field": "isbn13",
+    "value": "9784088843278",
+    "source_url": "https://api.openbd.jp/v1/get?isbn=9784088843278",
+    "reason": "Sakamoto Holidays (ja) volume 1: the article's cell carries Sakamoto Days volume 1; its own citation and openBD name this one",
+    "checked": "2026-12-27"
+  },
+  {
+    "volume": "v_de717fb3e79c",
+    "field": "isbn13",
+    "value": "9784088815572",
+    "source_url": "https://api.openbd.jp/v1/get?isbn=9784088815572",
+    "reason": "Thus Spoke Rohan Kishibe (ja) volume 2: openBD does not know the article's 9784089083147; the article's own citation and openBD name this one",
+    "checked": "2026-12-27"
+  },
+  {
+    "volume": "v_1a1f5d74c599",
+    "field": "isbn13",
+    "value": "9784088468020",
+    "source_url": "https://api.openbd.jp/v1/get?isbn=9784088468020",
+    "reason": "Like a Butterfly (ja) volume 1: the article's cell carries Wolf Girl and Black Prince volume 1 (held); its own citation and openBD name this one",
+    "checked": "2026-12-27"
+  },
+  {
+    "volume": "v_1b757e8f8885",
+    "field": "isbn13",
+    "value": "9784088802145",
+    "source_url": "https://api.openbd.jp/v1/get?isbn=9784088802145",
+    "reason": "Kono Oto Tomare! (ja) volume 7: the article's cell repeats volume 6 (held); its own citation and openBD name this one",
+    "checked": "2026-12-27"
+  },
+  {
+    "volume": "v_ab2e353cae4a",
+    "field": "isbn13",
+    "value": "9784088818955",
+    "source_url": "https://api.openbd.jp/v1/get?isbn=9784088818955",
+    "reason": "Kono Oto Tomare! (ja) volume 21: the article's cell repeats volume 20 (held); its own citation and openBD name this one",
+    "checked": "2026-12-27"
+  },
+  {
+    "volume": "v_d009237e3ff1",
+    "field": "isbn13",
+    "value": "9784088830391",
+    "source_url": "https://api.openbd.jp/v1/get?isbn=9784088830391",
+    "reason": "Ayashimon (ja) volume 1: the article's cell carries Mashle volume 1 (held); its own citation and openBD name this one",
+    "checked": "2026-12-27"
+  },
+  {
+    "volume": "v_8d0a2c59de27",
+    "field": "isbn13",
+    "value": "9784088922836",
+    "source_url": "https://api.openbd.jp/v1/get?isbn=9784088922836",
+    "reason": "Otome no Teikoku (ja) volume 17: the article's cell repeats volume 16 (held); its own citation and openBD name this one",
+    "checked": "2026-12-27"
   }
 ]

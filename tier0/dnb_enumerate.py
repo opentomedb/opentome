@@ -40,6 +40,14 @@ IMPRINTS = ("TOKYOPOP", "altraverse", '"Egmont Manga"', '"Carlsen Manga"', '"Pan
 IMPRINT_Q = "(%s) and bbg=A* not spo=jpn" % " or ".join("vlg=" + v for v in IMPRINTS)
 IDN_BATCH = 30
 
+# Known sets (2026-12-27): editions no channel can find, by the idn of their set record. An early German edition
+# translated by way of the American or French one carries no 041 $h, and its publisher's general imprint (Egmont
+# Ehapa: Disney, Asterix) is no manga imprint. The set is fetched as a parent; channel 4 brings its volumes, and
+# build_dnb judges them like every record.
+KNOWN_SETS = {
+    "955283434",        # Sailor Moon, Feest / Egmont Ehapa 1998-2000, 18 volumes (reported by a reader)
+}
+
 
 def year_slices(fine_from, coarse):
     """(cql suffix, refresh) covering every year. Years before `fine_from` come in the
@@ -273,7 +281,7 @@ def enumerate_all(verbose=True):
         tally[name + "_slice_gap"] = gap
         for k, r in got.items():
             recs.setdefault(k, r)
-    want = {p for r in recs.values() if not M.is_parent(r) for p in M.parent_idns(r)}
+    want = {p for r in recs.values() if not M.is_parent(r) for p in M.parent_idns(r)} | (KNOWN_SETS - set(recs))
     parents = fetch_parents(recs, want, verbose)
     # channel 4: the records DNB files under the series records now known (fetch_children)
     children, ctally = fetch_children(set(parents) | {k for k, r in recs.items() if M.is_parent(r)},
