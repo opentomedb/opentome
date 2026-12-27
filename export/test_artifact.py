@@ -1656,6 +1656,8 @@ PARENT_CHANGE_OK = {
     ("rl_4227d785071a", None, "rl_cd0da80837c7"): "Wikipedia refresh (2026-12-04): the OniAi main line was renamed "
         "'OniAi (Onii-chan dakedo ...)' -> 'OniAi' (rl_29e04dfae173 redirects to rl_cd0da80837c7); the Sakigake!! "
         "side story is now parented under it",
+    ("rl_f5f489435ff2", "rl_a7008996bb59", "rl_38bcb5b19496"): "Pretty guardian Sailor Moon (DE): parented under the "
+        "first German manga edition (DNB set 955283434, new 2026-12-27) instead of a set of art booklets",
 }
 ORIG_CHANGE_OK = {       # (tome_id, old orig tome_id, new orig tome_id): a later, different change still fails
     ("rl_273f63e59345", None, "rl_f120819d48a3"): "Omniscient Reader's Viewpoint (Physical publication), EN: tagged 'manga' upstream, its "
@@ -1688,6 +1690,10 @@ ORIG_CHANGE_OK[("rl_fb1b8363081d", "rl_113a3b8d3e03", None)] = (
     "#13, 2021), loaded as a Japanese line. corrections/excluded.json (2026-12-07, keep_lines) reduces the work to "
     "the manga, so that line leaves with the comic's collections and nothing Japanese is left to be an origin (the "
     "manga is an American original); status ongoing -> NULL with it")
+ORIG_CHANGE_OK.update({
+    (t, "rl_3a37ac5a7ba4", None): "a German Sailor Moon artbook set retagged artbook (corrections/lines.json, 2026-12-27): "
+                                  "it leaves the manga group, whose Japanese main line was its origin"
+    for t in ("rl_a7008996bb59", "rl_efd757dd72e9")})
 # E2: a bare language name is never an alias or a title (a LoC 880 kept its 240 $l: "멸망 이후의 세계. English",
 # whose normalize() is 'english'). English, French and German forms.
 LANG_NAMES = ("english", "korean", "chinese", "japanese", "french", "german",

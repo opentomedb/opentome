@@ -2508,5 +2508,19 @@
     "source_url": "https://d-nb.info/956051677",
     "reason": "Sailor Moon '[original artbook]' (Egmont Ehapa 1999): five artbooks of 62 to 69 pages, not the manga",
     "checked": "2026-12-27"
+  },
+  {
+    "line": "rl_a7008996bb59",
+    "name": "Sailor Moon (Art Edition)",
+    "source_url": "https://d-nb.info/95782565X",
+    "reason": "DNB: 'Sailor Moon', edition statement 'Art ed.'; the plain name is the manga's",
+    "checked": "2026-12-27"
+  },
+  {
+    "line": "rl_efd757dd72e9",
+    "name": "Sailor Moon (Original Artbook)",
+    "source_url": "https://d-nb.info/956051677",
+    "reason": "DNB: 'Sailor moon : [original artbook]'; the plain name is the manga's",
+    "checked": "2026-12-27"
   }
 ]
