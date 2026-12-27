@@ -1,5 +1,21 @@
 # HANDOFF — OpenTome
 
+## 2026-12-27 (33) — two reader corrections, published the same day (live sha 3af14c5e)
+
+TypNull's "ISBN" thread in #corrections (12-25, 12-27). Build-only run 52188831437 at d2c5e4b, publish run 52190588104:
+second `opentome-2026-12-27`, sha256 3af14c5edf3f6d33ecbeca0bd391fb76c403e5eeb6f8658bd4108386cce8718e, 37,474,304 B;
+13,238 editions / 123,932 volumes. Every change read; nothing left the catalogue. Replied in the thread.
+
+- **Tokyo Ghoul:re 1 (ja)**: the English article's cell is wrong, its own citation right. `_src_name` does not count
+  s-manga.net as a publisher; 10 of 1,623 such citations name another ISBN than the cell, 8 cells are wrong and 2
+  citations are, so these are eight corrections and not a new host in the rule.
+- **German Sailor Moon**: both lines we had were artbooks (DNB 95782565X "Art ed.", 956051677 "[original artbook]"), now
+  retagged and renamed. The 18-volume manga (DNB set 955283434) has no 041 $h and a general imprint, so no channel
+  returned it: `dnb_enumerate.KNOWN_SETS` seeds such sets by their record. New line rl_38bcb5b19496.
+
+**Open, no ask:** other early German editions translated by way of English or French may be missing for the same reason
+(Egmont Ehapa / Feest, 1990s); not measured. The #corrections forum is not watched: check it at each weekly publish.
+
 ## 2026-12-27 (32) — third weekly build, read and published (live sha 22d0f0ab)
 
 Scheduled run 52132716184 (at 0e62ebb), rehearsal 52161253252, publish run 52167608560: `opentome-2026-12-27`, sha256
