@@ -1,5 +1,19 @@
 # HANDOFF — OpenTome
 
+## 2026-12-27 (32) — third weekly build, read and published (live sha 22d0f0ab)
+
+Scheduled run 52132716184 (at 0e62ebb), rehearsal 52161253252, publish run 52167608560: `opentome-2026-12-27`, sha256
+22d0f0abe02bfe85049f1d60a9e75b46246d9e1b09220a34fb8a23f4402d0943, 37,425,152 B; 13,237 editions / 123,900 volumes.
+The 319-line change list was read in full. It carries entry 31's two cover corrections.
+
+The release check said `would_hold`: one code commit since the live build (the corrections), one merged line, three retired
+ids. Looked up at the German library: "The revenge of the Baskerville bloodhound" 7 (9783551632531) is Omniscient reader's
+viewpoint 7 in the finished record, so the old entry was wrong; the Slime Collector's Edition 31 is now stated as an
+edition of the regular line's volume 31. Both redirect. Ninku: Second Stage was renamed on its list (12 volumes, all
+redirected). New lines: Journal with Witch [en], The Apothecary Diaries (Other Novels) [ja].
+
+**Waits on the maintainer** (unchanged): auto-publish after the shadow weeks; German-only works; deleting old branches.
+
 ## 2026-12-22 (31) — two cover corrections, waiting for the next publish
 
 Open Library has two of The Rising of the Shield Hero's (One Peace, en) pictures under the wrong ISBN. Light novel
