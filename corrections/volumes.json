@@ -118,5 +118,14 @@
     "source_url": "https://api.openbd.jp/v1/get?isbn=9784088922836",
     "reason": "Otome no Teikoku (ja) volume 17: the article's cell repeats volume 16 (held); its own citation and openBD name this one",
     "checked": "2026-12-27"
+  },
+  {
+    "volume": "v_f231957723b4",
+    "field": "release_date",
+    "value": "2018-06-26",
+    "precision": "day",
+    "source_url": "https://yenpress.com/titles/9781975327477-goblin-slayer-vol-3-manga",
+    "reason": "publisher page; Wikipedia has 2018-01-19, before volume 2",
+    "checked": "2026-12-29"
   }
 ]
