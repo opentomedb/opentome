@@ -41,6 +41,10 @@
 #                      volumes it meets -- never against an article's or a correction's other day (recorded in
 #                      list_member). No line and no work is made here. Unreachable: the kept copy, a warning;
 #                      LISTS_OFFLINE=1: the kept copy only (tier0/release_lists.py)
+#   3h. new series     Report only (docs/release-lists-design.md §10): the series 3g's sources have and the catalogue
+#                      lacks, judged against every work (title, original title, makers), and the waiting list of
+#                      those that pass (.cache/release-lists/waiting.json). Writes build/new-series.tsv, nothing into
+#                      the catalogue; a failure is a warning (tier0/new_series.py)
 #   4b. covers         ISBN-keyed cover URLs from the cached openBD /
 #                      Open Library responses -- zero requests
 #   4. enrichment      openBD (JP) / Open Library (EN, FR) / BnF (FR). The BnF record of a French volume's
@@ -216,6 +220,7 @@ suite "comic medium" tier0/test_comic_medium.py
 suite krcn        tier0/test_krcn.py
 suite "release lists" tier0/test_release_lists.py
 suite "title data service" tier0/test_prh_titles.py
+suite "new series" tier0/test_new_series.py
 suite "round C merge" tier0/test_round_c_merge.py
 suite "cross-work duplicates" tier0/test_cross_work.py
 suite "work identity" tier0/test_work_identity.py
@@ -240,6 +245,7 @@ echo "== 3e. dnb (German market) =="; python3 tier0/build_dnb.py "$DB" "$ID_CARR
 echo "== 3f. krcn (Korean / Chinese editions) =="; python3 tier0/build_krcn.py "$DB" "$ID_CARRY"
 touch build/sources-complete.marker        # every DNB / LoC / BnF set is enumerated and cached whole: CI may save .cache
 echo "== 3g. release lists (English print volumes) =="; python3 tier0/release_lists.py "$DB"
+echo "== 3h. new series (report only) =="; python3 tier0/new_series.py "$DB" || echo "::warning::stage 3h failed: this build judged no new series (it adds none either way)"
 echo "== 4. enrichment ==";        python3 tier1/enrich.py "$DB"
                                    # `both` already runs EN Open Library, FR Open Library
                                    # AND BnF. A second `olfr` line re-queried every French

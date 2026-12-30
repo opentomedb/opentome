@@ -168,7 +168,7 @@ the catalogue carries; `LICENSE-DATA.md` carries the list's MIT notice.
 - The lists' **unattached lines**: 1,410 lines, 3,750 books on 2026-12-29 (LNRelease 315 lines, by title
   279 of them series the catalogue has no work for; mangarelease 1,095). Creating lines and works needs the
   work-creation rules of `docs/krcn-design.md` §9 (evidence of origin, a reviewed fixture, a flood
-  gate, ids frozen through the carry); a release list alone names no origin and no author.
+  gate, ids frozen through the carry); a release list alone names no origin and no author. Judging them: §10.
 - The recorded date differences and number clashes, as a list for review.
 
 ## 9. Penguin Random House's title data service
@@ -212,3 +212,38 @@ For a released book, a day a year or more after another source's date is set asi
 **Page counts** are the one field beyond the lists': a claim only for a book that was out on the day the
 service was asked (before that the count is a plan), between 20 and 2,000. Before this source 11 of 26,580 English volumes had a count the
 export trusts.
+
+## 10. Series the catalogue does not have
+
+Approved by the maintainer 2026-12-29: a new English series is added for good once two independent sources
+have it, no check finds it in the catalogue, and it has passed two weekly builds. Code:
+`tier0/new_series.py` (stage 3h); tests: `tier0/test_new_series.py`. **So far the stage only reports**
+(`build/new-series.tsv`); creating the works and lines is the next step and needs the gates of
+`docs/krcn-design.md` §9 first.
+
+**Two independent sources** are two of: the publisher's own page (LNRelease and mangarelease both read it,
+so together they are one), Penguin Random House as the distributor, and a record the Library of Congress
+made itself.
+
+**Is it in the catalogue?** Every work is compared, the library works of stage 3f included (the German
+round's matcher leaves those out; without them 28 series counted as new that were not, 2026-12-29).
+
+- By title, and by the original title where the library record gives one: `known`.
+- By its makers: `author_known`. Most of these are another book by the same person, some are the same
+  series under another title (*GTO: The Early Years* is *Young GTO*), so they wait for a look. The original
+  title alone could not carry the check: the library has made records for few of these books.
+- A work without a recorded author gets its makers from its library records (stage 3f, `krcn:authors`) or
+  from Japan's book registry, whose record gives the name in kana. That left 83 of 732 such works without
+  one on 2026-12-29.
+
+Spellings are compared loosely (long vowels, accents, name order), because a match only sets a series
+aside. A series with neither an author nor an original title cannot be checked and stays out, and so does
+every series of a build in which the registry did not answer.
+
+**The waiting list** (`waiting.json` in the source cache) counts the weekly builds in which a series passed,
+at least six days apart, kept by book so that a new spelling or volume does not restart it. A build in which
+the series fails a check does. It is not in the published file, since a published work id can never be taken
+back. If the cache is lost, the series wait again.
+
+Known limits: a person who signs differently in Japan and in English is not recognised; the comic and the
+novel of one story are two entries here and must become one work.

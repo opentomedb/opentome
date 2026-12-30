@@ -124,7 +124,8 @@ class Index:
     """The OpenTome side, read once from the catalogue being built (Wikipedia-sourced
     lines only: a DNB line never links through another DNB line's name)."""
 
-    def __init__(self, db):
+    def __init__(self, db, every=False):
+        """`every`: also the works stage 3f made (tier0/new_series.py)."""
         self.official = collections.defaultdict(set)
         self.alias = collections.defaultdict(set)
         self.authors = collections.defaultdict(set)
@@ -136,6 +137,8 @@ class Index:
             made = set(json.loads((db.execute("SELECT value FROM meta WHERE key='krcn:works_made'").fetchone()
                                    or ["[]"])[0]))
         except sqlite3.OperationalError:
+            made = set()
+        if every:
             made = set()
         for wid, t in db.execute("SELECT id, primary_title FROM work"):
             if wid in made:

@@ -304,6 +304,7 @@ jobs:
             build/dnb-netlog.tsv
             build/krcn-review.tsv
             build/krcn-held.tsv
+            build/new-series.tsv
             build/krcn-new-works.tsv
             build/krcn-duplicates.tsv
             build/krcn-anilist-bindings.tsv

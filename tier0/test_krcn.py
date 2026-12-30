@@ -4638,14 +4638,14 @@ TA.KRCN_FIXTURES = _saved_fx
 shutil.rmtree(_t15, ignore_errors=True)
 
 # ---- KR/CN lift F1a (2026-10-01): a created work none of whose lines export is not written ----------------------
-def made_work(vols_by_line):
+def made_work(vols_by_line, authors=()):
     """BK.load of one created work with the given lines [(key, [(number, isbn, member, held)])] -> (db, plan, lines)."""
     d = schema_db()
     d.executescript(BK.STAGING_DDL)
     lns = []
     for key, vols in vols_by_line:
         ln = lib_line(key, _id("rl_", key), "new_work", None, [(n, i, m) for n, i, m, _ in vols], work="w_empty")
-        ln["market"], ln["language"] = "DE", "de"
+        ln["market"], ln["language"], ln["authors"] = "DE", "de", list(dict(authors).get(key, []))
         for v, (_, _, _, held) in zip(ln["vols"], vols):
             if held:
                 v["date"] = ("HELD", None, None)
@@ -4672,6 +4672,14 @@ d2, pl2, ls2 = made_work([("dnb:1395516287", [("1", "9783000000012", "dnb:139551
 eq("F1a: a cluster with one present and one held_future line still creates the work",
    (work_rows(d2)[0], work_rows(d2)[2], [l["role"] for l in ls2], list(pl2["works"])),
    (1, ["w_empty"], ["absorbed", "new_work"], ["w_empty"]))
+# the authors the library records give, for stage 3h (tier0/new_series.py): by the work a line ships under
+_authors = lambda d: json.loads((d.execute("SELECT value FROM meta WHERE key='krcn:authors'").fetchone() or ["null"])[0])
+d3, _, _ = made_work([("dnb:1395516289", [("1", "9783000000014", "dnb:1395516289", False)]), ("dnb:1395516290", [("1", "9783000000015", "dnb:1395516290", False)]),
+                      ("dnb:1395516291", [("1", "9783000000016", "dnb:1395516291", True)])],
+                     {"dnb:1395516289": ["Vale, Ben", "Ember, Ada"], "dnb:1395516290": ["Ember, Ada"], "dnb:1395516291": ["Nobody, Else"]})
+eq("krcn:authors: each shipped work's makers once; a line that does not ship adds nobody", _authors(d3), {"w_empty": ["Ember, Ada", "Vale, Ben"]})
+BK.unload(d3.cursor())
+eq("... and a rerun takes it back", _authors(d3), None)
 
 # ---- KR/CN lift F2 (2026-10-01): merge-branch anchor, carried-elsewhere, leading "the", containment_created -------
 wL = _id("w_", "krcn", "loc:2025000301")

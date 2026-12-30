@@ -979,7 +979,7 @@ def unload(c):
         c.execute("DELETE FROM work WHERE id=?", (w,))
     for t in ("krcn_line", "krcn_member", "loc_member"):
         c.execute("DELETE FROM %s" % t)
-    c.execute("DELETE FROM meta WHERE key IN ('krcn:ids','krcn:adopted','krcn:works_made','krcn:stats',"
+    c.execute("DELETE FROM meta WHERE key IN ('krcn:ids','krcn:adopted','krcn:works_made','krcn:authors','krcn:stats',"
               "'loc:degraded','bnf:degraded','loc:offline','bnf:offline')")
     # dnb:degraded is shared with 3e: record_meta merged 3f's part in under "krcn", or -- 3e clean --
     # wrote its own value with round "krcn"; take back only that
@@ -1211,7 +1211,12 @@ def load(db, lines, lost, plan, K):
             continue
         KI.rename_work(c, internal, public)
         adopted.append(["work", internal, public])
-    for k, v in (("krcn:adopted", adopted), ("krcn:works_made", made)):
+    # the makers the library records name, by the work a line ships under: stage 3h recognises a series by them
+    named, authors = {ln["key"]: ln["authors"] for ln in lines}, {}
+    for key, w in c.execute("SELECT key, work FROM krcn_line WHERE work IS NOT NULL ORDER BY key"):
+        authors.setdefault(w, set()).update(named.get(key) or [])
+    authors = {w: sorted(names) for w, names in authors.items() if names}
+    for k, v in (("krcn:adopted", adopted), ("krcn:works_made", made), ("krcn:authors", authors)):
         c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", (k, json.dumps(v, sort_keys=True)))
     db.commit()
     return st
