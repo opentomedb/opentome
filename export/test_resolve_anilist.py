@@ -611,7 +611,7 @@ def arc_line(name, aliases, vc=11):
     return {"id": 1, "name": name, "medium": "manga", "volume_count": vc, "anilist_id": None,
             "aliases": [name] + list(aliases), "novel": False, "orig_vc": None, "sibling_bases": {R.key("Nullpoint")}}
 
-R.CACHE = tempfile.mkdtemp()        # its own: two runs at once wrote over each other in the recorded fixtures' folder
+_shared_cache, R.CACHE = R.CACHE, tempfile.mkdtemp()    # its own: two runs at once wrote over each other's pages
 def manga_page(term, page):
     R._cache_put(R._cache_path("search", "manga", term), page)
 
@@ -666,6 +666,9 @@ try:
     eq("mal_ids offline: an uncached AniList id raises OfflineMiss naming it (cached ids are not named)", "no raise", [300])
 except R.OfflineMiss as e:
     eq("mal_ids offline: an uncached AniList id raises OfflineMiss naming it (cached ids are not named)", e.terms, [300])
+
+R.CACHE = _shared_cache     # the recorded half (export/private) goes on from here with its fixtures
+
 
 def summary():
     print()
