@@ -611,6 +611,7 @@ def arc_line(name, aliases, vc=11):
     return {"id": 1, "name": name, "medium": "manga", "volume_count": vc, "anilist_id": None,
             "aliases": [name] + list(aliases), "novel": False, "orig_vc": None, "sibling_bases": {R.key("Nullpoint")}}
 
+R.CACHE = tempfile.mkdtemp()        # its own: two runs at once wrote over each other in the recorded fixtures' folder
 def manga_page(term, page):
     R._cache_put(R._cache_path("search", "manga", term), page)
 
