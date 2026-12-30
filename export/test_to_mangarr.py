@@ -319,6 +319,10 @@ def run():
     eq("the attribution names the Library of Congress", "Library of Congress" in (FIX_META.get("attribution") or ""), True)
     lic = open(os.path.join(ROOT, "LICENSE-DATA.md"), encoding="utf8").read()
     eq("LICENSE-DATA.md carries meta.attribution byte-for-byte", "\n> %s\n" % FIX_META.get("attribution") in lic, True)
+    eq("the attribution names the release list, and LICENSE-DATA.md carries the notice its MIT licence asks for",
+       ("LNRelease" in (FIX_META.get("attribution") or ""), "Copyright (c) 2023 LNRelease" in lic,
+        "The above copyright notice and this permission notice shall be included" in lic), (True, True, True))
+    eq("meta.source names the release list", "LNRelease" in (FIX_META.get("source") or ""), True)
 
     # ---- romanised titles of library-born works stay (2026-11-06) ---------------------------
     rc = fixture_roman_continuity()
@@ -1035,7 +1039,7 @@ def fixture_redirect_carry():
         "SELECT old_tome_id, new_tome_id, entity, old_series_id FROM id_redirect")}
     idmap = {o: (i, k) for o, i, k in out.execute("SELECT opentome_id, int_id, kind FROM id_map")}
     FIX_META["dnb_degraded"] = (out.execute("SELECT value FROM meta WHERE key='dnb_degraded'").fetchone() or [None])[0]
-    for k in ("krcn_ids", "loc_degraded", "dnb_offline", "attribution"):
+    for k in ("krcn_ids", "loc_degraded", "dnb_offline", "attribution", "source"):
         FIX_META[k] = (out.execute("SELECT value FROM meta WHERE key=?", (k,)).fetchone() or [None])[0]
     markets = json.loads(out.execute("SELECT value FROM meta WHERE key='markets'").fetchone()[0])
     return sid, rtype, red, idmap, markets

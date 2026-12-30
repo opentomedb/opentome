@@ -94,7 +94,8 @@ def orig_mismatches(db):
         ORDER BY 1""" % (fam, fam))]
 
 
-VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "derived")
+VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "lnrelease",
+                       "derived")
 
 
 def value_source_misses(db):
@@ -1161,6 +1162,59 @@ DUP_VERDICTS = "krcn_lift_duplicates_reviewed.tsv"
 DUP_GATE = 0.9
 
 
+# The release lists (stage 3g, tier0/release_lists.py): what a list's claim may be, and whose page it may cite -- the
+# publishers' own sites whose terms were read (docs/release-lists-design.md §2). Written out here, NOT imported from
+# the stage: a site added to the stage's table without this one fails the build.
+LIST_HOSTS = {"lnrelease": ("yenpress.com", "sevenseasentertainment.com", "onepeacebooks.com", "crossinfworld.com")}
+LIST_LICENCE = {"lnrelease": "mit"}
+LIST_CREDIT = {"lnrelease": "LNRelease"}
+LIST_FIELDS = ("isbn13", "release_date", "volume_number")
+
+
+def _host(url):
+    m = re.match(r"^https://(?:www\.)?([a-z0-9.-]+)/", url or "")
+    return m.group(1) if m else None
+
+
+def run_release_lists(path, catalogue):
+    """The release lists' rule (docs/release-lists-design.md §6). Catalogue-side: the artifact carries no per-claim
+    provenance.
+      - a list's claim is on a volume of an English line, in the field allowlist (LIST_FIELDS: no cover, no
+        description, no page count can come from a list), licensed as schema/load.py says, and cited to a page of a
+        publisher's own site the list may read (LIST_HOSTS): no store's, distributor's or aggregator's row, and no
+        publisher outside the table, reaches the catalogue; its value is never a link;
+      - a list makes volumes, never a line: every line a list wrote to has a volume another source stands behind;
+      - meta.attribution names each list the catalogue carries."""
+    db = sqlite3.connect(path)
+    cat = sqlite3.connect(catalogue)
+    rows = cat.execute("""SELECT c.entity, c.entity_id, c.field, c.value, lower(c.source), c.source_url, c.licence,
+                                 (SELECT rl.market FROM volume v JOIN release_line rl ON rl.id=v.release_line_id
+                                  WHERE c.entity='volume' AND v.id=c.entity_id)
+                          FROM claim c WHERE lower(c.source) IN (%s)""" % ",".join("?" * len(LIST_HOSTS)),
+                       tuple(LIST_HOSTS)).fetchall()
+    bad = sorted({(e, i) for e, i, *_, market in rows if market != "EN"})
+    rule("release list claims on an entity that is not a volume of an English line", len(bad), str(bad[:3]))
+    bad = sorted({(s, f) for _, _, f, _, s, _, _, _ in rows if f not in LIST_FIELDS})
+    rule("release list claims outside the field allowlist", len(bad), str(bad[:5]))
+    bad = sorted({(s, l) for _, _, _, _, s, _, l, _ in rows if l != LIST_LICENCE[s]})
+    rule("release list claims not licensed as schema/load.py says", len(bad), str(bad[:5]))
+    bad = [u for _, _, _, _, s, u, _, _ in rows if _host(u) not in LIST_HOSTS[s]]
+    rule("release list claims not cited to a publisher's own site the list may read", len(bad), str(bad[:3]))
+    bad = [v for _, _, _, v, *_ in rows if is_link(v)]
+    rule("release list claims whose value is a link", len(bad), str(bad[:3]))
+    marks = ",".join("?" * len(LIST_HOSTS))
+    bad = [r[0] for r in cat.execute("""
+        SELECT DISTINCT v.release_line_id FROM claim c JOIN volume v ON c.entity='volume' AND v.id=c.entity_id
+        WHERE lower(c.source) IN (%s) AND NOT EXISTS (
+            SELECT 1 FROM volume o JOIN claim oc ON oc.entity='volume' AND oc.entity_id=o.id
+            WHERE o.release_line_id=v.release_line_id AND lower(oc.source) NOT IN (%s))""" % (marks, marks),
+        tuple(LIST_HOSTS) * 2)]
+    rule("release lines no source but a release list stands behind", len(bad), str(sorted(bad)[:5]))
+    attr = (db.execute("SELECT value FROM meta WHERE key='attribution'").fetchone() or [""])[0]
+    bad = sorted({s for *_, s, _, _, _ in rows if LIST_CREDIT[s] not in attr})
+    rule("meta.attribution does not name a release list the catalogue carries", len(bad), str(bad))
+
+
 def read_lift_input(path):
     """export/fixtures/krcn_lift_input.tsv -> (every line key of the held clusters, {dropped key: reason}).
     '#' lines are comments, except '# dropped', which starts the dropped section; each section is a header
@@ -1976,6 +2030,8 @@ if __name__ == "__main__":
         run_line_volume_values(sys.argv[1], sys.argv[2])
         print("\n  -- KR/CN rules (licence, R6, provenance, dates, works, ids, fixtures) --")
         run_krcn(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None)
+        print("\n  -- release lists (whose page, which fields, which licence) --")
+        run_release_lists(sys.argv[1], sys.argv[2])
     if len(sys.argv) > 3 and sys.argv[3] and os.path.exists(sys.argv[3]):
         print("\n  -- ids, carried artifact %s --" % sys.argv[3])
         run_ids(sys.argv[1], sys.argv[3])

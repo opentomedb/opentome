@@ -61,6 +61,16 @@ class SourceTests(Base):
                        ("v_1", "release_date", "2024-03-05", "dnb", "")])
         self.assertEqual(s["v_1"]["release_date"], "dnb")
 
+    def test_a_release_list_names_a_value_only_where_no_other_source_read_carries_it(self):
+        s = self.make([("v_1", "2026-04-21", "2026-04-21", ISBN), ("v_2", "2026-04-21", "2026-04-21", ISBN)],
+                      [("v_1", "release_date", "2026-04-21", "lnrelease", ""), ("v_1", "isbn13", ISBN, "lnrelease", ""),
+                       ("v_2", "release_date", "2026-04-21", "lnrelease", ""),
+                       ("v_2", "release_date", "2026-04-21", "wikipedia", "en"),
+                       ("v_2", "isbn13", ISBN, "lnrelease", ""), ("v_2", "isbn13", ISBN, "openlibrary", "")])
+        self.assertEqual(s["v_1"], {"release_date": "lnrelease", "isbn13": "lnrelease"})
+        self.assertEqual(s["v_2"], {"release_date": "wikipedia", "isbn13": "openlibrary"})
+        self.assertEqual(V.DISPLAY_ORDER[-1], "lnrelease")      # named last: no label of an earlier release moves
+
     def test_non_carrying_source_ignored(self):
         s = self.make([("v_1", "2024-03-05", "2024-03-05", None)],
                       [("v_1", "release_date", "2024-03-09", "dnb", ""),
@@ -106,7 +116,8 @@ class Contract(unittest.TestCase):
     def test_clean_artifact_has_no_misses(self):
         import test_artifact as TA
         db = self.art([("v_1", "2021-04-09", "2021-04-09", ISBN, "dnb", "openlibrary"),
-                       ("v_2", None, "2021-08", None, "derived", None), ("v_3", None, None, None, None, None)])
+                       ("v_2", None, "2021-08", None, "derived", None), ("v_3", None, None, None, None, None),
+                       ("v_4", "2026-04-21", "2026-04-21", ISBN, "lnrelease", "lnrelease")])
         self.assertEqual(TA.value_source_misses(db), [])
 
     def test_each_miss_is_named(self):

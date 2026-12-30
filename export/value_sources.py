@@ -18,7 +18,9 @@ from collections import Counter, defaultdict
 from urllib.request import pathname2url
 
 WIKI_VIAS = ("en", "fr", "de", "ja")
-DISPLAY_ORDER = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia")
+# A release list (lnrelease, tier0/release_lists.py) is named last: it names a value only where no article, library
+# or open database we read carries it, so adding the list moved no label of an earlier release.
+DISPLAY_ORDER = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "lnrelease")
 _RANK = {s: i for i, s in enumerate(DISPLAY_ORDER)}
 FIELDS = ("release_date", "isbn13")
 

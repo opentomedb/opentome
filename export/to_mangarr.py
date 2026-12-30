@@ -383,6 +383,7 @@ CREATE TABLE IF NOT EXISTS volumes (
     release_date_type TEXT,
     -- 2026-12-06 (additive): the strongest source we READ that carries the shipped date / ISBN
     -- (export/value_sources.py): correction | dnb | bnf | loc | publisher | openbd | openlibrary | wikipedia |
+    -- lnrelease (2026-12-29, the release list: only where no other source read carries the value) |
     -- derived (no single claim gave the value); NULL when the value is NULL
     release_date_source TEXT, isbn13_source TEXT,
     UNIQUE (gcd_series_id, volume_number));
@@ -1666,14 +1667,18 @@ def export(src_path, out_path, carry_ids_from=None):
         ("schema_version", "2"),
         ("generator", "opentome"),
         ("generated_at", NOW),
-        ("source", "OpenTome — reconciled from Wikipedia, openBD, Open Library, BnF, DNB, Library of Congress"),
+        ("source", "OpenTome — reconciled from Wikipedia, openBD, Open Library, BnF, DNB, Library of Congress, "
+                   "LNRelease"),
         # BnF's Etalab licence and openBD's terms both REQUIRE retained attribution; DNB's
         # CC0 does not, but naming it is accurate. Names only the sources the pipeline
         # actually reads; LICENSE-DATA.md carries this string byte-for-byte -- change both
         # together.
+        # LNRelease's MIT licence asks for its copyright and permission notice with a copy: LICENSE-DATA.md
+        # carries both, and export/test_artifact.py run_release_lists fails a build that carries the list uncredited.
         ("attribution", "Bibliographic data: Bibliotheque nationale de France (Licence Ouverte/Open Licence); "
                         "Deutsche Nationalbibliothek (CC0); Library of Congress (US government work; LoC-created "
-                        "records only); openBD; Open Library / Internet Archive; "
+                        "records only); LNRelease (MIT licence, Copyright (c) 2023 LNRelease; release days and "
+                        "ISBNs it read on the publishers' own pages); openBD; Open Library / Internet Archive; "
                         "Wikipedia contributors (facts only). Cover art is not included."),
         ("licence", "Free/non-commercial use. openBD and Open Library terms are non-commercial; "
                     "see docs/legal-position.md before any paid use."),

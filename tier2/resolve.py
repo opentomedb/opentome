@@ -28,7 +28,10 @@ def _build(name):
 
 
 # who to believe when sources genuinely conflict
-PRECEDENCE = ["override", "publisher", "dnb", "bnf", "loc", "openbd", "wikipedia", "gbooks"]
+# A release list (lnrelease: the publisher's own page as the list read it, tier0/release_lists.py) ranks below every
+# article and library -- its day is never claimed against an article's or a correction's, so the rank only settles
+# it against a source that comes later -- and above the sources nobody ranked (Open Library: rank 99).
+PRECEDENCE = ["override", "publisher", "dnb", "bnf", "loc", "openbd", "wikipedia", "lnrelease", "gbooks"]
 # the libraries whose bare year never beats a finer date it disagrees with (the date branch below)
 LIBRARY_YEAR_SOURCES = ("dnb", "loc", "bnf")
 RANK = {s: i for i, s in enumerate(PRECEDENCE)}

@@ -27,6 +27,7 @@ Having actually read the terms, the honest numbers are:
 | **Wikipedia** | 194,668 | Facts are not copyrightable (*Feist*). We extract facts only, never prose. | ⚠️ US yes; **EU open question** |
 | **Wikidata** | 158 ids (2026-12-07); item ids, German names and creators' GND ids for ~4,300 works (pipeline claims, 2026-12-07) | **CC0** for all structured data (main, Property, Lexeme and EntitySchema namespaces), checked on Wikidata:Licensing 2026-12-06. Always the item a work's own Wikipedia article links to, never a search by name. Published: the AniList id (P8731), after a strict check against AniList's entry; each bound line's item is in `meta.anilist_wikidata`. Pipeline only (claims with source `wikidata`, licence `cc0`; `tier0/wikidata_names.py`): the item id, its German label / aliases / German Wikipedia title, and the GND ids (P227) of its authors and illustrators -- the evidence by which a German library line is placed under the right work (`docs/dnb-design.md`). Answers cached 28 days. | ✅ |
 | **"publisher"** | 50,926 | Wikipedia-derived values whose `<ref>` cites a publisher page. We never fetched the publisher. Provenance is Wikipedia; attribution points onward. | ⚠️ same as Wikipedia |
+| **LNRelease** (release list) | (new, 2026-12-29) | **MIT** for the repository, its data files included (`LICENSE` read 2026-12-29); its notice is carried in `LICENSE-DATA.md`. A third party's table of facts it read on publisher and store pages. We read its two files, never a page, and take only the rows it read on a publisher's **own** site, for publishers whose site terms were read and do not turn robots away (`docs/release-lists-design.md` §2): ISBN, release day, volume number. Nothing from a store, a distributor or an aggregator. | ⚠️ as Wikipedia: facts; not in `clean_claim` (point 6) |
 | **openBD** | 58,929 | Rights granted for **"book promotion and introduction"**; data must not be altered. | ❌ **purpose-limited** |
 | **Open Library** | 34,563 | Internet Archive terms: access for **"scholarship and research purposes only"**, use certified **"noncommercial"**. API explicitly *not* intended as a bulk backend — use the monthly dumps. | ❌ **noncommercial** |
 | Google Books / MangaDex / Rakuten | 0 | All forbid database-building and/or commercial use. **Not used.** | ❌ (excluded by design) |
@@ -65,6 +66,16 @@ Having actually read the terms, the honest numbers are:
    never read as a twin, evidence or a fact); `520` and `856` are never read regardless. Outside
    the US the same EU sui generis database-right caveat (point 3) applies to LoC-derived facts
    as to every other source (docs/krcn-design.md §2, §18).
+
+6. **A release list's licence covers the list, not the pages behind it.** LNRelease's MIT licence
+   settles what its maintainers hold; the days and ISBNs are facts their scrapers read on publisher
+   pages. We narrow what we take to publishers whose own site does not forbid automated reading
+   (the table in `docs/release-lists-design.md` §2, held a second time by the contract gate), and
+   leave out every publisher that does. Two of the sites in the table have terms that forbid
+   republishing their "material" without naming data or robots; the catalogue already carried
+   several thousand of the same days and ISBNs through Wikipedia tables citing the same pages.
+   The claims are licensed `mit` and stay out of `clean_claim` until this is looked at with the
+   EU database-right question (point 3).
 
 ## Practical consequences
 
