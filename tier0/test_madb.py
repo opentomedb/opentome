@@ -34,7 +34,8 @@ def rec(n, number="", pages="188p", name="灯の谷", series=None, date="2019-04
         publisher="谷出版", library=False, **more):
     r = {"@id": "https://mediaarts-db.artmuseums.go.jp/id/M%d" % n, "schema:name": [name, {"@value": "ヒ", "@language": "ja-hrkt"}],
          "schema:isbn": isbn(n) if isbns is None else isbns, "schema:volumeNumber": number, "schema:numberOfPages": pages,
-         "schema:datePublished": date, "schema:brand": [brand], "schema:publisher": publisher}
+         "schema:datePublished": date, "schema:brand": [brand], "schema:publisher": publisher,
+         "ma:dataPublisher": "メディア芸術データベース"}
     if series:
         r["schema:isPartOf"] = {"@id": "https://mediaarts-db.artmuseums.go.jp/id/" + series}
     if library:
@@ -74,11 +75,28 @@ def line(key, name, medium="manga", market="JP"):
     return _id("rl_", _id("w_", key), medium, market, name)
 
 
-def run(name, works, records):
+def carry(volumes):
+    """The artifact the last build published: {volume id: ISBN} of Japanese lines."""
+    path = os.path.join(TMP, "carry.sqlite")
+    if os.path.exists(path):
+        os.remove(path)
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE volumes (tome_id TEXT, isbn13 TEXT)")
+    db.executemany("INSERT INTO volumes VALUES(?,?)", volumes.items())
+    db.commit()
+    db.close()
+    return path
+
+
+def run(name, works, records, published=None, between=""):
+    """Stage 3i, then `between` (SQL: what the later stages do to a row), then the page counts at the end of 7b."""
     path = catalogue(name, works)
-    stats = D.run(path, {"text": {"volumes.tsv": D.distil(packed(records)).decode("utf8")}, "fetched": "2027-01-10T09:00:00+00:00",
-                         "sha256": {"volumes.tsv": "x"}, "stale": False, "why": None})
-    return path, stats
+    got = {"text": {"volumes.tsv": D.distil(packed(records)).decode("utf8")}, "fetched": "2027-01-10T09:00:00+00:00",
+           "sha256": {"volumes.tsv": "x"}, "stale": False, "why": None}
+    stats = D.run(path, carry(published) if published else "", got)
+    eq("(%s) no page count before the ISBNs are final" % name, claims(path, "page_count"), [])
+    db = sqlite3.connect(path); db.executescript(between); db.commit(); db.close()
+    return path, dict(stats, pages=D.run_pages(path, got))
 
 
 def q(path, sql, *a):
@@ -119,7 +137,8 @@ eq("a date is read to its month; a year alone or none is no month",
    ["2019-04", "2019-04", None, None, None])
 eq("a record taken from the national library's own catalogue counts; one it holds for somebody else does not",
    [r["isbn"] for r in rows(rec(1, library=True), dict(rec(2, library=True), **{"ma:dataUrl": "https://ndlsearch.ndl.go.jp/books/R100000137-I1"}),
-                            dict(rec(3), **{"ma:dataPublisher": "Somebody"}))], [isbn(1)])
+                            dict(rec(3), **{"ma:dataPublisher": "Somebody"}), dict(rec(4), **{"ma:dataPublisher": ""}))], [isbn(1)])
+eq("another country's ISBN is no Japanese book", rows(rec(1, isbns="9781975300005")), [])
 eq("a tab or a line break in a title does not break the kept copy", [r["name"] for r in rows(rec(1, name="灯\tの\n谷"))], ["灯 の 谷"])
 
 # ---- 2. page counts -------------------------------------------------------------------------------
@@ -136,13 +155,33 @@ eq("... with its licence and the record's address", q(path, "SELECT DISTINCT lic
 eq("the licence allows any use with credit", LICENCE["madb"], "open")
 eq("a page count is all it says of a volume the catalogue has", q(path, "SELECT DISTINCT field FROM claim WHERE source='madb'"), [("page_count",)])
 eq("... and its date stays", q(path, "SELECT release_date FROM volume v JOIN release_line rl ON rl.id=v.release_line_id WHERE rl.market='JP' AND number='1'"), [("2019-01-04",)])
+COUNT = "SELECT v.number, r.value, r.basis FROM resolution r JOIN volume v ON v.id=r.entity_id WHERE r.field='page_count' ORDER BY 1"
+eq("the count is resolved at once: no resolve pass follows", q(path, COUNT), [(n, p, "single_source") for n, p in (("1", "188"), ("2", "190"), ("5", "192"))])
+ONLY = [("ember", "Ember Vale", [("JP", "manga", "Ember Vale", VOLS[:3])])]
+three = [rec(1, "1", "181p"), rec(2, "2", "182p"), rec(3, "3", "183p"), rec(9, "3", "199p")]
+VOL = lambda n: _id("v_", line("ember", "Ember Vale"), n)
+path, stats = run("held", ONLY, three, between="UPDATE volume SET isbn13=NULL WHERE number='2'; UPDATE volume SET isbn13='%s' WHERE number='3'" % isbn(9))
+eq("a count is the book's whose ISBN the volume ends with: none for a withheld ISBN, the corrected one's for a corrected one",
+   claims(path, "page_count"), [("1", "181"), ("3", "199")])
+path, stats = run("othernumber", ONLY, [rec(1, "2", "181p"), rec(2, "", "182p"), rec(3, "3", "183p")])
+eq("a record that numbers the book otherwise gives no count: one of the two is wrong", (claims(path, "page_count"), stats["pages"]),
+   ([("2", "182"), ("3", "183")], {"claimed": 2, "other_number": 1}))
+SAID = """INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at) VALUES('volume','%s','page_count','%s','%s','open','t');
+          INSERT INTO resolution(entity,entity_id,field,value,confidence,basis) VALUES('volume','%s','page_count','%s',0.5,'single_source');"""
+path, stats = run("said", ONLY, three[:3], between=SAID % (VOL("1"), "177", "openlibrary", VOL("1"), "177") + SAID % (VOL("2"), "178", "correction", VOL("2"), "178"))
+eq("it outranks Open Library's count, never another source's or a hand entry's", q(path, COUNT),
+   [("1", "181", "single_source"), ("2", "178", "single_source"), ("3", "183", "single_source")])
+path, stats = run("byhand", ONLY, three[:3], between="INSERT INTO override(entity,entity_id,field,value,reason,created_at) VALUES('volume','%s','page_count','179','x','t')" % VOL("2"))
+eq("nor a count typed in by hand", claims(path, "page_count"), [("1", "181"), ("3", "183")])
+path, stats = run("said", ONLY, three[:3], between=SAID % (VOL("1"), "177", "openlibrary", VOL("1"), "177") + SAID % (VOL("2"), "178", "correction", VOL("2"), "178"))
+eq("... and says nothing where another has spoken", claims(path, "page_count"), [("1", "181"), ("3", "183")])
 far = [rec(n, str(n), "%dp" % p) for n, p in ((1, 180), (2, 188), (3, 741), (4, 92), (5, 250))]
 path, stats = run("far", [("ember", "Ember Vale", [("JP", "manga", "Ember Vale", VOLS)])], far)
 eq("a count far from the line's others is a slip of the pen: left out", claims(path, "page_count"), [("1", "180"), ("2", "188"), ("5", "250")])
 eq("... and reported", stats["pages"], {"claimed": 3, "far": 2})
 path, stats = run("few", [("ember", "Ember Vale", [("JP", "manga", "Ember Vale", VOLS[:3])])], far[:3])
 eq("with fewer than four counts there is no usual one", claims(path, "page_count"), [("1", "180"), ("2", "188"), ("3", "741")])
-path, stats = run("novel", [("ember", "Ember Vale", [("JP", "light_novel", "Ember Vale", VOLS[:1])])], [rec(1, "1", "300p"), rec(2, "2")])
+path, stats = run("novel", [("ember", "Ember Vale", [("JP", "light_novel", "Ember Vale", VOLS[:1])])], [rec(1, "1", "300p", date="2019-01"), rec(2, "2", date="2019-02")])
 eq("a novel's count counts, but only a comic line gains volumes", (claims(path, "page_count"), claims(path, "volume_number")), ([("1", "300")], []))
 
 # ---- 3. volumes -----------------------------------------------------------------------------------
@@ -186,6 +225,32 @@ db = sqlite3.connect(path); D.unload(db.cursor()); db.commit(); db.close()
 eq("... and loses it again when the stage's work is undone", q(path, "SELECT isbn13, release_date FROM volume WHERE number='4'"), [(None, "2019-07-04")])
 path, stats = run("clash", [("ember", "Ember Vale", [("JP", "manga", "Ember Vale", VOLS[:3] + [("4", isbn(44), "2019-07-04", "day")])])], more[:4])
 eq("a volume with another ISBN keeps it", (claims(path, "isbn13"), stats["volumes"]), ([], {"number_clash": 1}))
+print("what was published stays")
+P4 = {VOL("4"): isbn(4)}
+twin = rec(204, "4", series="C11", isbns=isbn(204))
+path, stats = run("tie", LINE, more[:4] + [twin])
+eq("two books under one number in one month: neither is the volume", claims(path, "volume_number"), [])
+for label, records in (("a second edition of the same month", more[:4] + [twin]),
+                       ("an older second edition", more[:4] + [dict(twin, **{"schema:datePublished": "2019-02"})]),
+                       ("the volume before it is gone", more[:2] + [more[3]]),
+                       ("a slip in the date before it", more[:3] + [rec(4, "4", series="C11", date="2019-01")])):
+    works = [("ember", "Ember Vale", [("JP", "manga", "Ember Vale", VOLS[:2])])] if "gone" in label else LINE
+    path, stats = run("stays", works, records, P4)
+    eq("a published volume stays: " + label, claims(path, "isbn13"), [("4", isbn(4))])
+path, stats = run("undated", LINE, more[:3] + [rec(4, "4", series="C11", date="")] + more[4:], P4)
+eq("... without a day when its record has lost the month, and the next one still follows",
+   (q(path, "SELECT number, release_date, release_date_precision, release_date_type FROM volume WHERE number IN ('4','5') ORDER BY 1"), claims(path, "release_date")),
+   ([("4", None, None, None), ("5", "2019-04", "month", "published")], [("5", "2019-04")]))
+path, stats = run("otherisbn", LINE, more[:3] + [rec(4, "4", series="C11", date="")], {VOL("4"): isbn(44)})
+eq("... not under another ISBN than the published one", claims(path, "volume_number"), [])
+path, stats = run("leftfile", LINE, more[:3], P4)
+eq("... and not when the file no longer has the book", claims(path, "volume_number"), [])
+print("a pasted ISBN")
+for label, day, want in (("in another year is no match", "2008-04-04", []), ("in the same season is one", "2019-02-20", [str(n) for n in (2, 3, 4, 5)])):
+    path, stats = run("pasted", [("ember", "Ember Vale", [("JP", "manga", "Ember Vale", [("1", isbn(1), day, "day")])])], more)
+    eq("one shared book " + label, [n for n, _ in claims(path, "volume_number")], want)
+path, stats = run("pastedfill", [("ember", "Ember Vale", [("JP", "manga", "Ember Vale", [("1", isbn(1), "2008-04-04", "day"), ("2", None, None, None)])])], more)
+eq("... and fills no ISBN either", claims(path, "isbn13"), [])
 path, stats = run("later", LINE, more[:3] + [rec(4, "4", series="C11", date="2031-05")])
 eq("a month more than two years ahead is no plan", claims(path, "volume_number"), [])
 
@@ -194,8 +259,9 @@ print("reruns")
 path, stats = run("again", LINE, more)
 first = q(path, "SELECT id, number, isbn13, release_date FROM volume ORDER BY id"), q(path, "SELECT entity_id, field, value FROM claim ORDER BY 1, 2, 3")
 db = sqlite3.connect(path); D.unload(db.cursor()); db.commit(); db.close()
-eq("unloading leaves the catalogue as it was", (q(path, "SELECT COUNT(*) FROM volume"), q(path, "SELECT COUNT(*) FROM claim WHERE source='madb'")), ([(3,)], [(0,)]))
-D.run(path, {"text": {"volumes.tsv": D.distil(packed(more)).decode("utf8")}, "fetched": "2027-01-10T09:00:00+00:00", "sha256": {}, "stale": False, "why": None})
+eq("unloading leaves the catalogue as it was", (q(path, "SELECT COUNT(*) FROM volume"), q(path, "SELECT COUNT(*) FROM claim WHERE source='madb'"), q(path, "SELECT COUNT(*) FROM resolution")), ([(3,)], [(0,)], [(0,)]))
+got = {"text": {"volumes.tsv": D.distil(packed(more)).decode("utf8")}, "fetched": "2027-01-10T09:00:00+00:00", "sha256": {}, "stale": False, "why": None}
+D.run(path, "", got); D.run_pages(path, got); D.run_pages(path, got)
 eq("a second run gives the same", (q(path, "SELECT id, number, isbn13, release_date FROM volume ORDER BY id"), q(path, "SELECT entity_id, field, value FROM claim ORDER BY 1, 2, 3")), first)
 eq("the build records which copy it read", json.loads(q(path, "SELECT value FROM meta WHERE key='madb'")[0][0])["fetched"], "2027-01-10T09:00:00+00:00")
 
@@ -218,6 +284,10 @@ eq("a monthly file is not asked for every week", len(asked), 1)
 D.fetch(cache=cache, get=get, now="2027-01-25T09:00:00+00:00", offline=False, min_rows=3)
 eq("... but every second one", len(asked), 2)
 bad = D.fetch(cache=cache, get=lambda u, a: b"<html>", now="2027-03-01T09:00:00+00:00", offline=False, min_rows=3)
+for label, change in (("pages", lambda r: {k: v for k, v in r.items() if k != "schema:numberOfPages"}),
+                      ("series", lambda r: dict(r, **{"schema:isPartOf": "C11"})), ("month", lambda r: dict(r, **{"schema:datePublished": "05/04/2019"}))):
+    lost = D.fetch(cache=cache, get=lambda u, a: packed([change(r) for r in more]), now="2027-03-01T09:00:00+00:00", offline=False, min_rows=3)
+    eq("a file that lost its %s leaves the kept copy" % label, lost["stale"], True)
 eq("an answer that is no such file leaves the kept copy", (bad["stale"], len(D.read_rows(bad["text"]["volumes.tsv"]))), (True, 5))
 
 # ---- 6. what guards the published file ------------------------------------------------------------
@@ -235,6 +305,8 @@ def gate(change="", credit="...; Media Arts Database (CC BY) ..."):
     art = os.path.join(tempfile.mkdtemp(prefix="opentome-madbgate-"), "art.sqlite")
     A = sqlite3.connect(art)
     A.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)"); A.execute("INSERT INTO meta VALUES('attribution',?)", (credit,))
+    A.execute("CREATE TABLE volumes (tome_id TEXT, isbn13 TEXT)")
+    A.executemany("INSERT INTO volumes VALUES(?,?)", q(path, "SELECT id, isbn13 FROM volume"))
     A.commit(); A.close()
     n = len(TA.FAILS)
     with contextlib.redirect_stdout(io.StringIO()):
@@ -252,6 +324,7 @@ for label, change, want in (
         ("a claim under another licence fails", "UPDATE claim SET licence='mit'" + ANY, ["Media Arts Database claims not licensed as schema/load.py says"]),
         ("a claim cited to another site fails", "UPDATE claim SET source_url='https://ndlsearch.ndl.go.jp/x'" + ANY, ["Media Arts Database claims not cited to a record of the database"]),
         ("a day fails: the file's days are imprint and import days", "UPDATE claim SET value='2019-04-05' WHERE source='madb' AND field='release_date'", ["Media Arts Database dates finer than a month"]),
+        ("a count on a volume that ships another ISBN fails", "UPDATE madb_pages SET isbn13='9784091000002' WHERE volume_id='%s'" % VOL("1"), ["Media Arts Database page counts on a volume that does not ship the counted book's ISBN"]),
         ("a line only this stage stands behind fails", "DELETE FROM volume WHERE number IN ('1','2','3'); DELETE FROM claim WHERE entity_id NOT IN (SELECT id FROM volume)", ["Japanese lines no source but the Media Arts Database stands behind"])):
     eq("gate: " + label, gate(change), want)
 eq("gate: the artifact must credit it", gate(credit="..."), ["meta.attribution does not name the Media Arts Database"])

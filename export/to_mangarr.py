@@ -733,7 +733,8 @@ def export(src_path, out_path, carry_ids_from=None):
             if new_id not in mapping and old_id in mapping:
                 mapping[new_id] = mapping[old_id]
 
-    # resolved page counts (BnF / DNB / LoC / Penguin Random House / the Media Arts Database / a correction) -- tier0 never fills volume.page_count. The
+    # resolved page counts (BnF / DNB / LoC / Penguin Random House / the Media Arts Database at stage 7b2 / a
+    # correction) -- tier0 never fills volume.page_count. The
     # corrections round (2026-11-23, the maintainer's call): a count Open Library ALONE gave is not exported.
     # TypNull checked 12 English volumes across VIZ, Ize Press and Seven Seas and all 12 were wrong (One Piece
     # vol 27: 147 for 192 -- the library pagination "147, [38] p."); against BnF on 762 French ISBNs Open

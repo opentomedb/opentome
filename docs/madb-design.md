@@ -1,4 +1,4 @@
-# The Media Arts Database (stage 3i)
+# The Media Arts Database (stages 3i and 7b2)
 
 Approved by the maintainer 2026-12-30. Code: `tier0/madb.py`; tests: `tier0/test_madb.py`; gate:
 `export/test_artifact.py` `run_madb`. Source label `madb`.
@@ -25,13 +25,21 @@ none, and Wikipedia's tables never do.
 - **A page count** for a Japanese volume whose ISBN has exactly one count there. It is the last printed page,
   as the German and French libraries count, so a few pages below the publisher's figure. Counts in parts,
   booklets and unpaginated books are not read. A count 1.6 times off the median of its line (four counts or
-  more) is left out as a slip.
+  more) is left out as a slip, and so is one whose record numbers the book otherwise than the line does. Counts are
+  written at the end of stage 7b (7b2), by the ISBN the volume ships: earlier, a row whose ISBN is later withheld,
+  refuted or corrected would keep another book's count (255 volumes on the 8 December catalogue). The gate fails a
+  count on a volume that ships another ISBN.
 - **A volume** that carries a comic line on: the line and one of the database's series share their books (the
   majority rule of `docs/release-lists-design.md` §3), every shared book has the same number on both sides,
   the volume before it exists, and the record has a month that fits between its neighbours' (an older book is
   an earlier edition's: Black Jack's volume 18 of 1979 after a volume 17 of 2004). Of two books under one number the first published
-  is the volume.
+  is the volume. One of the shared books must have come out within two months of the day the line gives it: a
+  single pasted ISBN would otherwise hang another series on a one-volume line.
 - **An ISBN** for a volume of such a line that has none.
+
+**What is out stays.** A volume the last artifact carries under the same id and ISBN is made again as long as the
+file has the book on that line, whatever became of the volume before it, the dates or a second edition: an id is
+for good, and each volume rests on the one before it (one record without its month took 96 volumes along).
 
 No line and no work is made. The database holds thousands of series the catalogue lacks, most of them never
 published outside Japan; adding any is a separate decision, since an id can never be taken back.
@@ -49,5 +57,6 @@ Measured 2026-12-30 against the same volume's other editions: within 10% of the 
 ## 5. Reading the file
 
 Asked for every second week (`REFRESH_DAYS`), kept as a small text under `.cache/release-lists/` by the rules
-of `docs/release-lists-design.md` §5: an unusable answer leaves the kept copy in place with a warning, the
+of `docs/release-lists-design.md` §5: an unusable answer leaves the kept copy in place with a warning (usable:
+at least 150,000 books with pages, with a month, and with a series and a number, so a renamed field counts), the
 first build needs the network, `LISTS_OFFLINE=1` never asks.

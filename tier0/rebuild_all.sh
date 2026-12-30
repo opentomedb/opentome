@@ -47,8 +47,8 @@
 #                      fails a gate counts for nothing). Writes build/new-series.tsv, nothing into
 #                      the catalogue; a failure is a warning (tier0/new_series.py)
 #   3i. Media Arts     Japan's Media Arts Database (docs/madb-design.md): one monthly file, asked for every second week, for the
-#                      page counts of Japanese volumes and the volumes that carry a Japanese comic line on. No line, no
-#                      work, no day. Unreachable: the kept copy, a warning; LISTS_OFFLINE=1: only that (tier0/madb.py)
+#                      volumes that carry a Japanese comic line on and, at the end of 7b when the ISBNs are final, the page
+#                      counts of Japanese volumes. No line, no work, no day. Unreachable: the kept copy, a warning; LISTS_OFFLINE=1: only that (tier0/madb.py)
 #   4b. covers         ISBN-keyed cover URLs from the cached openBD /
 #                      Open Library responses -- zero requests
 #   4. enrichment      openBD (JP) / Open Library (EN, FR) / BnF (FR). The BnF record of a French volume's
@@ -252,7 +252,7 @@ touch build/sources-complete.marker        # every DNB / LoC / BnF set is enumer
 echo "== 3g. release lists (English print volumes) =="; python3 tier0/release_lists.py "$DB"
 rm -f build/new-series-waiting.json         # an earlier run's, never this build's
 echo "== 3h. new series (report only) =="; python3 tier0/new_series.py "$DB" || echo "::warning::stage 3h failed: this build judged no new series (it adds none either way)"
-echo "== 3i. Media Arts Database (Japanese page counts and volumes) =="; python3 tier0/madb.py "$DB"
+echo "== 3i. Media Arts Database (Japanese volumes) =="; python3 tier0/madb.py "$DB" "$ID_CARRY"
 echo "== 4. enrichment ==";        python3 tier1/enrich.py "$DB"
                                    # `both` already runs EN Open Library, FR Open Library
                                    # AND BnF. A second `olfr` line re-queried every French
@@ -278,6 +278,7 @@ echo "== 7. audit ==";             python3 tier2/audit.py "$DB"
 echo "== 7b. redirects ==";        python3 tier0/carried_ids.py redirect "$DB" "$ID_CARRY"
                                    python3 tier2/resolve.py "$DB" --dates   # 7b moved claims: a projected date never outranks a real on
                                    python3 tier2/sanity.py "$DB" build      # 6b again: the moved rows read the same rulese
+echo "== 7b2. Media Arts Database (Japanese page counts) =="; python3 tier0/madb.py "$DB" --pages   # by the ISBNs as they ship
 if [ "$DB" != "$FINAL" ]; then
   mv -f "$DB" "$FINAL"
   echo "   catalogue -> $FINAL"

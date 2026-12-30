@@ -1239,6 +1239,10 @@ def run_madb(path, catalogue):
     rule("Media Arts Database claims not licensed as schema/load.py says", len(bad), str(bad[:5]))
     bad = [u for *_, u, _, _ in rows if not re.fullmatch(r"https://mediaarts-db\.artmuseums\.go\.jp/id/M\d+", u or "")]
     rule("Media Arts Database claims not cited to a record of the database", len(bad), str(bad[:3]))
+    ships = dict(db.execute("SELECT tome_id, isbn13 FROM volumes")) if rows else {}
+    counted = dict(cat.execute("SELECT volume_id, isbn13 FROM madb_pages")) if rows else {}
+    bad = sorted(i for i, f, *_ in rows if f == "page_count" and i in ships and ships[i] != counted.get(i))
+    rule("Media Arts Database page counts on a volume that does not ship the counted book's ISBN", len(bad), str(bad[:3]))
     bad = sorted({v for _, f, v, *_ in rows if f == "release_date" and not re.fullmatch(r"\d{4}-\d\d", v)})
     rule("Media Arts Database dates finer than a month", len(bad), str(bad[:3]))
     bad = [r[0] for r in cat.execute("""
