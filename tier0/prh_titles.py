@@ -39,14 +39,19 @@ NOT_A_VOLUME = re.compile(r"\b(?:special|limited|exclusive|variant) edition\b|\b
 # the author line: "Written by A; Illustrated by B", "Written and illustrated by A. Translated by C.", "A; Art by B"
 _ROLE = (r"(?:written|writer|illustrat|stor(?:y|ies)|art\b|drawn|creat|supervis|manga\b|script|compos|adapt|based\b|original|"
          r"concept|character|cover|colou?r|letter|translat|edit|foreword|introduction|preface|afterword|photograph|graffiti|"
-         r"publish|contribut|organi[sz]|research|additional)[^;.,]*?\bby")
+         r"publish|contribut|organi[sz]|research|additional|produc)[^;.,]*?\bby")
 ROLE = re.compile(r"(?P<role>%s)\s+(?P<names>.+)" % _ROLE, re.I)
 ROLE_AHEAD = re.compile(r"\s*;\s*|(?:^|[.,]\s*|\s+(?:and|with)\s+)(?=%s\s)" % _ROLE, re.I)
 ROLE_WORDS = re.compile(r"(?:(?:cover|lettered|original|story|stories|art|script|concepts?|characters?|designs?|illustrations?|manga|written|"
-                        r"illustrated|created|drawn|and|with|by|&)\s*)+", re.I)
+                        r"illustrated|created|drawn|translated|edited|colou?red|and|with|by|&)\s*)+", re.I)
 # who did not make the work
 OTHER_ROLE = re.compile(r"cover|colou?r|letter|translat|edit|foreword|introduction|preface|afterword|photograph|graffiti|"
-                        r"publish|contribut|organi[sz]|research|additional", re.I)
+                        r"publish|contribut|organi[sz]|research|additional|produc", re.I)
+# "Written and illustrated: A. Translated: B" is "... by A. ... by B"; "A: creator, writer" is A, "C: translator" nobody
+ROLE_COLON = re.compile(r"\b((?:written|illustrated|created|drawn|translated|lettered|edited|colou?red|story|art|cover)"
+                        r"(?: (?:and|&) [a-z]+)?):\s+", re.I)
+_NOUN = r"(?:creator|writer|illustrator|artist|author|translator|editor|letterer|colou?rist|designer)"
+NAME_COLON = re.compile(r"([^:;]+):\s*(%s(?:(?:,\s*|\s+(?:and|&)\s+)%s)*)(?=[;.]|$)" % (_NOUN, _NOUN), re.I)
 
 
 def makers(line, sort=None):
@@ -54,7 +59,9 @@ def makers(line, sort=None):
     translator, a letterer or a cover artist. A line that names only such or only an artist leaves the writer to the
     sort field ("Cover art by C; Illustrated by B", sorted by "A"), which often holds a surname alone."""
     out, writer, before = [], False, ""
-    for part in ROLE_AHEAD.split(" ".join((line or "").split())):
+    line = ROLE_COLON.sub(r"\1 by ", " ".join((line or "").split()))
+    line = NAME_COLON.sub(lambda m: m.group(1) if re.search(r"(?i)creator|writer|illustrator|artist|author", m.group(2)) else "", line)
+    for part in ROLE_AHEAD.split(line):
         m = ROLE.fullmatch(part.strip(" .,"))
         if not m and ROLE_WORDS.fullmatch(part.strip()):
             before = part               # "Story and Art by A" comes apart at "Art by A"

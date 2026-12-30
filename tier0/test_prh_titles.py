@@ -70,6 +70,10 @@ for line, sort, want in (
         ("Cover art by Gil Marsh; Illustrated by Ben Vale; Translated by Cy Moor and Di Fell", "Ada Em Ber", ["Ben Vale", "Ada Em Ber"]),
         ("Ada Em Ber; Cover art and illustrations by Ben Vale; Translated by Cy Moor", "Ada Em Ber", ["Ada Em Ber", "Ben Vale"]),
         ("Written, drawn, and lettered by Ada Ember.", None, []),
+        ("Ada Ember: creator, writer, illustrator", "Ember", ["Ada Ember"]), ("Ada Ember: writer; Cy Moor: translator", "Ember", ["Ada Ember"]),
+        ("Written and illustrated: Ada Ember. Translated: Cy L. Moor, Di Fell", "Ember", ["Ada Ember"]),
+        ("Manga by Studio Vale. Produced by Ada Ember.", "Studio Vale", ["Studio Vale"]),
+        ("Ada Ember; translated and lettered by Studio Fen", "Ember", ["Ada Ember"]),
         ("Cover art by Gil Marsh", "Ada Em Ber", ["Ada Em Ber"]), ("Ada Ember", "Vale", ["Ada Ember"]),
         ("Ada Ember; Ada Ember", None, ["Ada Ember"]), ("", "Ember", ["Ember"]), (None, None, [])):
     eq("authors %r / %r" % (line, sort), P.facts(title(1, "Ember Vale 1", 1, author=line, sortByAuthor=sort))["authors"], want)

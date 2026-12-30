@@ -185,7 +185,7 @@ the answer as a third list: the same attaching, fates, day rule (§3, §4) and g
 language, kind, the names of the writers and artists, and the address of the title's public page. The names
 (`makers`) come from the service's author line without its translators, letterers and cover artists; where
 that line names only those, or only an artist, the writer is in the service's sort field. They are used to
-recognise a series, and are not exported. A copy kept before the names were read is asked for again. Everything else in the answer (descriptions,
+recognise a series (§10): not in the catalogue, only in the listing a build keeps beside it. A copy kept before the names were read is asked for again. Everything else in the answer (descriptions,
 prices, covers, links) is dropped as it is read and never reaches the cache. The key comes from the
 environment (`PRH_API_KEY`, a repository secret in CI), is never written anywhere, and no error message
 names the address it travels in; a redirect is refused, since the key would travel with it. Without a key
@@ -221,29 +221,39 @@ have it, no check finds it in the catalogue, and it has passed two weekly builds
 (`build/new-series.tsv`); creating the works and lines is the next step and needs the gates of
 `docs/krcn-design.md` §9 first.
 
+A series wrongly held costs a look; one wrongly passed becomes a second id for a work we have. So whatever
+could not be compared is held.
+
 **Two independent sources** are two of: the publisher's own page (LNRelease and mangarelease both read it,
 so together they are one), Penguin Random House as the distributor, and a record the Library of Congress
-made itself.
+made itself. A record it made before the book was out (CIP, ECIP) repeats what the publisher announced and
+is no second source; its names and titles are still compared.
 
 **Is it in the catalogue?** Every work is compared, the library works of stage 3f included (the German
-round's matcher leaves those out; without them 28 series counted as new that were not, 2026-12-29).
+round's matcher leaves those out).
 
-- By title, and by the original title where the library record gives one: `known`.
+- A book of it is on an English line, or a claim says so: `overlaps`.
+- By title, and by the original title where the library record gives one: `known`. A catalogue title of
+  eight letters or more that begins the new title holds it as well: `title_like` (a spin-off, the work's
+  novel, a box, a shirt).
 - By its makers: `author_known`. Most of these are another book by the same person, some are the same
-  series under another title (*GTO: The Early Years* is *Young GTO*), so they wait for a look. The original
-  title alone could not carry the check: the library has made records for few of these books.
-- A work without a recorded author gets its makers from its library records (stage 3f, `krcn:authors`) or
-  from Japan's book registry, whose record gives the name in kana. That left 83 of 732 such works without
-  one on 2026-12-29.
+  series under another title (*GTO: The Early Years* is *Young GTO*), so they wait for a look.
+- A work without a recorded author (1,076 on 2026-12-29) gets its makers from its library records (stage 3f,
+  `krcn:authors`) or from Japan's book registry, whose record gives the name in kana.
+- A series without a maker's name or a title that can be compared is `uncheckable` ("KENT" is too short,
+  "Various Artists" is nobody). In a build without the registry's answer or stage 3f's makers, nothing passes.
 
-Spellings are compared loosely (long vowels, accents, name order), because a match only sets a series
-aside. A series with neither an author nor an original title cannot be checked and stays out, and so does
-every series of a build in which the registry did not answer.
+Spellings are compared loosely (long vowels, accents, name order, several people run together), because a
+match only sets a series aside.
 
-**The waiting list** (`waiting.json` in the source cache) counts the weekly builds in which a series passed,
-at least six days apart, kept by book so that a new spelling or volume does not restart it. A build in which
-the series fails a check does. It is not in the published file, since a published work id can never be taken
-back. If the cache is lost, the series wait again.
+**The waiting list** (`waiting.json` in the source cache) counts the weekly builds in which a series passed.
+A build counts by the day its oldest source was read, so a build from kept copies adds nothing, two counted
+days are at least six apart, and only a build that passed every gate is counted. The list is kept by book: a
+new spelling changes nothing, a book that was not there before or a failed check starts the count again. It is
+not in the published file, since a published work id can never be taken back. If the cache is lost, the series
+wait again.
 
-Known limits: a person who signs differently in Japan and in English is not recognised; the comic and the
-novel of one story are two entries here and must become one work.
+Known limits: a person who signs differently in Japan and in English is not recognised, nor is a work whose
+makers no source names; the comic and the novel of one story are two entries here and must become one work.
+On 2026-12-29 a review found 169 of the first 499 passes wrong or unproven, 330 were left. The first list
+is read entry by entry before anything is added.

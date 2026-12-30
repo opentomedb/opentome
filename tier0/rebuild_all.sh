@@ -43,7 +43,8 @@
 #                      LISTS_OFFLINE=1: the kept copy only (tier0/release_lists.py)
 #   3h. new series     Report only (docs/release-lists-design.md §10): the series 3g's sources have and the catalogue
 #                      lacks, judged against every work (title, original title, makers), and the waiting list of
-#                      those that pass (.cache/release-lists/waiting.json). Writes build/new-series.tsv, nothing into
+#                      those that pass (.cache/release-lists/waiting.json; updated after 8d, so a build that
+#                      fails a gate counts for nothing). Writes build/new-series.tsv, nothing into
 #                      the catalogue; a failure is a warning (tier0/new_series.py)
 #   4b. covers         ISBN-keyed cover URLs from the cached openBD /
 #                      Open Library responses -- zero requests
@@ -245,6 +246,7 @@ echo "== 3e. dnb (German market) =="; python3 tier0/build_dnb.py "$DB" "$ID_CARR
 echo "== 3f. krcn (Korean / Chinese editions) =="; python3 tier0/build_krcn.py "$DB" "$ID_CARRY"
 touch build/sources-complete.marker        # every DNB / LoC / BnF set is enumerated and cached whole: CI may save .cache
 echo "== 3g. release lists (English print volumes) =="; python3 tier0/release_lists.py "$DB"
+rm -f build/new-series-waiting.json         # an earlier run's, never this build's
 echo "== 3h. new series (report only) =="; python3 tier0/new_series.py "$DB" || echo "::warning::stage 3h failed: this build judged no new series (it adds none either way)"
 echo "== 4. enrichment ==";        python3 tier1/enrich.py "$DB"
                                    # `both` already runs EN Open Library, FR Open Library
@@ -312,6 +314,8 @@ LIBRARY_FIXTURE="${LIBRARY_FIXTURE:-export/fixtures/library.json}"
 python3 export/measure_library.py "$ART.new" "$LIBRARY_FIXTURE" --catalogue="$FINAL" --carry="$ID_CARRY" --private-log=build/measure-library.log | tee build/measure.log
 mv -f "$ART.new" "$ART"
 echo "   artifact -> $ART"
+# every gate passed: this build counts for the series that wait (3h)
+python3 tier0/new_series.py --passed || echo "::warning::the waiting list of new series was not updated"
 
 # Explicit terminal marker. `set -e` aborts on failure, but a caller that pipes
 # this to `tail` sees the pipeline's exit code, not the script's -- a stage
