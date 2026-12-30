@@ -96,7 +96,7 @@ eq("origins: nothing folded here", (rep["merges"], rep["kept"], rep["differ"]), 
 eq("origins: the JP-origin work's line is listed as guarded, for review",
    rep["guarded"], [(rl("en:Isekai", "DE", "Isekai"), "manhwa")])
 eq("a second run changes nothing (idempotent)", CM.apply(db),
-   {"flips": [], "merges": [], "kept": [], "differ": [], "guarded": [(rl("en:Isekai", "DE", "Isekai"), "manhwa")]})
+   {"listed": [], "flips": [], "merges": [], "kept": [], "differ": [], "guarded": [(rl("en:Isekai", "DE", "Isekai"), "manhwa")]})
 db.close()
 
 # ---- the Recast shape: the flip makes two ko lines one; the duplicate folds and 7b redirects it ----
@@ -191,6 +191,70 @@ eq("... E3 sees no origin change", TA.carried_orig_changes(sl_art, sl_c), [])
 eq("... E1: no ko line loses is_main or its aliases", TA.carried_regressions(sl_art, sl_c), [])
 sl_art.close()
 sl_c.close()
+
+# ---- the novel's books listed again as a comic (typ.null, 2026-12-28): Solo Leveling's ko 'manga' line ------
+# The French and German articles list the Korean original by ISBN with no medium, so it loaded as 'manga': 14 of its
+# 16 books are the ko novel's and two (from the German table) the ko comic's. It has no book of its own.
+NV = "en:Listed Novel"
+comic, prose = vols(90, 4), vols(91, 3)
+nv_lines = [("KR", "manhwa", "Listed Novel", comic), ("KR", "novel", "Listed Novel (Web novel)", prose),
+            ("KR", "manga", "Listed Novel", prose + comic[3:]), ("DE", "manga", "Listed Novel", vols(92, 3)),
+            ("FR", "novel", "Listed Novel", vols(93, 2))]
+nv_works = [(NV, "Listed Novel", nv_lines)]
+nv_carry = artifact(catalogue("novel1", nv_works))
+nv_after = catalogue("novel2", nv_works)
+nv_dup, nv_prose, nv_comic = rl(NV, "KR", "Listed Novel"), rl(NV, "KR", "Listed Novel (Web novel)", "novel"), rl(NV, "KR", "Listed Novel", "manhwa")
+db = sqlite3.connect(nv_after)
+rep = CM.apply(db)
+eq("a 'manga' line whose every book is the novel's or the comic's folds into the novel line",
+   rep.get("listed"), [(nv_dup, nv_prose, 4)])
+eq("... the ko lines left are the comic and the novel, each with its own books",
+   sorted(db.execute("""SELECT rl.id, COUNT(*) FROM release_line rl JOIN volume v ON v.release_line_id=rl.id
+                        WHERE rl.market='KR' GROUP BY 1""")), sorted([(nv_comic, 4), (nv_prose, 3)]))
+eq("... no pair of editions is left to hold the work back: the DE line is manhwa",
+   (rep["differ"], medium_of(db, rl(NV, "DE", "Listed Novel"))), ([], "manhwa"))
+eq("... and the comic's DE line is not pinned to the novel",
+   db.execute("SELECT COUNT(*) FROM claim WHERE field='origin_line' AND entity_id=?", (rl(NV, "DE", "Listed Novel"),)).fetchone()[0], 0)
+red = K.redirects(db, nv_carry, excluded=set())
+to = lambda old: (db.execute("SELECT new_id FROM id_redirect WHERE old_id=?", (old,)).fetchone() or [None])[0]
+eq("... 7b sends the line's id to the novel, its volume 1 to the novel's and its volume 4 to the comic's",
+   (to(nv_dup), to(_id("v_", nv_dup, "1")), to(_id("v_", nv_dup, "4")), red["orphans"]),
+   (nv_prose, _id("v_", nv_prose, "1"), _id("v_", nv_comic, "4"), []))
+db.close()
+nv_art = artifact(nv_after, nv_carry)
+TA.FAILS[:] = []
+TA.run_ids(nv_art, nv_carry)
+eq("... the carried-id gate passes", list(TA.FAILS), [])
+A = sqlite3.connect(nv_art)
+eq("... the DE comic's origin is the ko comic and the FR novel's the ko novel",
+   [orig(A, t) for t in (rl(NV, "DE", "Listed Novel"), rl(NV, "FR", "Listed Novel", "novel"))], [(nv_comic,), (nv_prose,)])
+A.close()
+
+
+def listed(name, lines, setup=None):
+    """The `listed` rows of one work's 4b2, and whether its KR 'manga' line is still there."""
+    db = sqlite3.connect(catalogue(name, [("en:" + name, name, lines)]))
+    if setup:
+        setup(db)
+    rep = CM.apply(db)
+    left = db.execute("SELECT COUNT(*) FROM release_line WHERE id=?", (rl("en:" + name, "KR", name),)).fetchone()[0]
+    db.close()
+    return rep.get("listed"), left
+
+
+eq("a line with one book of its own is an edition: left alone",
+   listed("own book", [("KR", "novel", "own book N", prose), ("KR", "manga", "own book", prose + vols(94, 1, first=9))]), ([], 1))
+eq("... so is a line with a volume that has no ISBN",
+   listed("no isbn", [("KR", "novel", "no isbn N", prose), ("KR", "manga", "no isbn", prose + [("9", None, "2011-02-03")])]), ([], 1))
+eq("a line most of whose books are the comic's is not the novel",
+   listed("mostly comic", [("KR", "novel", "mostly comic N", prose[:1]), ("KR", "manhwa", "mostly comic C", comic),
+                           ("KR", "manga", "mostly comic", prose[:1] + comic[1:])]), ([], 1))
+eq("the novel's books under another market's line prove nothing",
+   listed("other market", [("JP", "novel", "other market N", prose), ("KR", "manga", "other market", prose)]), ([], 1))
+eq("a line a KR/CN library row targets is left to the library round",
+   listed("library", [("KR", "novel", "library N", prose), ("KR", "manga", "library", prose)],
+          lambda db: (db.execute("CREATE TABLE krcn_line (key TEXT PRIMARY KEY, rl_id TEXT, target TEXT)"),
+                      db.execute("INSERT INTO krcn_line VALUES('bnf:x', NULL, ?)", (rl("en:library", "KR", "library"),)))), ([], 1))
 
 # ---- a line a corrections/lines.json entry names is never folded away ----------------------------------
 CR = "en:Corrected"

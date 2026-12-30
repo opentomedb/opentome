@@ -1655,6 +1655,10 @@ ALIAS_LOSS_OK.update({
 # Edition marker (dnb_marc.EDITION), build_dnb.join_published_names and the lines.json link_work for the regular set
 # record give the work one 31-volume regular main line under its published id and the reissue its vol 6.
 MAIN_LOSS_OK = {
+    # Solo Leveling (2026-12-30, reported by typ.null; tier0/comic_medium.py `listed`): the German comic reads manhwa now
+    # that its work's second Korean "comic" is known to be the web novel, so the sequel stops being the main German manhwa
+    # line -- it had been the only one of that medium -- and the work's bare titles go to the series itself
+    "rl_0d5369548353": "Solo Leveling. Ragnarok (DE): the sequel; the main German manhwa line is Solo Leveling (rl_a6fdb4d1904a)",
     # DNB channel 4 (dnb_enumerate.fetch_children, 2026-12-01) completes an older German edition the two search channels
     # missed most of; it becomes the larger line and takes the main slot (the work aliases follow it)
     "rl_86b9ecb13592": "an older German edition of the work completed by DNB channel 4 (2 -> 19 volumes) takes main",
@@ -1787,6 +1791,10 @@ ORIG_CHANGE_OK.update({
     (t, "rl_3a37ac5a7ba4", None): "a German Sailor Moon artbook set retagged artbook (corrections/lines.json, 2026-12-27): "
                                   "it leaves the manga group, whose Japanese main line was its origin"
     for t in ("rl_a7008996bb59", "rl_efd757dd72e9")})
+ORIG_CHANGE_OK[("rl_a6fdb4d1904a", "rl_9ac62e07c593", "rl_9d87de331336")] = (
+    "Solo Leveling (DE), the comic (typ.null, 2026-12-28): its origin was the Korean web novel's book list, loaded a second "
+    "time as a comic; that line folds into the novel (tier0/comic_medium.py `listed`) and the German edition takes the "
+    "Korean manhwa line, as the English and French ones do")
 # E2: a bare language name is never an alias or a title (a LoC 880 kept its 240 $l: "멸망 이후의 세계. English",
 # whose normalize() is 'english'). English, French and German forms.
 LANG_NAMES = ("english", "korean", "chinese", "japanese", "french", "german",

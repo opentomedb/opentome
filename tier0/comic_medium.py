@@ -25,10 +25,17 @@ compares an absorbed work's re-keyed lines, never two lines the carry both has. 
 reported: a line a library owns (a dnb_line or krcn_line row points at it: the 8d reload gates compare
 those ids) or a corrections/lines.json entry names (`kept`), and a pair whose volumes disagree -- a
 number both lines have under different ISBNs, which merge_line would drop from the folded line
-(`differ`: Solo Leveling's two ko lines, 13 of 15 ISBNs different, are two editions). A work with a
+(`differ`: two editions). A work with a
 `differ` pair is left exactly as before the round (controller ruling, fix F1): none of its lines is
 retagged and no origin_line pin is written -- retagged, both lines would carry one name and one medium,
 the retagged line took main and the work aliases, and every licensed line's origin moved. Round C.
+
+First of all (2026-12-30, reported by typ.null) a 'manga' line that is the NOVEL listed again goes: the French and
+German articles give the Korean original by ISBN with no medium, so Solo Leveling's ko web novel loaded a second time
+as a comic, and the pair above took it for an edition of the comic (13 of 15 ISBNs different). A KR/CN/TW 'manga'
+line with no book of its own -- every volume's ISBN is on another line of the same work and market, most of them on
+one prose line -- folds into that prose line, each volume into the volume that has its ISBN (`listed`; 7b redirects
+the ids the same way). A library's or a corrected line is left alone.
 
 After 3f (a library line merged into a Wikipedia line flips with it) and the enrichment (4c's
 reason: a line dropped earlier shifts openBD's batch cache); before 4c and 5b, so a
@@ -40,10 +47,11 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "export"))
 from to_mangarr import origin_markets, normalize          # noqa: E402
-from carried_ids import merge_line, _table                  # noqa: E402
+from carried_ids import drop_volume, merge_line, _table     # noqa: E402
 import corrections as CORR                                  # noqa: E402  (tier2, on carried_ids' path)
 
 TARGET = {"KR": "manhwa", "CN": "manhua", "TW": "manhua"}
+PROSE = ("novel", "light_novel")
 
 
 def _names(db):
@@ -68,6 +76,46 @@ def _corrected_lines():
             out.add(e["origin_line"])
         if e.get("join_into"):                  # a join's survivor (2026-12-02): 5b folds the fragment into it
             out.add(e["join_into"])
+    return out
+
+
+def _owned(db):
+    """Line ids a library round or a hand correction decides: never folded here."""
+    out = _corrected_lines()
+    if _table(db, "dnb_line"):
+        out |= {r for (r,) in db.execute("SELECT rl_id FROM dnb_line WHERE rl_id IS NOT NULL")}
+    if _table(db, "krcn_line"):
+        out |= {r for row in db.execute("SELECT rl_id, target FROM krcn_line") for r in row if r}
+    return out
+
+
+def listed_prose(db):
+    """-> [(line, prose line, {volume: the volume of another line with its ISBN})] of the KR/CN/TW 'manga' lines that
+    are the work's novel listed again: no book of their own, most of their books one prose line's."""
+    owned, out = _owned(db), []
+    at = collections.defaultdict(list)          # (work, market, isbn) -> [(line, medium, volume)]
+    vols = collections.defaultdict(list)        # 'manga' line -> [(volume, isbn)]
+    where = {}
+    for rid, wid, market, medium, vid, isbn in db.execute(
+            """SELECT rl.id, rl.work_id, rl.market, rl.medium, v.id, v.isbn13 FROM release_line rl
+               JOIN volume v ON v.release_line_id=rl.id WHERE rl.market IN ('KR','CN','TW') ORDER BY rl.id, v.id"""):
+        if isbn:
+            at[(wid, market, isbn)].append((rid, medium, vid))
+        if medium == "manga":
+            vols[rid].append((vid, isbn))
+            where[rid] = (wid, market)
+    for rid, books in sorted(vols.items()):
+        others = [[t for t in at[where[rid] + (isbn,)] if t[0] != rid] if isbn else [] for _, isbn in books]
+        if rid in owned or not all(others):
+            continue
+        votes = collections.Counter(p for ts in others for p in {t[0] for t in ts if t[1] in PROSE})
+        if not votes:
+            continue
+        prose, n = min(votes.items(), key=lambda kv: (-kv[1], kv[0]))
+        if n < 2 or 2 * n <= len(books):
+            continue
+        out.append((rid, prose, {vid: min(ts, key=lambda t: (t[0] != prose, t[0], t[2]))[2]
+                                 for (vid, _), ts in zip(books, others)}))
     return out
 
 
@@ -102,11 +150,7 @@ def plan(db):
             guarded.append((rid, TARGET[origin_of[(wid, "manga")]]))
         else:
             flips[rid] = TARGET[origin_of[(wid, "manga")]]
-    owned = _corrected_lines()
-    if _table(db, "dnb_line"):
-        owned |= {r for (r,) in db.execute("SELECT rl_id FROM dnb_line WHERE rl_id IS NOT NULL")}
-    if _table(db, "krcn_line"):
-        owned |= {r for row in db.execute("SELECT rl_id, target FROM krcn_line") for r in row if r}
+    owned = _owned(db)
     work_of = {rid: wid for rid, wid, _, _ in lines}
 
     def pair(flips):
@@ -139,19 +183,27 @@ def plan(db):
 
 
 def apply(db):
-    """Stage 4b2. -> {"flips": [(line, medium)], "merges": [(folded, survivor, moved, dropped)],
+    """Stage 4b2. -> {"listed": [(folded line, prose line, volumes)], "flips": [(line, medium)], "merges": [(folded, survivor, moved, dropped)],
     "kept": [(owned line, survivor)], "differ": [(line, survivor, n)], "guarded": [(line, medium)]}, also
     written to meta 'comic_medium' (merged into a stored report: each list a de-duplicated union, so a re-run
     keeps what the first run did)."""
-    flips, merges, kept, differ, guarded = plan(db)
     c = db.cursor()
+    listed = []
+    for rid, prose, twin in listed_prose(db):
+        for vid, keep_vid in sorted(twin.items()):
+            drop_volume(c, vid, keep_vid)
+        # it is the prose line: under its medium, or merge_line would pin the comic's licensed lines to the novel
+        c.execute("UPDATE release_line SET medium=(SELECT medium FROM release_line WHERE id=?) WHERE id=?", (prose, rid))
+        merge_line(c, rid, prose)
+        listed.append((rid, prose, len(twin)))
+    flips, merges, kept, differ, guarded = plan(db)
     for rid, medium in sorted(flips.items()):
         c.execute("UPDATE release_line SET medium=? WHERE id=?", (medium, rid))
     done = []
     for dup, keep in merges:
         moved, dropped = merge_line(c, dup, keep)
         done.append((dup, keep, moved, dropped))
-    rep = {"flips": sorted(flips.items()), "merges": done, "kept": kept, "differ": differ, "guarded": guarded}
+    rep = {"listed": listed, "flips": sorted(flips.items()), "merges": done, "kept": kept, "differ": differ, "guarded": guarded}
     stored = {}                         # a re-run past 4b2 (KEEP_DB=1) finds nothing left to do: keep the earlier report
     row = c.execute("SELECT value FROM meta WHERE key='comic_medium'").fetchone()
     if row:
@@ -176,6 +228,8 @@ def main(argv):
     if len(argv) < 2:
         raise SystemExit(__doc__)
     rep = apply(sqlite3.connect(argv[1], timeout=60))
+    for rid, prose, n in rep["listed"]:
+        print("    folded %s into %s: the novel's books listed as a comic (%d volumes, none its own; 7b redirects it)" % (rid, prose, n))
     by = collections.Counter(m for _, m in rep["flips"])
     print("  'manga' lines of Korean / Chinese works retagged in place: %d (%s)" % (
         len(rep["flips"]), ", ".join("%s %d" % kv for kv in sorted(by.items())) or "none"))
