@@ -325,6 +325,9 @@ def run():
     eq("meta.source and the attribution name both release lists and the title data service",
        ("LNRelease, mangarelease, Penguin Random House" in (FIX_META.get("source") or ""),
         "Penguin Random House (title data service" in (FIX_META.get("attribution") or "")), (True, True))
+    eq("... and the Media Arts Database, whose terms ask to say that its data was edited",
+       ("Media Arts Database" in (FIX_META.get("source") or ""),
+        "Media Arts Database, National Center for Art Research, Japan (CC BY 4.0; edited" in (FIX_META.get("attribution") or "")), (True, True))
 
     # ---- romanised titles of library-born works stay (2026-11-06) ---------------------------
     rc = fixture_roman_continuity()

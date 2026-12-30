@@ -31,7 +31,8 @@ commercial use, verified against their terms:
 `robots.txt`/ToS), Wikipedia **facts only** — never prose or summaries. LNRelease and
 mangarelease (MIT release lists): only the rows they read on a publisher's own site, for the sites in
 `docs/release-lists-design.md` §2 — never their store, distributor or aggregator rows. Penguin Random House's title
-data service (key in `PRH_API_KEY`, optional): plain facts only, never a description, cover or price (§9).
+data service (key in `PRH_API_KEY`, optional): plain facts only, never a description, cover or price (§9). Japan's Media
+Arts Database (CC BY): page counts, volumes and ISBNs of Japanese manga, never a day (`docs/madb-design.md`).
 
 Every claim MUST carry a `licence`. Per-field provenance is cheap now and unrecoverable
 later; without it the commercial subset can never be reconstructed.

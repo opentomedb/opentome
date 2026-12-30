@@ -64,6 +64,10 @@ LICENCE = {
     # 2026-11-09, read 2026-12-29) give no right to pass on descriptions, covers or promotional material and say
     # nothing of facts: kept out of the commercially clean subset until that is looked at (docs/legal-position.md).
     "prh":         "noncommercial",
+    # Japan's Media Arts Database (tier0/madb.py): its terms allow use under CC BY 4.0 (read 2026-12-29). The records it
+    # takes from the National Diet Library's own catalogue are CC BY as well, by that library's table of providers
+    # (read 2026-12-30); records it holds for anybody else are never read. Credit in meta.attribution.
+    "madb":        "open",
     # Our own derived flags (isbn_collision etc.).
     "opentome":    "open",
     # corrections/*.json: a value a person read off the cited publisher page or

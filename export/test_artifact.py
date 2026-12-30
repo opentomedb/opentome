@@ -94,7 +94,7 @@ def orig_mismatches(db):
         ORDER BY 1""" % (fam, fam))]
 
 
-VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "lnrelease", "mangarelease", "prh",
+VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "lnrelease", "mangarelease", "prh", "madb",
                        "derived")
 
 
@@ -1220,6 +1220,36 @@ def run_release_lists(path, catalogue):
     rule("meta.attribution does not name a release list the catalogue carries", len(bad), str(bad))
 
 
+MADB_FIELDS = ("page_count", "isbn13", "release_date", "volume_number")
+
+
+def run_madb(path, catalogue):
+    """The Media Arts Database's rule (docs/madb-design.md; stage 3i, tier0/madb.py), catalogue-side like the release
+    lists': its claims are on volumes of Japanese lines, in the fields above, under its licence, cited to its own
+    record, a date to the month at most; it stands behind no line alone; the artifact credits it."""
+    db, cat = sqlite3.connect(path), sqlite3.connect(catalogue)
+    rows = cat.execute("""SELECT c.entity_id, c.field, c.value, c.source_url, c.licence,
+                                 (SELECT rl.market FROM volume v JOIN release_line rl ON rl.id=v.release_line_id
+                                  WHERE c.entity='volume' AND v.id=c.entity_id) FROM claim c WHERE lower(c.source)='madb'""").fetchall()
+    bad = sorted({i for i, *_, market in rows if market != "JP"})
+    rule("Media Arts Database claims on an entity that is not a volume of a Japanese line", len(bad), str(bad[:3]))
+    bad = sorted({f for _, f, *_ in rows if f not in MADB_FIELDS})
+    rule("Media Arts Database claims outside the field allowlist", len(bad), str(bad[:5]))
+    bad = sorted({l for *_, l, _ in rows if l != "open"})
+    rule("Media Arts Database claims not licensed as schema/load.py says", len(bad), str(bad[:5]))
+    bad = [u for *_, u, _, _ in rows if not re.fullmatch(r"https://mediaarts-db\.artmuseums\.go\.jp/id/M\d+", u or "")]
+    rule("Media Arts Database claims not cited to a record of the database", len(bad), str(bad[:3]))
+    bad = sorted({v for _, f, v, *_ in rows if f == "release_date" and not re.fullmatch(r"\d{4}-\d\d", v)})
+    rule("Media Arts Database dates finer than a month", len(bad), str(bad[:3]))
+    bad = [r[0] for r in cat.execute("""
+        SELECT v.release_line_id FROM volume v LEFT JOIN claim c ON c.entity='volume' AND c.entity_id=v.id
+               AND c.field='volume_number' AND lower(c.source)='madb'
+        GROUP BY v.release_line_id HAVING COUNT(*)=COUNT(c.entity_id) ORDER BY 1""")]
+    rule("Japanese lines no source but the Media Arts Database stands behind", len(bad), str(bad[:5]))
+    attr = (db.execute("SELECT value FROM meta WHERE key='attribution'").fetchone() or [""])[0]
+    rule("meta.attribution does not name the Media Arts Database", int(bool(rows) and "Media Arts Database" not in attr))
+
+
 def read_lift_input(path):
     """export/fixtures/krcn_lift_input.tsv -> (every line key of the held clusters, {dropped key: reason}).
     '#' lines are comments, except '# dropped', which starts the dropped section; each section is a header
@@ -2037,6 +2067,8 @@ if __name__ == "__main__":
         run_krcn(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None)
         print("\n  -- release lists (whose page, which fields, which licence) --")
         run_release_lists(sys.argv[1], sys.argv[2])
+        print("\n  -- Media Arts Database (which volumes, which fields, months only) --")
+        run_madb(sys.argv[1], sys.argv[2])
     if len(sys.argv) > 3 and sys.argv[3] and os.path.exists(sys.argv[3]):
         print("\n  -- ids, carried artifact %s --" % sys.argv[3])
         run_ids(sys.argv[1], sys.argv[3])

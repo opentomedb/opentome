@@ -79,7 +79,7 @@ SOURCE_LEGEND = (
     "national library records; <strong>publisher</strong> is the publisher's own page; <strong>openbd</strong> and "
     "<strong>openlibrary</strong> are those open databases; <strong>wikipedia</strong> is a Wikipedia article, "
     "including its citations of publisher pages; <strong>lnrelease</strong> and "
-    "<strong>mangarelease</strong> are release lists, where they read the publisher's own page; <strong>prh</strong> is Penguin Random House's title data service; <strong>derived</strong> means no source we read gives the value "
+    "<strong>mangarelease</strong> are release lists, where they read the publisher's own page; <strong>prh</strong> is Penguin Random House's title data service; <strong>madb</strong> is Japan's Media Arts Database; <strong>derived</strong> means no source we read gives the value "
     "exactly as shown, such as a day where the source we read gives only the month. Where several sources agree, "
     "the strongest is named.")
 

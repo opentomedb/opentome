@@ -46,6 +46,9 @@
 #                      those that pass (.cache/release-lists/waiting.json; updated after 8d, so a build that
 #                      fails a gate counts for nothing). Writes build/new-series.tsv, nothing into
 #                      the catalogue; a failure is a warning (tier0/new_series.py)
+#   3i. Media Arts     Japan's Media Arts Database (docs/madb-design.md): one monthly file, asked for every second week, for the
+#                      page counts of Japanese volumes and the volumes that carry a Japanese comic line on. No line, no
+#                      work, no day. Unreachable: the kept copy, a warning; LISTS_OFFLINE=1: only that (tier0/madb.py)
 #   4b. covers         ISBN-keyed cover URLs from the cached openBD /
 #                      Open Library responses -- zero requests
 #   4. enrichment      openBD (JP) / Open Library (EN, FR) / BnF (FR). The BnF record of a French volume's
@@ -222,6 +225,7 @@ suite krcn        tier0/test_krcn.py
 suite "release lists" tier0/test_release_lists.py
 suite "title data service" tier0/test_prh_titles.py
 suite "new series" tier0/test_new_series.py
+suite "Media Arts Database" tier0/test_madb.py
 suite "round C merge" tier0/test_round_c_merge.py
 suite "cross-work duplicates" tier0/test_cross_work.py
 suite "work identity" tier0/test_work_identity.py
@@ -248,6 +252,7 @@ touch build/sources-complete.marker        # every DNB / LoC / BnF set is enumer
 echo "== 3g. release lists (English print volumes) =="; python3 tier0/release_lists.py "$DB"
 rm -f build/new-series-waiting.json         # an earlier run's, never this build's
 echo "== 3h. new series (report only) =="; python3 tier0/new_series.py "$DB" || echo "::warning::stage 3h failed: this build judged no new series (it adds none either way)"
+echo "== 3i. Media Arts Database (Japanese page counts and volumes) =="; python3 tier0/madb.py "$DB"
 echo "== 4. enrichment ==";        python3 tier1/enrich.py "$DB"
                                    # `both` already runs EN Open Library, FR Open Library
                                    # AND BnF. A second `olfr` line re-queried every French

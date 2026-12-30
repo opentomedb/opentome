@@ -384,7 +384,7 @@ CREATE TABLE IF NOT EXISTS volumes (
     -- 2026-12-06 (additive): the strongest source we READ that carries the shipped date / ISBN
     -- (export/value_sources.py): correction | dnb | bnf | loc | publisher | openbd | openlibrary | wikipedia |
     -- lnrelease / mangarelease / prh (2026-12-29, the release lists and Penguin Random House's title data service: only where no other source read carries the value) |
-    -- derived (no single claim gave the value); NULL when the value is NULL
+    -- madb (2026-12-30, the Media Arts Database, Japanese volumes) | derived (no single claim gave the value); NULL when the value is NULL
     release_date_source TEXT, isbn13_source TEXT,
     UNIQUE (gcd_series_id, volume_number));
 CREATE TABLE IF NOT EXISTS series_alias (
@@ -733,7 +733,7 @@ def export(src_path, out_path, carry_ids_from=None):
             if new_id not in mapping and old_id in mapping:
                 mapping[new_id] = mapping[old_id]
 
-    # resolved page counts (BnF / DNB / LoC / Penguin Random House / a correction) -- tier0 never fills volume.page_count. The
+    # resolved page counts (BnF / DNB / LoC / Penguin Random House / the Media Arts Database / a correction) -- tier0 never fills volume.page_count. The
     # corrections round (2026-11-23, the maintainer's call): a count Open Library ALONE gave is not exported.
     # TypNull checked 12 English volumes across VIZ, Ize Press and Seven Seas and all 12 were wrong (One Piece
     # vol 27: 147 for 192 -- the library pagination "147, [38] p."); against BnF on 762 French ISBNs Open
@@ -1668,7 +1668,7 @@ def export(src_path, out_path, carry_ids_from=None):
         ("generator", "opentome"),
         ("generated_at", NOW),
         ("source", "OpenTome — reconciled from Wikipedia, openBD, Open Library, BnF, DNB, Library of Congress, "
-                   "LNRelease, mangarelease, Penguin Random House"),
+                   "LNRelease, mangarelease, Penguin Random House, Media Arts Database"),
         # BnF's Etalab licence and openBD's terms both REQUIRE retained attribution; DNB's
         # CC0 does not, but naming it is accurate. Names only the sources the pipeline
         # actually reads; LICENSE-DATA.md carries this string byte-for-byte -- change both
@@ -1679,7 +1679,9 @@ def export(src_path, out_path, carry_ids_from=None):
                         "Deutsche Nationalbibliothek (CC0); Library of Congress (US government work; LoC-created "
                         "records only); LNRelease and mangarelease (MIT licence, Copyright (c) 2023 LNRelease; release "
                         "days and ISBNs they read on the publishers' own pages); Penguin Random House (title data service: "
-                        "on-sale days, ISBNs and page counts); openBD; Open Library / Internet Archive; "
+                        "on-sale days, ISBNs and page counts); Media Arts Database, National Center for Art Research, "
+                        "Japan (CC BY 4.0; edited: page counts, volumes and ISBNs of Japanese manga, some from National "
+                        "Diet Library records, CC BY 4.0); openBD; Open Library / Internet Archive; "
                         "Wikipedia contributors (facts only). Cover art is not included."),
         ("licence", "Free/non-commercial use. openBD and Open Library terms are non-commercial; "
                     "see docs/legal-position.md before any paid use."),

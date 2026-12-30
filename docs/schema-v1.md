@@ -327,14 +327,15 @@ rows win on a clash), so a date or ISBN only the twin's article carried survives
 
 `volumes.page_count`: a count Open Library alone gave is not exported (TypNull's 12 of 12 wrong English volumes;
 Open Library exact for 14% of 762 French ISBNs against BnF). BnF, DNB, LoC and corrections stay; since 2026-12-29 also
-Penguin Random House's title data service (`prh`), the first broad source of them for English volumes.
+Penguin Random House's title data service (`prh`), the first broad source of them for English volumes,
+and since 2026-12-30 the Media Arts Database (`madb`), the first for Japanese ones.
 
 ## 2026-12-06 — `volumes.release_date_source`, `volumes.isbn13_source` (where each shipped value was read)
 
 Two additive artifact columns (Mangarr names the columns it selects, so it ignores them). Each names the strongest
 source we READ that carries the shipped value (`export/value_sources.py`, filled at the end of stage 8): `correction`,
 `dnb`, `bnf`, `loc`, `publisher`, `openbd`, `openlibrary`, `wikipedia`, `lnrelease`, `mangarelease`, `prh` (the last
-three since 2026-12-29), or `derived` when no single claim gave the
+three since 2026-12-29), `madb` (since 2026-12-30), or `derived` when no single claim gave the
 value (a day no source carries: 8 in the 12-04 data). A planned month (`release_date_type` `projected`) names the
 source that announced it (DNB MARC 263, LoC), read from its `projected_date` claim. It is not the resolver's winner: a `publisher` claim
 read from a Wikipedia article is Wikipedia's citation of a page we never fetched, so it reads `wikipedia`. NULL

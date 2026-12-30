@@ -30,6 +30,7 @@ CC BY-NC 4.0 plus the strictest terms of any source in it. Those terms, per sour
 | Wikipedia | facts only | we extract facts (dates, ISBNs, counts), never prose; CC BY-SA does not attach to facts |
 | LNRelease (github.com/LNRelease/lnrelease.github.io) and mangarelease (github.com/mangarelease/mangarelease.github.io) | MIT (the repository, its data files included) | English print volumes: ISBN, release day and volume number — only the rows a list read on the publisher's own page, and only for publishers whose site terms were read (`docs/release-lists-design.md`). Rows it took from a store, a distributor or an aggregator are never read. The notice its licence asks for is below |
 | Penguin Random House title data service (developer.penguinrandomhouse.com) | The service's terms (effective 2026-11-09), read 2026-12-29: no right to pass on descriptions, covers or promotional material; nothing said of facts | English print volumes it distributes (Kodansha, Seven Seas, Square Enix, Tokyopop and others): ISBN, on-sale day, volume number, page count. Plain facts only; never a description, cover, price or link to one (`docs/release-lists-design.md` §9). Kept out of the commercially clean subset. |
+| Media Arts Database, National Center for Art Research, Japan (mediaarts-db.artmuseums.go.jp) | CC BY 4.0, by its terms (read 2026-12-29); its records from the National Diet Library's own catalogue: CC BY 4.0 as well (read 2026-12-30) | Japanese manga: page counts, volumes and ISBNs. Edited: selected, matched by ISBN, counts far from their line's left out (`docs/madb-design.md`). Its dates are used to the month, and only for volumes it adds. |
 | openBD | purpose-limited | granted for "book promotion and introduction"; the data must not be altered |
 | Open Library / Internet Archive | non-commercial, research | access is for scholarship and research; use certified non-commercial |
 
@@ -50,7 +51,7 @@ provenance) is possible and is a separate, later decision.
 
 Ship this with any copy of the data (it is `meta.attribution` in the artifact):
 
-> Bibliographic data: Bibliotheque nationale de France (Licence Ouverte/Open Licence); Deutsche Nationalbibliothek (CC0); Library of Congress (US government work; LoC-created records only); LNRelease and mangarelease (MIT licence, Copyright (c) 2023 LNRelease; release days and ISBNs they read on the publishers' own pages); Penguin Random House (title data service: on-sale days, ISBNs and page counts); openBD; Open Library / Internet Archive; Wikipedia contributors (facts only). Cover art is not included.
+> Bibliographic data: Bibliotheque nationale de France (Licence Ouverte/Open Licence); Deutsche Nationalbibliothek (CC0); Library of Congress (US government work; LoC-created records only); LNRelease and mangarelease (MIT licence, Copyright (c) 2023 LNRelease; release days and ISBNs they read on the publishers' own pages); Penguin Random House (title data service: on-sale days, ISBNs and page counts); Media Arts Database, National Center for Art Research, Japan (CC BY 4.0; edited: page counts, volumes and ISBNs of Japanese manga, some from National Diet Library records, CC BY 4.0); openBD; Open Library / Internet Archive; Wikipedia contributors (facts only). Cover art is not included.
 
 ### Notice for LNRelease and mangarelease data
 

@@ -831,6 +831,13 @@ def line_volumes_problems(entries):
     return out
 
 
+def listed_volumes(c):
+    """The volumes stage 3g (list_member) or 3i (madb_volume) made in this build."""
+    have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    return {r[0] for t in ("list_member", "madb_volume") if t in have
+            for r in c.execute("SELECT volume_id FROM %s WHERE fate='created'" % t)}
+
+
 def _apply_line_volumes(c, e, i):
     """One line-volumes entry -> (volumes written, volumes superseded or in conflict)."""
     _require(e, LINE_VOLUMES_KEYS, "lines.json", i)
@@ -848,10 +855,9 @@ def _apply_line_volumes(c, e, i):
             raise ValueError(problem)
     reason = "%s | %s" % (e.get("reason", "hand-checked"), e["source_url"])
     author = e.get("author", "corrections/lines.json")
-    # a volume a release list made in this build (stage 3g runs first) does not supersede a hand correction: the entry's
+    # a volume a release list made in this build (stages 3g and 3i run first) does not supersede a hand correction: the entry's
     # values go onto it as overrides, and what the entry does not say stays the list's
-    has_lists = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='list_member'").fetchone()
-    listed = {r[0] for r in c.execute("SELECT volume_id FROM list_member WHERE fate='created'")} if has_lists else set()
+    listed = listed_volumes(c)
     written = skipped = 0
     for v in e["volumes"]:
         num = canon_number(v["number"])
