@@ -182,7 +182,10 @@ once a week for the print titles of eight divisions (about 20 requests, 1.2 seco
 the answer as a third list: the same attaching, fates, day rule (§3, §4) and gate (§6).
 
 **What is kept**: ISBN, title, the service's series number, on-sale day, page count, format, imprint,
-language, kind, and the address of the title's public page. Everything else in the answer (descriptions,
+language, kind, the names of the writers and artists, and the address of the title's public page. The names
+(`makers`) come from the service's author line without its translators, letterers and cover artists; where
+that line names only those, or only an artist, the writer is in the service's sort field. They are used to
+recognise a series, and are not exported. A copy kept before the names were read is asked for again. Everything else in the answer (descriptions,
 prices, covers, links) is dropped as it is read and never reaches the cache. The key comes from the
 environment (`PRH_API_KEY`, a repository secret in CI), is never written anywhere, and no error message
 names the address it travels in; a redirect is refused, since the key would travel with it. Without a key

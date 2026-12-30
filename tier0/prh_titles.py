@@ -36,6 +36,43 @@ BARE = re.compile(r"(?P<name>.+?)[,:]?\s+(?P<n>\d{1,3})" + MEDIUM, re.I)
 NOT_A_VOLUME = re.compile(r"\b(?:special|limited|exclusive|variant) edition\b|\bexclusive\b|\bvariant\b|\bbox(?:ed)? set\b|"
                           r"\bslipcase\b|\(vol", re.I)
 
+# the author line: "Written by A; Illustrated by B", "Written and illustrated by A. Translated by C.", "A; Art by B"
+_ROLE = (r"(?:written|writer|illustrat|stor(?:y|ies)|art\b|drawn|creat|supervis|manga\b|script|compos|adapt|based\b|original|"
+         r"concept|character|cover|colou?r|letter|translat|edit|foreword|introduction|preface|afterword|photograph|graffiti|"
+         r"publish|contribut|organi[sz]|research|additional)[^;.,]*?\bby")
+ROLE = re.compile(r"(?P<role>%s)\s+(?P<names>.+)" % _ROLE, re.I)
+ROLE_AHEAD = re.compile(r"\s*;\s*|(?:^|[.,]\s*|\s+(?:and|with)\s+)(?=%s\s)" % _ROLE, re.I)
+ROLE_WORDS = re.compile(r"(?:(?:cover|lettered|original|story|stories|art|script|concepts?|characters?|designs?|illustrations?|manga|written|"
+                        r"illustrated|created|drawn|and|with|by|&)\s*)+", re.I)
+# who did not make the work
+OTHER_ROLE = re.compile(r"cover|colou?r|letter|translat|edit|foreword|introduction|preface|afterword|photograph|graffiti|"
+                        r"publish|contribut|organi[sz]|research|additional", re.I)
+
+
+def makers(line, sort=None):
+    """The people who made the work, from the service's author line and its sort field: writers and artists, never a
+    translator, a letterer or a cover artist. A line that names only such or only an artist leaves the writer to the
+    sort field ("Cover art by C; Illustrated by B", sorted by "A"), which often holds a surname alone."""
+    out, writer, before = [], False, ""
+    for part in ROLE_AHEAD.split(" ".join((line or "").split())):
+        m = ROLE.fullmatch(part.strip(" .,"))
+        if not m and ROLE_WORDS.fullmatch(part.strip()):
+            before = part               # "Story and Art by A" comes apart at "Art by A"
+            continue
+        role, names = (before + " " + m.group("role"), m.group("names")) if m else ("", re.sub(r"(?i)^by\s+", "", part))
+        before = ""
+        if m and OTHER_ROLE.search(m.group("role")):
+            continue
+        for n in re.split(r"\s*,\s*(?:and\s+)?|\s+(?:and|&|x)\s+", names):
+            n = n.strip(" .,")
+            if n and n not in out and not re.match(r"(?i)(?:and )?(?:written|drawn|lettered|created|illustrated)\b", n):
+                out.append(n)
+                writer = writer or not re.match(r"(?i)\s*(?:illustrat|art\b|drawn|character)", role)
+    sort = " ".join((sort or "").split())
+    if sort and not writer and not any(sort.casefold() in n.casefold() for n in out):
+        out.append(sort)
+    return out
+
 
 def facts(t):
     """What is kept of a title: plain facts, by name. Everything else the service answers is dropped here."""
@@ -43,7 +80,8 @@ def facts(t):
     return {"isbn": str(t.get("isbn") or ""), "title": t.get("title"), "number": t.get("seriesNumber"),
             "onsale": t.get("onsale"), "pages": t.get("pages"), "format": (t.get("format") or {}).get("description"),
             "imprint": (t.get("imprint") or {}).get("description"), "language": t.get("language"),
-            "kind": t.get("graphicCategory"), "url": PAGE_OF + page if re.fullmatch(r"/books/[^?#\s]+", page) else None}
+            "kind": t.get("graphicCategory"), "authors": makers(t.get("author"), t.get("sortByAuthor")),
+            "url": PAGE_OF + page if re.fullmatch(r"/books/[^?#\s]+", page) else None}
 
 
 def split(title, number):
@@ -147,7 +185,10 @@ def fetch(name, cfg, cache=None, get=None, now=None, key=None, offline=None, ref
         return {FILES[0]: json.dumps([out[i] for i in sorted(out)], ensure_ascii=False).encode("utf8")}
 
     usable = lambda text: len(read_rows(json.loads(text[FILES[0]]))[0])
-    if not key and R.kept(name, FILES, cache) is None:
+    have = R.kept(name, FILES, cache)
+    if not key and have is None:
         return None
+    if key and have and any("authors" not in t for t in json.loads(have["text"][FILES[0]])):
+        refresh_days = 0                # kept before the authors were read: ask now, whatever its age
     got = R.keep(name, FILES, ask, usable, cfg.get("min_rows", 1), cache, now, offline, refresh_days)
     return dict(got, titles=json.loads(got.pop("text")[FILES[0]]))

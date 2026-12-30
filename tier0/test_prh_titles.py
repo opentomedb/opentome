@@ -3,7 +3,7 @@ Run: python3 tier0/test_prh_titles.py
 
 No network, no build/, no key: the service is a stand-in, every catalogue is built from schema/schema.sql.
 """
-import contextlib, datetime, io, json, os, sqlite3, sys, tempfile
+import contextlib, datetime, hashlib, io, json, os, sqlite3, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -51,9 +51,28 @@ def rows_of(*titles):
 print("facts")
 f = P.facts(title(1, "Ember Vale 1", 1))
 eq("only plain facts are kept: no description, price, cover or link", sorted(f),
-   ["format", "imprint", "isbn", "kind", "language", "number", "onsale", "pages", "title", "url"])
+   ["authors", "format", "imprint", "isbn", "kind", "language", "number", "onsale", "pages", "title", "url"])
 eq("... with their values", (f["isbn"], f["title"], f["number"], f["onsale"], f["pages"], f["imprint"], f["url"]),
    (isbn(1), "Ember Vale 1", 1, "2026-01-20", 192, "Ember Press", "https://www.penguinrandomhouse.com/books/1/ember/" + isbn(1)))
+
+for line, sort, want in (
+        ("Ada Ember", "Ember", ["Ada Ember"]), ("Ada Ember; Illustrated by Ben Vale", "Ember", ["Ada Ember", "Ben Vale"]),
+        ("Written by Ada Ember; Illustrated by Ben Vale", "Ember", ["Ada Ember", "Ben Vale"]),
+        ("Written and illustrated by Ada Ember. Translated by Cy Moor. Lettering by Di Fell at Studio Fen.", "Ember", ["Ada Ember"]),
+        ("Story by Ada Ember, Art by Ben Vale", "Ember", ["Ada Ember", "Ben Vale"]),
+        ("Written by Ada Ember, Eve Holt & Ben Vale, with art by Flo Reed and letters by Di Fell.", "Ember Holt Vale",
+         ["Ada Ember", "Eve Holt", "Ben Vale", "Flo Reed"]),
+        ("By Ada Ember; created and supervised by Ben Vale", "Ember", ["Ada Ember", "Ben Vale"]),
+        ("Based on the novel by Ada Ember; Character Designs by Ben Vale", "Ember", ["Ada Ember", "Ben Vale"]),
+        ("Story and Art by Ada Ember", "Ember", ["Ada Ember"]), ("Art Ember", "Ember", ["Art Ember"]),
+        ("Original Story and Illustrations by Ada Ember and Eve Holt, Art by Ben Vale", "Ember Holt Vale", ["Ada Ember", "Eve Holt", "Ben Vale"]),
+        # the writer stands in the sort field alone; a cover artist, a translator and an editor did not make the work
+        ("Cover art by Gil Marsh; Illustrated by Ben Vale; Translated by Cy Moor and Di Fell", "Ada Em Ber", ["Ben Vale", "Ada Em Ber"]),
+        ("Ada Em Ber; Cover art and illustrations by Ben Vale; Translated by Cy Moor", "Ada Em Ber", ["Ada Em Ber", "Ben Vale"]),
+        ("Written, drawn, and lettered by Ada Ember.", None, []),
+        ("Cover art by Gil Marsh", "Ada Em Ber", ["Ada Em Ber"]), ("Ada Ember", "Vale", ["Ada Ember"]),
+        ("Ada Ember; Ada Ember", None, ["Ada Ember"]), ("", "Ember", ["Ember"]), (None, None, [])):
+    eq("authors %r / %r" % (line, sort), P.facts(title(1, "Ember Vale 1", 1, author=line, sortByAuthor=sort))["authors"], want)
 
 # ---- 2. title -> series name and volume number ---------------------------------------------------------
 print("titles")
@@ -167,6 +186,17 @@ for label, bad in (("the service refuses", Service(BOOKS, fail=RuntimeError("HTT
 got = attempt(cache, web2, now=LATER, key="")
 eq("no key: the kept copy is read, nothing is asked, and the run says so", (len(got["titles"]), got["stale"], len(web2.asked), "PRH_API_KEY" in got["why"]),
    (6, True, 0, True))
+old, web3 = tmp(), Service(BOOKS)             # a copy kept before the authors were: its age does not matter
+attempt(old, Service(BOOKS))
+path, state = os.path.join(old, "prh-titles.json"), os.path.join(old, "prh.json")
+body = json.dumps([{k: v for k, v in t.items() if k != "authors"} for t in json.load(open(path, encoding="utf8"))]).encode("utf8")
+open(path, "wb").write(body)
+json.dump({"fetched": NOW, "sha256": {"titles.json": hashlib.sha256(body).hexdigest()}}, open(state, "w"))
+eq("a kept copy without authors is read when there is no key", [len(attempt(old, web3, key="")["titles"]), len(web3.asked)], [6, 0])
+got = attempt(old, Service(BOOKS, fail=RuntimeError("HTTP 403")))
+eq("... and when the service does not answer", (len(got["titles"]), got["stale"]), (6, True))
+got = attempt(old, web3)
+eq("... else the service is asked at once", (len(web3.asked) > 0, got["stale"], {tuple(t["authors"]) for t in got["titles"]}), (True, False, {("Ada Ember",)}))
 eq("no key and nothing kept: the stage has no such source (a contributor's build)", attempt(tmp(), web2, key=""), None)
 got = attempt(tmp(), Service(BOOKS, fail=RuntimeError("HTTP 500")))
 eq("a key, nothing kept and no answer is an error", str(got).startswith("RuntimeError"), True)
