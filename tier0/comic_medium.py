@@ -35,7 +35,8 @@ German articles give the Korean original by ISBN with no medium, so Solo Levelin
 as a comic, and the pair above took it for an edition of the comic (13 of 15 ISBNs different). A KR/CN/TW 'manga'
 line with no book of its own -- every volume's ISBN is on another line of the same work and market, most of them on
 one prose line -- folds into that prose line, each volume into the volume that has its ISBN (`listed`; 7b redirects
-the ids the same way). A library's or a corrected line is left alone.
+the ids the same way, `listed_prose` passes over a line where it would not). A library's or a corrected line, and a
+line that is the work's only comic in its market, are left alone.
 
 After 3f (a library line merged into a Wikipedia line flips with it) and the enrichment (4c's
 reason: a line dropped earlier shifts openBD's batch cache); before 4c and 5b, so a
@@ -91,22 +92,28 @@ def _owned(db):
 
 def listed_prose(db):
     """-> [(line, prose line, {volume: the volume of another line with its ISBN})] of the KR/CN/TW 'manga' lines that
-    are the work's novel listed again: no book of their own, most of their books one prose line's."""
+    are the work's novel listed again: no book of their own, most of their books one prose line's. Only where the
+    comic has a line that says manhwa / manhua itself (else the licensed comics' medium and origin come from this
+    one), and only where 7b would send each volume id to that same twin: it looks in the prose line first, by ISBN
+    and then by number, so a book that is not a numbered volume of the prose line must not carry a number that is."""
     owned, out = _owned(db), []
     at = collections.defaultdict(list)          # (work, market, isbn) -> [(line, medium, volume)]
     vols = collections.defaultdict(list)        # 'manga' line -> [(volume, isbn)]
-    where = {}
-    for rid, wid, market, medium, vid, isbn in db.execute(
-            """SELECT rl.id, rl.work_id, rl.market, rl.medium, v.id, v.isbn13 FROM release_line rl
+    where, number, comics = {}, {}, set()
+    for rid, wid, market, medium, vid, isbn, num in db.execute(
+            """SELECT rl.id, rl.work_id, rl.market, rl.medium, v.id, v.isbn13, v.number FROM release_line rl
                JOIN volume v ON v.release_line_id=rl.id WHERE rl.market IN ('KR','CN','TW') ORDER BY rl.id, v.id"""):
+        number[vid] = num
         if isbn:
             at[(wid, market, isbn)].append((rid, medium, vid))
+        if medium == TARGET[market]:
+            comics.add((wid, market))
         if medium == "manga":
             vols[rid].append((vid, isbn))
             where[rid] = (wid, market)
     for rid, books in sorted(vols.items()):
         others = [[t for t in at[where[rid] + (isbn,)] if t[0] != rid] if isbn else [] for _, isbn in books]
-        if rid in owned or not all(others):
+        if rid in owned or where[rid] not in comics or not all(others):
             continue
         votes = collections.Counter(p for ts in others for p in {t[0] for t in ts if t[1] in PROSE})
         if not votes:
@@ -114,8 +121,11 @@ def listed_prose(db):
         prose, n = min(votes.items(), key=lambda kv: (-kv[1], kv[0]))
         if n < 2 or 2 * n <= len(books):
             continue
-        out.append((rid, prose, {vid: min(ts, key=lambda t: (t[0] != prose, t[0], t[2]))[2]
-                                 for (vid, _), ts in zip(books, others)}))
+        twin = {vid: min(ts, key=lambda t: (t[0] != prose, t[0], t[2])) for (vid, _), ts in zip(books, others)}
+        taken = {num for (num,) in db.execute("SELECT number FROM volume WHERE release_line_id=?", (prose,))}
+        if any(number[vid] in taken and not (t[0] == prose and number[t[2]].isdigit()) for vid, t in twin.items()):
+            continue
+        out.append((rid, prose, {vid: t[2] for vid, t in twin.items()}))
     return out
 
 
@@ -189,7 +199,11 @@ def apply(db):
     keeps what the first run did)."""
     c = db.cursor()
     listed = []
-    for rid, prose, twin in listed_prose(db):
+    while True:                 # one at a time: a fold can leave the next line the only home of a book
+        found = listed_prose(db)
+        if not found:
+            break
+        rid, prose, twin = found[0]
         for vid, keep_vid in sorted(twin.items()):
             drop_volume(c, vid, keep_vid)
         # it is the prose line: under its medium, or merge_line would pin the comic's licensed lines to the novel

@@ -242,19 +242,42 @@ def listed(name, lines, setup=None):
     return rep.get("listed"), left
 
 
+own = ("KR", "manhwa")      # the comic's own line: without one the 'manga' line may be all the work has of its comic
 eq("a line with one book of its own is an edition: left alone",
-   listed("own book", [("KR", "novel", "own book N", prose), ("KR", "manga", "own book", prose + vols(94, 1, first=9))]), ([], 1))
+   listed("own book", [own + ("own book C", comic), ("KR", "novel", "own book N", prose), ("KR", "manga", "own book", prose + vols(94, 1, first=9))]), ([], 1))
 eq("... so is a line with a volume that has no ISBN",
-   listed("no isbn", [("KR", "novel", "no isbn N", prose), ("KR", "manga", "no isbn", prose + [("9", None, "2011-02-03")])]), ([], 1))
+   listed("no isbn", [own + ("no isbn C", comic), ("KR", "novel", "no isbn N", prose), ("KR", "manga", "no isbn", prose + [("9", None, "2011-02-03")])]), ([], 1))
 eq("a line most of whose books are the comic's is not the novel",
    listed("mostly comic", [("KR", "novel", "mostly comic N", prose[:1]), ("KR", "manhwa", "mostly comic C", comic),
                            ("KR", "manga", "mostly comic", prose[:1] + comic[1:])]), ([], 1))
+eq("half the novel's books and half the comic's: not the novel",
+   listed("half", [own + ("half C", comic), ("KR", "novel", "half N", prose[:2]), ("KR", "manga", "half", prose[:2] + comic[2:])]), ([], 1))
+eq("one shared book is not enough",
+   listed("one book", [own + ("one book C", comic), ("KR", "novel", "one book N", prose), ("KR", "manga", "one book", prose[:1])]), ([], 1))
 eq("the novel's books under another market's line prove nothing",
-   listed("other market", [("JP", "novel", "other market N", prose), ("KR", "manga", "other market", prose)]), ([], 1))
+   listed("other market", [own + ("other market C", comic), ("JP", "novel", "other market N", prose), ("KR", "manga", "other market", prose)]), ([], 1))
 eq("a line a KR/CN library row targets is left to the library round",
-   listed("library", [("KR", "novel", "library N", prose), ("KR", "manga", "library", prose)],
+   listed("library", [own + ("library C", comic), ("KR", "novel", "library N", prose), ("KR", "manga", "library", prose)],
           lambda db: (db.execute("CREATE TABLE krcn_line (key TEXT PRIMARY KEY, rl_id TEXT, target TEXT)"),
                       db.execute("INSERT INTO krcn_line VALUES('bnf:x', NULL, ?)", (rl("en:library", "KR", "library"),)))), ([], 1))
+eq("a line that is the work's only comic there is left alone: its licensed comics take their medium and origin from it",
+   listed("only comic", [("KR", "novel", "only comic N", prose), ("KR", "manga", "only comic", prose),
+                         ("EN", "manga", "only comic", vols(95, 3))]), ([], 1))
+# 7b looks for a lost volume in the novel first, by ISBN and then by number (review of 61efc8e, I1)
+eq("a comic's volume 4 in a novel that has its own volume 4 would redirect to the novel's: left alone",
+   listed("same number", [own + ("same number C", comic), ("KR", "novel", "same number N", vols(91, 5)),
+                          ("KR", "manga", "same number", prose + comic[3:])]), ([], 1))
+eq("... and so would the novel's side story listed as volume 4",
+   listed("side story", [own + ("side story C", comic), ("KR", "novel", "side story N", vols(91, 4) + [("Side Story", "9784000096001", "2010-02-01")]),
+                         ("KR", "manga", "side story", prose + [("4", "9784000096001", "2010-02-01")])]), ([], 1))
+# one fold at a time (I2): two wrong lines that hold a book nothing else has must not both go
+z = [("4", "9784000097004", "2010-03-04")]
+db = sqlite3.connect(catalogue("twice", [("en:twice", "twice", [own + ("twice C", comic), ("KR", "novel", "twice N", prose),
+                                                               ("KR", "manga", "twice A", prose + z), ("KR", "manga", "twice B", prose + z)])]))
+rep = CM.apply(db)
+eq("two lines that share a book no other line has: one folds, the other keeps the book",
+   (len(rep["listed"]), db.execute("SELECT COUNT(*) FROM volume WHERE isbn13='9784000097004'").fetchone()[0]), (1, 1))
+db.close()
 
 # ---- a line a corrections/lines.json entry names is never folded away ----------------------------------
 CR = "en:Corrected"
