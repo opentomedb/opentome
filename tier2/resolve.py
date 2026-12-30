@@ -31,11 +31,12 @@ def _build(name):
 # A release list (lnrelease: the publisher's own page as the list read it, tier0/release_lists.py) ranks below every
 # article and library -- its day is never claimed against an article's or a correction's, so the rank only settles
 # it against a source that comes later -- and above the sources nobody ranked (Open Library: rank 99).
-PRECEDENCE = ["override", "publisher", "dnb", "bnf", "loc", "openbd", "wikipedia", "lnrelease", "gbooks"]
+PRECEDENCE = ["override", "publisher", "dnb", "bnf", "loc", "openbd", "wikipedia", "lnrelease", "mangarelease",
+              "gbooks"]
 # the libraries whose bare year never beats a finer date it disagrees with (the date branch below)
 LIBRARY_YEAR_SOURCES = ("dnb", "loc", "bnf")
 RANK = {s: i for i, s in enumerate(PRECEDENCE)}
-LIST_SOURCES = ("lnrelease",)       # the release lists (stage 3g): the publisher's own page, read by the list
+LIST_SOURCES = ("lnrelease", "mangarelease")       # the release lists (stage 3g): the publisher's own page, read by the list
 
 SEMANTIC_MAX_DAYS = 42          # 6 weeks; beyond this a week-multiple is an edition gap
 MINOR_MAX_DAYS    = 7           # sub-week disagreement: near-agreement we cannot explain

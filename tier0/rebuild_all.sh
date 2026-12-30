@@ -32,9 +32,9 @@
 #                      build/krcn-held.tsv; duplicate candidates: build/krcn-duplicates.tsv),
 #                      ids adopted before 4c / 7b. Cold: DNB ~100, LoC ~110-160, BnF ~11 requests at >= 3 s;
 #                      warm: 1 (the LoC canary); CI: LOC/BNF_REFRESH_DAYS=28 (tier0/build_krcn.py)
-#   3g. release lists  English print volumes from the LNRelease release list (MIT; docs/release-lists-design.md):
-#                      two raw files a week (books.csv, info.csv), never a publisher's or a store's page. Only
-#                      the rows the list read on a publisher's OWN site, for the publishers in the stage's table.
+#   3g. release lists  English print volumes from two release lists, LNRelease and mangarelease (MIT; docs/release-lists-design.md):
+#                      two raw files each a week (books.csv, info.csv), never a publisher's or a store's page. Only
+#                      the rows a list read on a publisher's OWN site, for the publishers in the stage's table.
 #                      A list line attaches to an English line the catalogue has by shared ISBNs; there it adds
 #                      the volumes the line lacks, fills an empty ISBN or day, and claims its day and ISBN on the
 #                      volumes it meets -- never against an article's or a correction's other day (recorded in

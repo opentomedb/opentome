@@ -319,10 +319,10 @@ def run():
     eq("the attribution names the Library of Congress", "Library of Congress" in (FIX_META.get("attribution") or ""), True)
     lic = open(os.path.join(ROOT, "LICENSE-DATA.md"), encoding="utf8").read()
     eq("LICENSE-DATA.md carries meta.attribution byte-for-byte", "\n> %s\n" % FIX_META.get("attribution") in lic, True)
-    eq("the attribution names the release list, and LICENSE-DATA.md carries the notice its MIT licence asks for",
-       ("LNRelease" in (FIX_META.get("attribution") or ""), "Copyright (c) 2023 LNRelease" in lic,
+    eq("the attribution names both release lists, and LICENSE-DATA.md carries the notice its MIT licence asks for",
+       ("LNRelease and mangarelease" in (FIX_META.get("attribution") or ""), "Copyright (c) 2023 LNRelease" in lic,
         "The above copyright notice and this permission notice shall be included" in lic), (True, True, True))
-    eq("meta.source names the release list", "LNRelease" in (FIX_META.get("source") or ""), True)
+    eq("meta.source names both release lists", "LNRelease, mangarelease" in (FIX_META.get("source") or ""), True)
 
     # ---- romanised titles of library-born works stay (2026-11-06) ---------------------------
     rc = fixture_roman_continuity()

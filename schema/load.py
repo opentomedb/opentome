@@ -57,6 +57,9 @@ LICENCE = {
     # MIT licence (LICENSE, read 2026-12-29); the notice it asks for is in LICENSE-DATA.md. Only the rows its own
     # scraper read on a publisher's own site are taken (tier0/release_lists.py, docs/release-lists-design.md §2).
     "lnrelease":   "mit",
+    # mangarelease (github.com/mangarelease/mangarelease.github.io): LNRelease's engine for manga, the same MIT
+    # licence file (read 2026-12-29), the same rule.
+    "mangarelease": "mit",
     # Our own derived flags (isbn_collision etc.).
     "opentome":    "open",
     # corrections/*.json: a value a person read off the cited publisher page or

@@ -472,6 +472,32 @@ eq("a line the catalogue has no line for, and a sibling, are on record and creat
      ("Hollow Road", "1", "not_added"), ("Hollow Road", "2", "not_added")], 8))
 db.close()
 
+# two lists: the second meets what the first made, and each keeps its own record
+path = stage_catalogue("two-lists")
+before = dump(path)
+TWO = {"lnrelease": {"sites": SITES}, "mangarelease": {"sites": SITES}}
+both_texts = dict(texts_of(VOLS), mangarelease=texts_of(VOLS + (("12", 112, "2027-03-16"),))["lnrelease"])
+R.run(path, lists=TWO, texts=both_texts)
+db = sqlite3.connect(path)
+eq("two lists with the same book: the first makes the volume, the second meets it, each claims under its own name",
+   (db.execute("SELECT source, fate FROM list_member WHERE number='4' ORDER BY 1").fetchall(),
+    db.execute("SELECT source, field FROM claim WHERE entity_id=? ORDER BY 1, 2", (vid("4"),)).fetchall(),
+    db.execute("SELECT source, fate FROM list_member WHERE number='12'").fetchall(),
+    [r[0] for r in db.execute("SELECT key FROM meta WHERE key LIKE 'release_list:%' ORDER BY 1")]),
+   ([("lnrelease", "created"), ("mangarelease", "attached")],
+    [("lnrelease", "isbn13"), ("lnrelease", "release_date"), ("lnrelease", "volume_number"),
+     ("mangarelease", "isbn13"), ("mangarelease", "release_date")],
+    [("mangarelease", "created")], ["release_list:lnrelease", "release_list:mangarelease"]))
+db.close()
+first = dump(path)
+R.run(path, lists=TWO, texts=both_texts)
+eq("... and a second run changes nothing", dump(path), first)
+db = sqlite3.connect(path)
+R.unload(db.cursor())
+db.commit()
+db.close()
+eq("... and unloading puts the catalogue back as it was", dump(path), before)
+
 # ---- 7. the resolver: where the list ranks ----------------------------------------------------------
 print("resolver")
 path = stage_catalogue("resolved")
@@ -493,6 +519,7 @@ eq("resolved: the publisher's day outranks Open Library's, on a new volume and o
 eq("resolved: the list's day replaces a library's bare year, even another year's", got["10"], ("2026-01-13", "day"))
 eq("resolved: two sources on one day agree", db.execute(
     "SELECT basis FROM resolution WHERE entity_id=? AND field='release_date'", (vid("1"),)).fetchone()[0], "agreed")
+eq("the resolver knows every list the stage reads", sorted(RES.LIST_SOURCES), sorted(R.LISTS))
 eq("the list ranks below every article and library, above the sources nobody ranked",
    (RES.RANK["wikipedia"] < RES.RANK["lnrelease"], RES.RANK["lnrelease"] < RES.RANK.get("openlibrary", 99)), (True, True))
 db.close()
@@ -678,6 +705,11 @@ eq("the stage reads exactly the sites the gate allows",
    {k: sorted(v["sites"].values()) for k, v in R.LISTS.items()}, {k: sorted(v) for k, v in TA.LIST_HOSTS.items()})
 eq("a publisher whose own site or data service turns robots away is not in the table (J-Novel Club: the list reads "
    "its data service, which does)", [h for h in R.LISTS["lnrelease"]["sites"].values() if "j-novel" in h], [])
+eq("a list reads no distributor's page (Penguin Random House's books come from its own data service)",
+   [h for cfg in R.LISTS.values() for h in cfg["sites"].values() if "penguin" in h], [])
+eq("the gate knows the licence and the credit of every list the stage reads",
+   (sorted(TA.LIST_LICENCE), sorted(TA.LIST_CREDIT), {TA.LIST_LICENCE[k] == LICENCE.get(k) for k in TA.LIST_LICENCE}),
+   (sorted(R.LISTS), sorted(R.LISTS), {True}))
 ONE = "(SELECT entity_id FROM claim WHERE source='lnrelease' AND field='volume_number' LIMIT 1)"
 ONLY_LISTED = """DELETE FROM volume WHERE id NOT IN (SELECT entity_id FROM claim WHERE source='lnrelease' AND field='volume_number');
                  DELETE FROM claim WHERE entity_id NOT IN (SELECT id FROM volume);"""

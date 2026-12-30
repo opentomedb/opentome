@@ -8,18 +8,19 @@ Decided 2026-12-29. Code: `tier0/release_lists.py`; tests: `tier0/test_release_l
 The English side of the catalogue is built from Wikipedia volume tables, the Library of Congress and
 Open Library. All three lag the publishers: a volume announced for next season is on the publisher's
 page months before an editor adds the row, and Open Library usually has a year at best. Measured on
-2026-12-29 against the published catalogue: of the light-novel volumes one release list knows from the
-publishers' own pages, the catalogue lacked 30 on lines it already has, and whole lines for several
-hundred more (§8).
+2026-12-29 against the published catalogue: of the volumes the two release lists below know from the
+publishers' own pages, the catalogue lacked 140 on lines it already has (106 of them still to come),
+showed no date or a wrong or coarser one for 341 more, and lacked whole lines for several thousand (§8).
 
 A **release list** is a public table of English-language volumes that its maintainers rebuild every
-day from publisher and store pages. The one read here:
+day from publisher and store pages. The two read here:
 
 | List | Where | Licence | Files |
 |---|---|---|---|
 | LNRelease | <https://github.com/LNRelease/lnrelease.github.io> | MIT (the repository, data files included; `LICENSE` read 2026-12-29) | `books.csv` (one published row per book), `info.csv` (the raw rows each page gave) |
+| mangarelease (LNRelease's engine for manga, manhwa and manhua) | <https://github.com/mangarelease/mangarelease.github.io> | MIT (the same `LICENSE`, read 2026-12-29) | the same two |
 
-The stage reads those two files, once a week, from the repository's raw file address. It never reads a
+The stage reads those files, once a week, from each repository's raw file address. It never reads a
 publisher's or a store's page: `docs/legal-position.md` keeps publisher pages "cited, never fetched",
 and that does not change.
 
@@ -43,7 +44,8 @@ The sites, and what was read about each on 2026-12-29:
 | yenpress.com | blocks only `/admin` | forbids republishing "material"; says nothing on robots | yes |
 | sevenseasentertainment.com | blocks only `/wp-admin/` | no terms page; a general rights notice | yes |
 | onepeacebooks.com | none | no terms page | yes (its own rows carry no day today: 0 rows) |
-| crossinfworld.com | none | no terms page | yes |
+| crossinfworld.com | none | no terms page | yes (LNRelease only) |
+| penguinrandomhouse.com | a distributor's site, not the publisher's | — | **no**: its books belong to its own data service |
 | j-novel.club | the list reads its data service, whose robots.txt turns every robot away | terms restrict tools other than its own | **no** |
 | viz.com, tokyopop.com, hanashi.media, Square Enix, denpa.pub, Udon | — | terms forbid robots or scraping | **no** |
 | kodansha.us, Dark Horse, Titan, Ablaze | — | terms not readable when checked | **no** |
@@ -58,7 +60,9 @@ copy of the table: adding a site to the stage without the gate fails the build.
 Measured on the files of 2026-12-29: 10,614 published rows; 2,805 kept, from Yen Press (its J-Novel Club
 books included), Seven Seas and Cross Infinite World. Left out: 7,065 not print, 625 not on a site of
 the table, 57 without a valid English ISBN, 25 without a usable number, 37 whose ISBN or day the
-publisher's own raw row does not carry.
+publisher's own raw row does not carry. mangarelease the same day: 22,180 published rows, 9,876 kept
+(Seven Seas 4,800, Yen Press 4,667, Ize Press 378, J-Novel Club on yenpress.com 31), 479 of them still
+to come.
 
 ## 3. What a row does
 
@@ -96,10 +100,10 @@ claim **unless an article, a publisher page an article cites, a correction or a 
 gives a date that disagrees with it** (compared at the coarser of the two precisions). Then nothing is
 claimed and the difference is recorded (`date_note = differs:<the catalogue's date>`).
 
-That keeps every date an article shows today. The largest group of differences (about four in
-five of the 540 on 2026-12-29) is one publisher's volumes whose article dates are the e-book's, weeks before the print
-day the list carries: which of the two the catalogue should show is a decision this stage does not
-take.
+That keeps every date an article shows today. On 2026-12-29 the two lists
+differ from it on 1,099 books (Seven Seas 681, Yen Press 396). Many of the Seven Seas ones are article
+dates that are the e-book's, weeks before the print day the list carries: which of the two the
+catalogue should show is a decision this stage does not take.
 
 Where the claim is made, the resolver (`tier2/resolve.py`) ranks a release list **below** every
 article and library and **above** the sources nobody ranked (Open Library). In practice:
@@ -123,7 +127,7 @@ value (`export/value_sources.py`): no label of an earlier release moved.
 
 ## 5. Reading the files
 
-Two requests a week (`LISTS_REFRESH_DAYS`, default 6) to the repository's raw file address, with the
+Two requests per list a week (`LISTS_REFRESH_DAYS`, default 6) to the repository's raw file address, with the
 project's User-Agent. A new pair replaces the one kept under `.cache/release-lists/` only when it is
 usable: both files arrived, are text, and hold at least the list's floor (`min_rows`) and half of what
 the kept pair holds. Otherwise (no connection, an error page, an emptied file, a changed layout) the
@@ -153,15 +157,13 @@ the catalogue carries; `LICENSE-DATA.md` carries the list's MIT notice.
 - **A tentative day.** A publisher's page can carry a far-off day for a volume it has not scheduled
   (two books on 2026-12-29 share the last Tuesday of 2027). It is shown as the page gives it and moves
   when the page does; beyond two years ahead the row is not read.
-- **A publisher's e-book ISBN on a print row.** The number clash (47 books on 2026-12-29) is recorded,
+- **A publisher's e-book ISBN on a print row.** The number clash (162 books on 2026-12-29) is recorded,
   nothing is written.
 
 ## 8. Later rounds
 
-- The list's **unattached lines**: 316 lines, 718 books on 2026-12-29. By title, 279 of them (574
-  books, 48 upcoming) are series the catalogue has no work for. Creating lines and works needs the
+- The lists' **unattached lines**: 1,410 lines, 3,750 books on 2026-12-29 (LNRelease 315 lines, by title
+  279 of them series the catalogue has no work for; mangarelease 1,095). Creating lines and works needs the
   work-creation rules of `docs/krcn-design.md` §9 (evidence of origin, a reviewed fixture, a flood
   gate, ids frozen through the carry); a release list alone names no origin and no author.
-- **mangarelease**, the same engine for manga, plugs in as a second entry of the stage's table once it
-  is approved as a source.
 - The recorded date differences and number clashes, as a list for review.

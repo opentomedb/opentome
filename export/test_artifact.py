@@ -94,7 +94,7 @@ def orig_mismatches(db):
         ORDER BY 1""" % (fam, fam))]
 
 
-VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "lnrelease",
+VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "lnrelease", "mangarelease",
                        "derived")
 
 
@@ -1165,9 +1165,10 @@ DUP_GATE = 0.9
 # The release lists (stage 3g, tier0/release_lists.py): what a list's claim may be, and whose page it may cite -- the
 # publishers' own sites whose terms were read (docs/release-lists-design.md §2). Written out here, NOT imported from
 # the stage: a site added to the stage's table without this one fails the build.
-LIST_HOSTS = {"lnrelease": ("yenpress.com", "sevenseasentertainment.com", "onepeacebooks.com", "crossinfworld.com")}
-LIST_LICENCE = {"lnrelease": "mit"}
-LIST_CREDIT = {"lnrelease": "LNRelease"}
+LIST_HOSTS = {"lnrelease": ("yenpress.com", "sevenseasentertainment.com", "onepeacebooks.com", "crossinfworld.com"),
+              "mangarelease": ("yenpress.com", "sevenseasentertainment.com", "onepeacebooks.com")}
+LIST_LICENCE = {"lnrelease": "mit", "mangarelease": "mit"}
+LIST_CREDIT = {"lnrelease": "LNRelease", "mangarelease": "mangarelease"}
 LIST_FIELDS = ("isbn13", "release_date", "volume_number")
 
 

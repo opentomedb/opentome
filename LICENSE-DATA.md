@@ -28,7 +28,7 @@ CC BY-NC 4.0 plus the strictest terms of any source in it. Those terms, per sour
 | Deutsche Nationalbibliothek (DNB) | CC0 | any use, no conditions — the German primary source: German volumes, ISBNs, year dates and page counts. Bibliographic data only: DNB's cover images (VG Bild-Kunst / VLB agreement) and publisher blurbs are not CC0 and are never read |
 | Library of Congress (LoC) | US government work (17 USC §105), public domain in the US — records created by LoC only (`040 $a DLC`) | English volumes, ISBNs, year dates and page counts of licensed Korean/Chinese comics. Records LoC copied from other libraries are excluded; publisher summaries (`520`) and links (`856`) are never read |
 | Wikipedia | facts only | we extract facts (dates, ISBNs, counts), never prose; CC BY-SA does not attach to facts |
-| LNRelease (github.com/LNRelease/lnrelease.github.io) | MIT (the repository, its data files included) | English print volumes: ISBN, release day and volume number — only the rows the list read on the publisher's own page, and only for publishers whose site terms were read (`docs/release-lists-design.md`). Rows it took from a store, a distributor or an aggregator are never read. The notice its licence asks for is below |
+| LNRelease (github.com/LNRelease/lnrelease.github.io) and mangarelease (github.com/mangarelease/mangarelease.github.io) | MIT (the repository, its data files included) | English print volumes: ISBN, release day and volume number — only the rows a list read on the publisher's own page, and only for publishers whose site terms were read (`docs/release-lists-design.md`). Rows it took from a store, a distributor or an aggregator are never read. The notice its licence asks for is below |
 | openBD | purpose-limited | granted for "book promotion and introduction"; the data must not be altered |
 | Open Library / Internet Archive | non-commercial, research | access is for scholarship and research; use certified non-commercial |
 
@@ -49,13 +49,14 @@ provenance) is possible and is a separate, later decision.
 
 Ship this with any copy of the data (it is `meta.attribution` in the artifact):
 
-> Bibliographic data: Bibliotheque nationale de France (Licence Ouverte/Open Licence); Deutsche Nationalbibliothek (CC0); Library of Congress (US government work; LoC-created records only); LNRelease (MIT licence, Copyright (c) 2023 LNRelease; release days and ISBNs it read on the publishers' own pages); openBD; Open Library / Internet Archive; Wikipedia contributors (facts only). Cover art is not included.
+> Bibliographic data: Bibliotheque nationale de France (Licence Ouverte/Open Licence); Deutsche Nationalbibliothek (CC0); Library of Congress (US government work; LoC-created records only); LNRelease and mangarelease (MIT licence, Copyright (c) 2023 LNRelease; release days and ISBNs they read on the publishers' own pages); openBD; Open Library / Internet Archive; Wikipedia contributors (facts only). Cover art is not included.
 
-### Notice for LNRelease data
+### Notice for LNRelease and mangarelease data
 
 The catalogue carries release days, ISBNs and volume numbers read from the LNRelease
-release list (<https://github.com/LNRelease/lnrelease.github.io>), which is distributed
-under the MIT licence. Its notice, as that licence asks:
+release list (<https://github.com/LNRelease/lnrelease.github.io>) and from its fork for manga,
+mangarelease (<https://github.com/mangarelease/mangarelease.github.io>). Both are distributed
+under the MIT licence with the same notice, reproduced here as that licence asks:
 
 ```
 MIT License

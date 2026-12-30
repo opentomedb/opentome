@@ -53,6 +53,15 @@ LISTS = {
         "sites": {"Yen Press": "yenpress.com", "Seven Seas Entertainment": "sevenseasentertainment.com",
                   "One Peace Books": "onepeacebooks.com", "Cross Infinite World": "crossinfworld.com"},
     },
+    # the same engine for manga, manhwa and manhua (approved by the maintainer 2026-12-29)
+    "mangarelease": {
+        "repo": "mangarelease/mangarelease.github.io", "branch": "main",
+        "min_rows": 4000,       # 9,900 on 2026-12-29
+        # NOT here: Penguin Random House (a distributor; its books belong to its own data service), VIZ, Dark Horse,
+        # J-Novel Club, Udon, Denpa, Ablaze, Square Enix (as above) and the stores (Crunchyroll, Amazon).
+        "sites": {"Yen Press": "yenpress.com", "Seven Seas Entertainment": "sevenseasentertainment.com",
+                  "One Peace Books": "onepeacebooks.com"},
+    },
 }
 FILES = ("books.csv", "info.csv")
 RAW = "https://raw.githubusercontent.com/%s/%s/%s"

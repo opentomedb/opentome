@@ -28,9 +28,9 @@ commercial use, verified against their terms:
 | Rakuten Books | Forbids reproduction beyond product links |
 
 **Safe**: DNB (CC0), BnF (open), openBD (verify terms), publisher pages (per-site
-`robots.txt`/ToS), Wikipedia **facts only** — never prose or summaries. LNRelease (MIT
-release list): only the rows it read on a publisher's own site, for the sites in
-`docs/release-lists-design.md` §2 — never its store, distributor or aggregator rows.
+`robots.txt`/ToS), Wikipedia **facts only** — never prose or summaries. LNRelease and
+mangarelease (MIT release lists): only the rows they read on a publisher's own site, for the sites in
+`docs/release-lists-design.md` §2 — never their store, distributor or aggregator rows.
 
 Every claim MUST carry a `licence`. Per-field provenance is cheap now and unrecoverable
 later; without it the commercial subset can never be reconstructed.

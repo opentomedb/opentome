@@ -78,8 +78,8 @@ SOURCE_LEGEND = (
     "repository; <strong>dnb</strong>, <strong>bnf</strong> and <strong>loc</strong> are the German, French and US "
     "national library records; <strong>publisher</strong> is the publisher's own page; <strong>openbd</strong> and "
     "<strong>openlibrary</strong> are those open databases; <strong>wikipedia</strong> is a Wikipedia article, "
-    "including its citations of publisher pages; <strong>lnrelease</strong> is the LNRelease release list, where "
-    "it read the publisher's own page; <strong>derived</strong> means no source we read gives the value "
+    "including its citations of publisher pages; <strong>lnrelease</strong> and "
+    "<strong>mangarelease</strong> are release lists, where they read the publisher's own page; <strong>derived</strong> means no source we read gives the value "
     "exactly as shown, such as a day where the source we read gives only the month. Where several sources agree, "
     "the strongest is named.")
 

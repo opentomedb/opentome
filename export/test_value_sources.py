@@ -69,7 +69,7 @@ class SourceTests(Base):
                        ("v_2", "isbn13", ISBN, "lnrelease", ""), ("v_2", "isbn13", ISBN, "openlibrary", "")])
         self.assertEqual(s["v_1"], {"release_date": "lnrelease", "isbn13": "lnrelease"})
         self.assertEqual(s["v_2"], {"release_date": "wikipedia", "isbn13": "openlibrary"})
-        self.assertEqual(V.DISPLAY_ORDER[-1], "lnrelease")      # named last: no label of an earlier release moves
+        self.assertEqual(V.DISPLAY_ORDER[-2:], ("lnrelease", "mangarelease"))   # named last: no earlier label moves
 
     def test_non_carrying_source_ignored(self):
         s = self.make([("v_1", "2024-03-05", "2024-03-05", None)],
