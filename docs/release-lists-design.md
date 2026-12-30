@@ -139,7 +139,7 @@ as not kept. `LISTS_OFFLINE=1` never asks. The first build needs the network.
 
 `export/test_artifact.py` `run_release_lists`, run with the other contract rules (stage 8c). A list's
 claim must be on a volume of an English line; in the field allowlist (`isbn13`, `release_date`,
-`volume_number`: no cover, description or page count can come from a list); licensed as
+`volume_number`, and `page_count` from the service of §9 only: no cover or description can come from any); licensed as
 `schema/load.py` says; cited to a page of a site in the gate's own table; and never a link as a value.
 A line whose every volume a list made fails. The artifact's `meta.attribution` must name every list
 the catalogue carries; `LICENSE-DATA.md` carries the list's MIT notice.
@@ -167,3 +167,33 @@ the catalogue carries; `LICENSE-DATA.md` carries the list's MIT notice.
   work-creation rules of `docs/krcn-design.md` §9 (evidence of origin, a reviewed fixture, a flood
   gate, ids frozen through the carry); a release list alone names no origin and no author.
 - The recorded date differences and number clashes, as a list for review.
+
+## 9. Penguin Random House's title data service
+
+Approved by the maintainer 2026-12-29. Code: `tier0/prh_titles.py`; tests: `tier0/test_prh_titles.py`.
+Source label `prh`.
+
+Penguin Random House sells the English print volumes of Kodansha, Seven Seas, Square Enix, Tokyopop and
+others, and offers their title data through an official interface to holders of a key. The stage asks it
+once a week for the print titles of eight divisions (about 20 requests, 1.2 seconds apart) and treats
+the answer as a third list: the same attaching, fates, day rule (§3, §4) and gate (§6).
+
+**What is kept**: ISBN, title, the service's series number, on-sale day, page count, format, imprint,
+language, kind, and the address of the title's public page. Everything else in the answer (descriptions,
+prices, covers, links) is dropped as it is read and never reaches the cache. The key comes from the
+environment (`PRH_API_KEY`, a repository secret in CI), is never written anywhere, and no error message
+names the address it travels in. Without a key the kept copy is read; without either, the build goes on
+without the source and says so.
+
+**Series name and number** come from the title: "Ember Vale Vol. 3" says it is a volume; "Ember Vale 3"
+counts only when the service's own series number is 3 as well; with a subtitle behind the number both
+must agree. Special and limited editions, box sets and omnibus volumes named by range are left out.
+
+**Days.** On 838 of 842 novels and 4,127 of 4,403 manga that a release list also has, the day is the same.
+Where they differ the lists rank first: they read the publisher's page, the service sometimes gives a
+reissue's day or the day it took a title over (*A Certain Scientific Railgun* 5: 2023, out since 2012).
+For a released book, a day a year or more after another source's date is set aside for that reason.
+
+**Page counts** are the one field beyond the lists': a claim for a released book only (before that the
+count is a plan), between 20 and 2,000. Before this source 11 of 26,580 English volumes had a count the
+export trusts.

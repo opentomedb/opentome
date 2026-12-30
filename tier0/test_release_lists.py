@@ -706,7 +706,7 @@ eq("the stage reads exactly the sites the gate allows",
 eq("a publisher whose own site or data service turns robots away is not in the table (J-Novel Club: the list reads "
    "its data service, which does)", [h for h in R.LISTS["lnrelease"]["sites"].values() if "j-novel" in h], [])
 eq("a list reads no distributor's page (Penguin Random House's books come from its own data service)",
-   [h for cfg in R.LISTS.values() for h in cfg["sites"].values() if "penguin" in h], [])
+   [h for cfg in R.LISTS.values() if "repo" in cfg for h in cfg["sites"].values() if "penguin" in h], [])
 eq("the gate knows the licence and the credit of every list the stage reads",
    (sorted(TA.LIST_LICENCE), sorted(TA.LIST_CREDIT), {TA.LIST_LICENCE[k] == LICENCE.get(k) for k in TA.LIST_LICENCE}),
    (sorted(R.LISTS), sorted(R.LISTS), {True}))

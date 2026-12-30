@@ -322,7 +322,9 @@ def run():
     eq("the attribution names both release lists, and LICENSE-DATA.md carries the notice its MIT licence asks for",
        ("LNRelease and mangarelease" in (FIX_META.get("attribution") or ""), "Copyright (c) 2023 LNRelease" in lic,
         "The above copyright notice and this permission notice shall be included" in lic), (True, True, True))
-    eq("meta.source names both release lists", "LNRelease, mangarelease" in (FIX_META.get("source") or ""), True)
+    eq("meta.source and the attribution name both release lists and the title data service",
+       ("LNRelease, mangarelease, Penguin Random House" in (FIX_META.get("source") or ""),
+        "Penguin Random House (title data service" in (FIX_META.get("attribution") or "")), (True, True))
 
     # ---- romanised titles of library-born works stay (2026-11-06) ---------------------------
     rc = fixture_roman_continuity()

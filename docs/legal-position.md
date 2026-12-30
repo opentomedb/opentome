@@ -28,6 +28,7 @@ Having actually read the terms, the honest numbers are:
 | **Wikidata** | 158 ids (2026-12-07); item ids, German names and creators' GND ids for ~4,300 works (pipeline claims, 2026-12-07) | **CC0** for all structured data (main, Property, Lexeme and EntitySchema namespaces), checked on Wikidata:Licensing 2026-12-06. Always the item a work's own Wikipedia article links to, never a search by name. Published: the AniList id (P8731), after a strict check against AniList's entry; each bound line's item is in `meta.anilist_wikidata`. Pipeline only (claims with source `wikidata`, licence `cc0`; `tier0/wikidata_names.py`): the item id, its German label / aliases / German Wikipedia title, and the GND ids (P227) of its authors and illustrators -- the evidence by which a German library line is placed under the right work (`docs/dnb-design.md`). Answers cached 28 days. | ✅ |
 | **"publisher"** | 50,926 | Wikipedia-derived values whose `<ref>` cites a publisher page. We never fetched the publisher. Provenance is Wikipedia; attribution points onward. | ⚠️ same as Wikipedia |
 | **LNRelease** and its manga fork **mangarelease** (release lists) | (new, 2026-12-29) | **MIT** for the repository, its data files included (`LICENSE` read 2026-12-29); its notice is carried in `LICENSE-DATA.md`. A third party's table of facts it read on publisher and store pages. We read its two files, never a page, and take only the rows it read on a publisher's **own** site, for publishers whose site terms were read and do not turn robots away (`docs/release-lists-design.md` §2): ISBN, release day, volume number. Nothing from a store, a distributor or an aggregator. | ⚠️ as Wikipedia: facts; not in `clean_claim` (point 6) |
+| **Penguin Random House** (title data service) | (new, 2026-12-29) | Its service terms: no right to pass on descriptions, covers or promotional material; silent on facts. Facts only, credited, key never stored or shown (point 7) | ❌ not until looked at |
 | **openBD** | 58,929 | Rights granted for **"book promotion and introduction"**; data must not be altered. | ❌ **purpose-limited** |
 | **Open Library** | 34,563 | Internet Archive terms: access for **"scholarship and research purposes only"**, use certified **"noncommercial"**. API explicitly *not* intended as a bulk backend — use the monthly dumps. | ❌ **noncommercial** |
 | Google Books / MangaDex / Rakuten | 0 | All forbid database-building and/or commercial use. **Not used.** | ❌ (excluded by design) |
@@ -76,6 +77,14 @@ Having actually read the terms, the honest numbers are:
    several thousand of the same days and ISBNs through Wikipedia tables citing the same pages.
    The claims are licensed `mit` and stay out of `clean_claim` until this is looked at with the
    EU database-right question (point 3).
+
+7. **Penguin Random House's title data service** (`tier0/prh_titles.py`, approved by the maintainer
+   2026-12-29). An official interface, used with the project's own registered key. Its terms (effective
+   2026-11-09, read 2026-12-29) cover business, operational and integration uses, give no right to pass
+   on descriptions, cover images or promotional material, and are silent on keeping or publishing
+   facts. We keep facts only (ISBN, on-sale day, volume number, page count, series name to match on),
+   credit the service, and hold its claims out of `clean_claim` (label `noncommercial`). If the service
+   objects, the source is one entry in a table: removing it removes its claims from the next build.
 
 ## Practical consequences
 

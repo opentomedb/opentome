@@ -32,11 +32,12 @@ def _build(name):
 # article and library -- its day is never claimed against an article's or a correction's, so the rank only settles
 # it against a source that comes later -- and above the sources nobody ranked (Open Library: rank 99).
 PRECEDENCE = ["override", "publisher", "dnb", "bnf", "loc", "openbd", "wikipedia", "lnrelease", "mangarelease",
-              "gbooks"]
+              "prh", "gbooks"]
 # the libraries whose bare year never beats a finer date it disagrees with (the date branch below)
 LIBRARY_YEAR_SOURCES = ("dnb", "loc", "bnf")
 RANK = {s: i for i, s in enumerate(PRECEDENCE)}
-LIST_SOURCES = ("lnrelease", "mangarelease")       # the release lists (stage 3g): the publisher's own page, read by the list
+DISTRIBUTOR = "prh"                 # Penguin Random House's title data service (stage 3g)
+LIST_SOURCES = ("lnrelease", "mangarelease", DISTRIBUTOR)       # stage 3g: the publisher's day, by a list or the service
 
 SEMANTIC_MAX_DAYS = 42          # 6 weeks; beyond this a week-multiple is an edition gap
 MINOR_MAX_DAYS    = 7           # sub-week disagreement: near-agreement we cannot explain
@@ -109,11 +110,24 @@ def dated_by_now(val, projected, today=None):
     return val <= today[:len(val)]
 
 
+def _reissue(day, others):
+    """Is a distributor's day for a released book a reissue's, or the day it took the title over: a year or more after
+    another source's date (A Certain Scientific Railgun vol 5: 2023-07-25, out since 2012)?"""
+    d = _d(day)
+    if not d or d > date.today():
+        return False
+    ends = [_d(v + {4: "-12-31", 7: "-28", 10: ""}.get(len(v), "")) for v in others]
+    return any(e and (d - e).days >= 365 for e in ends)
+
+
 def heard(claims):
     """The release-date claims the date rules weigh. Where a release list names the publisher's own day, a source that
     ranks below the list (Open Library: a store's pre-order month, an earlier plan) and disagrees with it is set
     aside: otherwise its month or its earlier day would win by a rule made for equals (pick_date coarse_outranks,
-    first_printing). docs/release-lists-design.md §4."""
+    first_printing). The distributor's own day is set aside where it is a reissue's (_reissue).
+    docs/release-lists-design.md §4, §9."""
+    claims = [cl for cl in claims if cl[1] != DISTRIBUTOR
+              or not _reissue(cl[0], [v for v, s, _ in claims if s != DISTRIBUTOR])]
     said = [v for v, s, _ in claims if s in LIST_SOURCES]
     if not said:
         return claims

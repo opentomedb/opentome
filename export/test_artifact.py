@@ -94,7 +94,7 @@ def orig_mismatches(db):
         ORDER BY 1""" % (fam, fam))]
 
 
-VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "lnrelease", "mangarelease",
+VALUE_SOURCE_LABELS = ("correction", "dnb", "bnf", "loc", "publisher", "openbd", "openlibrary", "wikipedia", "lnrelease", "mangarelease", "prh",
                        "derived")
 
 
@@ -1166,10 +1166,12 @@ DUP_GATE = 0.9
 # publishers' own sites whose terms were read (docs/release-lists-design.md §2). Written out here, NOT imported from
 # the stage: a site added to the stage's table without this one fails the build.
 LIST_HOSTS = {"lnrelease": ("yenpress.com", "sevenseasentertainment.com", "onepeacebooks.com", "crossinfworld.com"),
-              "mangarelease": ("yenpress.com", "sevenseasentertainment.com", "onepeacebooks.com")}
-LIST_LICENCE = {"lnrelease": "mit", "mangarelease": "mit"}
-LIST_CREDIT = {"lnrelease": "LNRelease", "mangarelease": "mangarelease"}
+              "mangarelease": ("yenpress.com", "sevenseasentertainment.com", "onepeacebooks.com"),
+              "prh": ("penguinrandomhouse.com",)}
+LIST_LICENCE = {"lnrelease": "mit", "mangarelease": "mit", "prh": "noncommercial"}
+LIST_CREDIT = {"lnrelease": "LNRelease", "mangarelease": "mangarelease", "prh": "Penguin Random House"}
 LIST_FIELDS = ("isbn13", "release_date", "volume_number")
+LIST_MORE_FIELDS = {"prh": ("page_count",)}
 
 
 def _host(url):
@@ -1181,7 +1183,7 @@ def run_release_lists(path, catalogue):
     """The release lists' rule (docs/release-lists-design.md §6). Catalogue-side: the artifact carries no per-claim
     provenance.
       - a list's claim is on a volume of an English line, in the field allowlist (LIST_FIELDS: no cover, no
-        description, no page count can come from a list), licensed as schema/load.py says, and cited to a page of a
+        description; a page count from the title data service only), licensed as schema/load.py says, and cited to a page of a
         publisher's own site the list may read (LIST_HOSTS): no store's, distributor's or aggregator's row, and no
         publisher outside the table, reaches the catalogue; its value is never a link;
       - a list makes volumes, never a line: every line a list wrote to has a volume no list made (a list names the
@@ -1196,12 +1198,14 @@ def run_release_lists(path, catalogue):
                        tuple(LIST_HOSTS)).fetchall()
     bad = sorted({(e, i) for e, i, *_, market in rows if market != "EN"})
     rule("release list claims on an entity that is not a volume of an English line", len(bad), str(bad[:3]))
-    bad = sorted({(s, f) for _, _, f, _, s, _, _, _ in rows if f not in LIST_FIELDS})
+    bad = sorted({(s, f) for _, _, f, _, s, _, _, _ in rows if f not in LIST_FIELDS + LIST_MORE_FIELDS.get(s, ())})
     rule("release list claims outside the field allowlist", len(bad), str(bad[:5]))
     bad = sorted({(s, l) for _, _, _, _, s, _, l, _ in rows if l != LIST_LICENCE[s]})
     rule("release list claims not licensed as schema/load.py says", len(bad), str(bad[:5]))
     bad = [u for _, _, _, _, s, u, _, _ in rows if _host(u) not in LIST_HOSTS[s]]
     rule("release list claims not cited to a publisher's own site the list may read", len(bad), str(bad[:3]))
+    bad = sorted({s for *_, s, u, _, _ in rows if "?" in (u or "")})       # the service takes its key in the address
+    rule("release list claims whose address carries a query", len(bad), str(bad))
     bad = [v for _, _, _, v, *_ in rows if is_link(v)]
     rule("release list claims whose value is a link", len(bad), str(bad[:3]))
     marks = ",".join("?" * len(LIST_HOSTS))

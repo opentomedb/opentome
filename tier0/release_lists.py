@@ -2,7 +2,8 @@
 
     python3 tier0/release_lists.py <pipeline db>            # after 3f, before the enrichment (stage 4)
 
-A release list is a public, MIT-licensed table of English-language volumes that its maintainers build every day
+Two release lists and one publisher's data service (tier0/prh_titles.py) go through the same steps. A release list
+is a public, MIT-licensed table of English-language volumes that its maintainers build every day
 from publisher and store pages: one published row per book (books.csv) and, behind it, the raw rows each page
 gave (info.csv). This stage reads the two files, never a publisher's or a store's page.
 
@@ -61,6 +62,15 @@ LISTS = {
         # J-Novel Club, Udon, Denpa, Ablaze, Square Enix (as above) and the stores (Crunchyroll, Amazon).
         "sites": {"Yen Press": "yenpress.com", "Seven Seas Entertainment": "sevenseasentertainment.com",
                   "One Peace Books": "onepeacebooks.com"},
+    },
+    # not a list but read the same way (approved by the maintainer 2026-12-29): Penguin Random House's title data
+    # service, tier0/prh_titles.py. The divisions that sell manga and light novels; their other titles never share a
+    # book with a line of the catalogue.
+    "prh": {
+        "divisions": {"EA": "Kodansha Comics", "DJ": "Kodansha USA", "H3": "Seven Seas", "FY": "Square Enix",
+                      "HC": "Tokyopop", "EK": "Dark Horse", "DQ": "Titan", "HA": "Wattpad WEBTOON"},
+        "page": 1000, "min_rows": 6000,     # 10,800 on 2026-12-29
+        "sites": {"Penguin Random House": "penguinrandomhouse.com"},
     },
 }
 FILES = ("books.csv", "info.csv")
@@ -308,68 +318,82 @@ def _age_days(then, now):
     return (datetime.datetime.fromisoformat(now) - datetime.datetime.fromisoformat(then)).total_seconds() / 86400
 
 
-def fetch(name, cfg, cache=None, get=None, now=None, offline=None, refresh_days=None):
-    """A list's two files -> {"books", "info", "sha256": {file: hex}, "fetched": iso time, "stale": bool, "why": text}.
-
-    Two requests, at most once in `refresh_days` (the weekly build reads fresh files, a rebuild the same day reads
-    the kept copy). A new pair replaces the kept one only when it is usable: both files arrived, are text, and hold
-    at least the list's `min_rows` books and half of what the kept pair holds -- an error page or an emptied file
-    would take every volume the list made with it. Otherwise the kept pair is read and `stale` / `why` say so; with
-    nothing kept it is an error. A kept copy that does not match its state file counts as not kept."""
+def _paths(name, files, cache):
     cache = cache or CACHE
-    get, now = get or _get, now or NOW
+    return os.path.join(cache, name + ".json"), {f: os.path.join(cache, "%s-%s" % (name, f)) for f in files}
+
+
+def _texts(raw, fetched):
+    return {"text": {f: raw[f].decode("utf8") for f in raw}, "fetched": fetched, "stale": False, "why": None,
+            "sha256": {f: hashlib.sha256(raw[f]).hexdigest() for f in raw}}
+
+
+def kept(name, files, cache=None):
+    """The kept copy of a source's files, or None. One that does not match its state file counts as not kept."""
+    state_path, paths = _paths(name, files, cache)
+    try:
+        with open(state_path, encoding="utf8") as f:
+            state = json.load(f)
+        raw = {}
+        for f, p in paths.items():
+            with open(p, "rb") as body:
+                raw[f] = body.read()
+        got = _texts(raw, state["fetched"])
+        return got if got["sha256"] == state["sha256"] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def keep(name, files, ask, usable, min_rows, cache=None, now=None, offline=None, refresh_days=None):
+    """A source's files, asked for (`ask() -> {file: bytes}`) at most once in `refresh_days`: the weekly build reads
+    fresh ones, a rebuild the same day the kept copy. -> {"text": {file: str}, "sha256": {file: hex}, "fetched": iso
+    time, "stale": bool, "why": text}.
+
+    New files replace the kept ones only when they are usable: they arrived, are text, and hold at least `min_rows`
+    books (`usable(text) -> int`) and half of what the kept copy holds -- an error page or an emptied file would take
+    every volume the source made with it. Otherwise the kept copy is read and `stale` / `why` say so; with nothing
+    kept it is an error. LISTS_OFFLINE=1 never asks."""
+    now = now or NOW
     offline = OFFLINE if offline is None else offline
     refresh_days = REFRESH_DAYS if refresh_days is None else refresh_days
-    state_path = os.path.join(cache, name + ".json")
-    paths = {f: os.path.join(cache, "%s-%s" % (name, f)) for f in FILES}
-
-    def pair(raw, fetched):
-        text = {f: raw[f].decode("utf8") for f in FILES}
-        return {"books": text["books.csv"], "info": text["info.csv"], "fetched": fetched, "stale": False, "why": None,
-                "sha256": {f: hashlib.sha256(raw[f]).hexdigest() for f in FILES}}
-
-    def kept():
-        try:
-            with open(state_path, encoding="utf8") as f:
-                state = json.load(f)
-            raw = {}
-            for f, p in paths.items():
-                with open(p, "rb") as body:
-                    raw[f] = body.read()
-            got = pair(raw, state["fetched"])
-            return got if got["sha256"] == state["sha256"] else None
-        except (OSError, ValueError, KeyError, TypeError):
-            return None
-
-    def usable(p):
-        return len(read_rows(p["books"], p["info"], cfg["sites"])[0])
+    state_path, paths = _paths(name, files, cache)
 
     def put(path, body):
         with open(path + ".new", "wb") as out:
             out.write(body)
         os.replace(path + ".new", path)
 
-    have = kept()
+    have = kept(name, files, cache)
     if have and (offline or _age_days(have["fetched"], now) < refresh_days):
         return have
     if offline:
-        raise RuntimeError("LISTS_OFFLINE=1 and no kept copy of the %s files in %s" % (name, cache))
+        raise RuntimeError("LISTS_OFFLINE=1 and no kept copy of the %s files" % name)
     try:
-        raw = {f: get(RAW % (cfg["repo"], cfg["branch"], f), UA) for f in FILES}
-        new = pair(raw, now)
-        n, floor = usable(new), max(cfg.get("min_rows", 1), (usable(have) + 1) // 2 if have else 0)
+        raw = ask()
+        new = _texts(raw, now)
+        n, floor = usable(new["text"]), max(min_rows, (usable(have["text"]) + 1) // 2 if have else 0)
         why = None if n >= floor else "%d usable books, at least %d expected" % (n, floor)
     except Exception as e:      # no route, a timeout, an HTTP error, bytes that are not text
         why = "%s: %s" % (type(e).__name__, e)
     if why:
         if have:
             return dict(have, stale=True, why=why)
-        raise RuntimeError("the %s files could not be used (%s) and no copy is kept in %s" % (name, why, cache))
-    os.makedirs(cache, exist_ok=True)
-    for f in FILES:
+        raise RuntimeError("the %s files could not be used (%s) and no copy is kept" % (name, why))
+    os.makedirs(os.path.dirname(state_path), exist_ok=True)
+    for f in files:
         put(paths[f], raw[f])
     put(state_path, json.dumps({"fetched": now, "sha256": new["sha256"]}).encode("utf8"))    # last: it vouches for them
     return new
+
+
+def fetch(name, cfg, cache=None, get=None, now=None, offline=None, refresh_days=None):
+    """A list's two files -> {"books", "info", "sha256", "fetched", "stale", "why"}, under keep()'s rules."""
+    get = get or _get
+    got = keep(name, FILES, lambda: {f: get(RAW % (cfg["repo"], cfg["branch"], f), UA) for f in FILES},
+               lambda text: len(read_rows(text["books.csv"], text["info.csv"], cfg["sites"])[0]),
+               cfg.get("min_rows", 1), cache, now, offline, refresh_days)
+    text = got.pop("text")
+    return dict(got, books=text["books.csv"], info=text["info.csv"])
 
 
 # ---- the catalogue ---------------------------------------------------------------------------------------
@@ -477,6 +501,8 @@ def load(db, source, lines_, E, e_isbn, claimed=None):
                         c.execute("""UPDATE volume SET release_date=?, release_date_precision=?, release_date_type='on_sale'
                                      WHERE id=?""", (value, precision, vid))
                         note = "filled"
+            if v.get("pages") and fate in ("created", "attached", "elsewhere", "filled"):
+                _claim(c, vid, "page_count", v["pages"], source, v["url"])
             fates[fate] += 1
             if note:
                 dates[note.split(":")[0]] += 1
@@ -486,7 +512,9 @@ def load(db, source, lines_, E, e_isbn, claimed=None):
 
 
 def run(dbpath, lists=None, texts=None):
-    """The stage. `texts`: {list: fetch()'s result} for the tests; else each list's files are read (fetch)."""
+    """The stage. `texts`: {list: fetch()'s result} for the tests; else each list's files are read (fetch). A source
+    whose reader returns None (no key and no kept copy) is reported and left out."""
+    import prh_titles                       # here: that module reads this one's helpers
     lists = LISTS if lists is None else lists
     db = sqlite3.connect(dbpath)
     c = db.cursor()
@@ -494,8 +522,13 @@ def run(dbpath, lists=None, texts=None):
     unload(c)
     out = {}
     for name in sorted(lists):
-        got = texts[name] if texts else fetch(name, lists[name])
-        rows, skipped = read_rows(got["books"], got["info"], lists[name]["sites"])
+        service = "divisions" in lists[name]
+        got = texts[name] if texts else (prh_titles.fetch if service else fetch)(name, lists[name])
+        if got is None:
+            out[name] = None
+            continue
+        rows, skipped = (prh_titles.read_rows(got["titles"]) if service
+                         else read_rows(got["books"], got["info"], lists[name]["sites"]))
         E, e_isbn = KI.existing_lines(db, "EN")
         ls = lines(rows, name)
         attach(ls, E, e_isbn)
@@ -512,11 +545,14 @@ def run(dbpath, lists=None, texts=None):
 
 def report(stats):
     for name, st in stats.items():
+        if st is None:
+            print("::warning::%s was not read: no key in PRH_API_KEY and no kept copy" % name)
+            continue
         print("   %s: files of %s" % (name, st["fetched"][:10]))
         if st["stale"]:
-            print("::warning::the %s release list could not be read (%s): this build used the kept copy of %s -- no "
+            print("::warning::%s could not be read (%s): this build used the kept copy of %s -- no "
                   "new volume or day from the list this build" % (name, st.get("why"), st["fetched"][:10]))
-        print("      rows read from a publisher's own site: %s | left out: %s" % (
+        print("      books read: %s | left out: %s" % (
             format(st["rows"], ","), ", ".join("%s %s" % (k, format(n, ",")) for k, n in sorted(st["skipped"].items())) or "none"))
         print("      lines: %s" % ", ".join("%s %s" % (k, format(n, ",")) for k, n in sorted(st["roles"].items())))
         print("      books: %s" % ", ".join("%s %s" % (k, format(n, ",")) for k, n in sorted(st["fates"].items())))

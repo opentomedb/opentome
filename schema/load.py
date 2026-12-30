@@ -60,6 +60,10 @@ LICENCE = {
     # mangarelease (github.com/mangarelease/mangarelease.github.io): LNRelease's engine for manga, the same MIT
     # licence file (read 2026-12-29), the same rule.
     "mangarelease": "mit",
+    # Penguin Random House's title data service (tier0/prh_titles.py): plain facts only. Its terms (effective
+    # 2026-11-09, read 2026-12-29) give no right to pass on descriptions, covers or promotional material and say
+    # nothing of facts: kept out of the commercially clean subset until that is looked at (docs/legal-position.md).
+    "prh":         "noncommercial",
     # Our own derived flags (isbn_collision etc.).
     "opentome":    "open",
     # corrections/*.json: a value a person read off the cited publisher page or
