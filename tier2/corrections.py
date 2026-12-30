@@ -848,13 +848,18 @@ def _apply_line_volumes(c, e, i):
             raise ValueError(problem)
     reason = "%s | %s" % (e.get("reason", "hand-checked"), e["source_url"])
     author = e.get("author", "corrections/lines.json")
+    # a volume a release list made in this build (stage 3g runs first) does not supersede a hand correction: the entry's
+    # values go onto it as overrides, and what the entry does not say stays the list's
+    has_lists = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='list_member'").fetchone()
+    listed = {r[0] for r in c.execute("SELECT volume_id FROM list_member WHERE fate='created'")} if has_lists else set()
     written = skipped = 0
     for v in e["volumes"]:
         num = canon_number(v["number"])
         vid = _id("v_", line, num)
         # the id probe catches a case variant ('EX' vs a source's 'Ex': _id is case-blind), which would otherwise
         # write the override onto the source's own volume
-        if c.execute("SELECT 1 FROM volume WHERE (release_line_id=? AND number=?) OR id=?", (line, num, vid)).fetchone():
+        if vid not in listed and c.execute("SELECT 1 FROM volume WHERE (release_line_id=? AND number=?) OR id=?",
+                                           (line, num, vid)).fetchone():
             print("  SUPERSEDED -- lines.json[%d]: line %s already has volume %s from a source; remove it from the entry"
                   % (i, line, num), flush=True)
             skipped += 1

@@ -1183,7 +1183,8 @@ def run_release_lists(path, catalogue):
         description, no page count can come from a list), licensed as schema/load.py says, and cited to a page of a
         publisher's own site the list may read (LIST_HOSTS): no store's, distributor's or aggregator's row, and no
         publisher outside the table, reaches the catalogue; its value is never a link;
-      - a list makes volumes, never a line: every line a list wrote to has a volume another source stands behind;
+      - a list makes volumes, never a line: every line a list wrote to has a volume no list made (a list names the
+        number of the volumes it makes, and only of those);
       - meta.attribution names each list the catalogue carries."""
     db = sqlite3.connect(path)
     cat = sqlite3.connect(catalogue)
@@ -1204,11 +1205,10 @@ def run_release_lists(path, catalogue):
     rule("release list claims whose value is a link", len(bad), str(bad[:3]))
     marks = ",".join("?" * len(LIST_HOSTS))
     bad = [r[0] for r in cat.execute("""
-        SELECT DISTINCT v.release_line_id FROM claim c JOIN volume v ON c.entity='volume' AND v.id=c.entity_id
-        WHERE lower(c.source) IN (%s) AND NOT EXISTS (
-            SELECT 1 FROM volume o JOIN claim oc ON oc.entity='volume' AND oc.entity_id=o.id
-            WHERE o.release_line_id=v.release_line_id AND lower(oc.source) NOT IN (%s))""" % (marks, marks),
-        tuple(LIST_HOSTS) * 2)]
+        WITH made(id) AS (SELECT DISTINCT entity_id FROM claim WHERE entity='volume' AND field='volume_number'
+                                                                 AND lower(source) IN (%s))
+        SELECT v.release_line_id FROM volume v LEFT JOIN made m ON m.id=v.id
+        GROUP BY v.release_line_id HAVING COUNT(*)=COUNT(m.id)""" % marks, tuple(LIST_HOSTS))]
     rule("release lines no source but a release list stands behind", len(bad), str(sorted(bad)[:5]))
     attr = (db.execute("SELECT value FROM meta WHERE key='attribution'").fetchone() or [""])[0]
     bad = sorted({s for *_, s, _, _, _ in rows if LIST_CREDIT[s] not in attr})

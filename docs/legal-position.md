@@ -71,8 +71,8 @@ Having actually read the terms, the honest numbers are:
    settles what its maintainers hold; the days and ISBNs are facts their scrapers read on publisher
    pages. We narrow what we take to publishers whose own site does not forbid automated reading
    (the table in `docs/release-lists-design.md` §2, held a second time by the contract gate), and
-   leave out every publisher that does. Two of the sites in the table have terms that forbid
-   republishing their "material" without naming data or robots; the catalogue already carried
+   leave out every publisher that does. One of the sites in the table (yenpress.com) has terms that
+   forbid republishing its "material" without naming data or robots; the catalogue already carried
    several thousand of the same days and ISBNs through Wikipedia tables citing the same pages.
    The claims are licensed `mit` and stay out of `clean_claim` until this is looked at with the
    EU database-right question (point 3).

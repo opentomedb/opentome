@@ -29,9 +29,9 @@ A list mixes rows it read on a publisher's site with rows it filled from stores,
 aggregators. Only the first kind is taken. A published row counts when **all** of these hold:
 
 1. it is a print edition (`Physical`, `Paperback`, `Hardcover`, `Hardback`);
-2. its volume number is a whole number or a `.5`;
-3. its ISBN is a valid ISBN-13 of an English-language range (978-0, 978-1, 979-8);
-4. its date is a real calendar day (the list's placeholder `0001-01-01` is not);
+2. its volume number is a whole number or a `.5` (a part of a volume, "4.1", is not);
+3. its ISBN is valid, check digit included, and of an English-language range (978-0, 978-1, 979-8);
+4. its date is a real calendar day (the list's placeholder `0001-01-01` is not), at most two years ahead;
 5. its link is on the **publisher's own site**, that site is in the table below, and a raw row of the
    scraper that reads that site carries the **same ISBN and the same day**. A day or an ISBN the list
    filled in from a store is therefore never taken, even on a row whose link is the publisher's.
@@ -55,10 +55,10 @@ The rule is deliberately narrower than the list's licence requires. A published 
 back (`docs/id-scheme.md`), so widening later is easy and narrowing is not. The gate (§6) holds its own
 copy of the table: adding a site to the stage without the gate fails the build.
 
-Measured on the files of 2026-12-29: 10,614 published rows; 2,817 kept (Yen Press 1,816, Seven Seas
-864, J-Novel Club on yenpress.com 72, Cross Infinite World 65). Left out: 7,065 not print, 625 not on a
-site of the table, 57 without a valid English ISBN, 13 without a usable number, 37 whose ISBN or day
-the publisher's own raw row does not carry.
+Measured on the files of 2026-12-29: 10,614 published rows; 2,805 kept, from Yen Press (its J-Novel Club
+books included), Seven Seas and Cross Infinite World. Left out: 7,065 not print, 625 not on a site of
+the table, 57 without a valid English ISBN, 25 without a usable number, 37 whose ISBN or day the
+publisher's own raw row does not carry.
 
 ## 3. What a row does
 
@@ -69,14 +69,17 @@ side's ISBN-bearing volumes. A line is
 - `attached`: it shares a majority and every shared book has the same number on both sides;
 - `numbering`: a shared book is numbered otherwise there, so nothing is created;
 - `sibling`: another list line shares more with the same catalogue line, so nothing is created;
-- unattached: no English line shares a book with it. This stage does nothing with it (§8).
+- unattached: no English line shares a majority with it. This stage creates and fills nothing for it
+  (§8); a single book of it that is a volume of some line is still met there (`elsewhere`).
 
-On an attached line each book of the list has one fate (`list_member.fate`):
+Each book of the list has one fate (`list_member.fate`):
 
 | Fate | When | What is written |
 |---|---|---|
-| `attached` | the ISBN is a volume of the line already | an ISBN claim, a day claim (§4) |
-| `elsewhere` | the ISBN is a volume of another English line | the same, on that volume |
+| `attached` | the ISBN is a volume of the line already, under the same number | an ISBN claim, a day claim (§4) |
+| `elsewhere` | the ISBN is a volume of another English line, under the same number | the same, on that volume |
+| `other_number` | a volume carries the ISBN under another number | nothing: usually side stories numbered on their own ("Ex 1"), or an ISBN copied down a column, where the day would land on the wrong volume |
+| `claimed_elsewhere` | no volume carries the ISBN, but a source's claim gives it to another volume | nothing |
 | `created` | the line lacks the number | a volume (`v_` id from the line and the number, as everywhere), with ISBN, day (type `on_sale`), and three claims |
 | `filled` | the line has the number without an ISBN and no source gives it another | the ISBN in the row, an ISBN claim, a day claim (§4) |
 | `number_clash` | the line has the number with another ISBN (in the row or in a claim) | nothing: usually the e-book's ISBN on the print line |
@@ -93,22 +96,27 @@ claim **unless an article, a publisher page an article cites, a correction or a 
 gives a date that disagrees with it** (compared at the coarser of the two precisions). Then nothing is
 claimed and the difference is recorded (`date_note = differs:<the catalogue's date>`).
 
-That keeps every date an article shows today. The largest group of differences (421 of 552 on
-2026-12-29) is one publisher's volumes whose article dates are the e-book's, weeks before the print
+That keeps every date an article shows today. The largest group of differences (about four in
+five of the 540 on 2026-12-29) is one publisher's volumes whose article dates are the e-book's, weeks before the print
 day the list carries: which of the two the catalogue should show is a decision this stage does not
 take.
 
 Where the claim is made, the resolver (`tier2/resolve.py`) ranks a release list **below** every
 article and library and **above** the sources nobody ranked (Open Library). In practice:
 
-- the same day as the catalogue's: agreement, nothing changes (1,466 volumes);
+- the same day as the catalogue's: agreement;
 - the catalogue has a month or a year, the list a day inside it: the day is published;
-- the catalogue has only Open Library's day and the list another: the list's day is published, marked
-  as a conflict;
-- a library's bare year loses to the list's day (the existing library-year rule).
+- the catalogue has only Open Library's date and the list another: the list's day is published. A date
+  that ranks below the list and disagrees with it is set aside before the date rules run (`heard`), and
+  stays readable in the resolution's notes;
+- a library's bare year loses to the list's day (the existing library-year rule); a library's month two
+  or more months away does not;
+- a library's announced month (`projected`) with the list's day inside it: the day is published,
+  ahead of time as it is.
 
-A January 1st in a list is stored as a year, as everywhere in the catalogue. A date more than two years
-ahead is dropped by the existing cutoff (`tier2/clean.py`).
+A January 1st in a list is stored as a year, as everywhere in the catalogue. A row dated more than two
+years ahead is not read at all: the existing cutoff (`tier2/clean.py`) would drop the date, and with it
+the one another source gives.
 
 The export names `lnrelease` as the source of a value only where no other source it read carries that
 value (`export/value_sources.py`): no label of an earlier release moved.
@@ -116,10 +124,12 @@ value (`export/value_sources.py`): no label of an earlier release moved.
 ## 5. Reading the files
 
 Two requests a week (`LISTS_REFRESH_DAYS`, default 6) to the repository's raw file address, with the
-project's User-Agent. The pair is kept under `.cache/release-lists/` only when both files arrived;
-their SHA-256 and the time are recorded in `meta` (`release_list:<name>`). A site that cannot be
-reached is not an error while a kept pair exists: the build reads it and warns. `LISTS_OFFLINE=1` never
-asks. The first build needs the network.
+project's User-Agent. A new pair replaces the one kept under `.cache/release-lists/` only when it is
+usable: both files arrived, are text, and hold at least the list's floor (`min_rows`) and half of what
+the kept pair holds. Otherwise (no connection, an error page, an emptied file, a changed layout) the
+build reads the kept pair and warns, with the reason. The SHA-256 of both files and the time are
+recorded in `meta` (`release_list:<name>`); a kept file that does not match its recorded SHA-256 counts
+as not kept. `LISTS_OFFLINE=1` never asks. The first build needs the network.
 
 ## 6. The gate
 
@@ -127,7 +137,7 @@ asks. The first build needs the network.
 claim must be on a volume of an English line; in the field allowlist (`isbn13`, `release_date`,
 `volume_number`: no cover, description or page count can come from a list); licensed as
 `schema/load.py` says; cited to a page of a site in the gate's own table; and never a link as a value.
-A line no source but a list stands behind fails. The artifact's `meta.attribution` must name every list
+A line whose every volume a list made fails. The artifact's `meta.attribution` must name every list
 the catalogue carries; `LICENSE-DATA.md` carries the list's MIT notice.
 
 ## 7. What can go wrong
@@ -137,12 +147,13 @@ the catalogue carries; `LICENSE-DATA.md` carries the list's MIT notice.
   its line (`docs/carried-ids.md`) and the moved-ids gate stops a large loss from publishing.
 - **The list drops or renumbers a book.** The created volume of the old number is retired the same way.
   Kept small by the row rule: only books the publisher's own page dates.
-- **The list is wrong about a day.** It never outranks an article, a library or a correction, and a
-  correction fixes it like any other value.
+- **The list is wrong about a day.** It never outranks an article or a correction, and a correction
+  fixes it like any other value. A hand-entered volume (`corrections/lines.json`) is applied onto the
+  volume a list made: what the entry says wins, what it leaves out stays the list's.
 - **A tentative day.** A publisher's page can carry a far-off day for a volume it has not scheduled
   (two books on 2026-12-29 share the last Tuesday of 2027). It is shown as the page gives it and moves
-  when the page does; beyond two years ahead the existing cutoff drops it.
-- **A publisher's e-book ISBN on a print row.** The number clash (44 books on 2026-12-29) is recorded,
+  when the page does; beyond two years ahead the row is not read.
+- **A publisher's e-book ISBN on a print row.** The number clash (47 books on 2026-12-29) is recorded,
   nothing is written.
 
 ## 8. Later rounds

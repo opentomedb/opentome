@@ -4,7 +4,7 @@ Run: python3 tier0/test_release_lists.py
 No network, no build/: the list files are small texts written here, every catalogue is built from
 schema/schema.sql with schema/load.py (ids hash exactly as in a real build).
 """
-import os, sqlite3, sys, tempfile
+import datetime, os, sqlite3, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -83,7 +83,7 @@ def rl(key, line, medium="manga", market="EN"):
 # ---- 1. volume numbers ----------------------------------------------------------------------------
 print("volume numbers")
 for given, want in (("1", "1"), ("07", "7"), ("4.5", "4.5"), ("12.0", "12"), ("0", "0"), ("4-6", None),
-                    ("EX", None), ("7Fi", None), ("", None), (" 3 ", "3"), ("-1", None), ("1.25", None)):
+                    ("EX", None), ("7Fi", None), ("", None), (" 3 ", "3"), ("-1", None), ("1.25", None), ("1.1", None), ("99.9", None)):
     eq("number(%r)" % given, R.number(given), want)
 
 # ---- 2. which published rows count ----------------------------------------------------------------
@@ -131,6 +131,17 @@ b, i = both("Hollow Media", "Ember Vale", "3", "Paperback", 13, "2026-03-03", li
 rows, skipped = R.read_rows(b, i, SITES)
 eq("another publisher's book read from an allowed site is kept under its own publisher",
    [(r["publisher"], r["isbn"]) for r in rows], [("Hollow Media", isbn(13))])
+for label, link in (("an http link", "http://emberpress.example/titles/16"), ("a link with a port", "https://emberpress.example:443/titles/16"),
+                    ("a link without a path", "https://emberpress.example?t=16")):
+    rows, skipped = rows_of([both("Ember Press", "Ember Vale", "1", "Paperback", 16, "2026-01-20", link=link)])
+    eq(label + " is left out here, as the contract gate would refuse it", (rows, dict(skipped)), ([], {"not_own_site": 1}))
+far = (datetime.date.today() + datetime.timedelta(days=731)).isoformat()
+rows, skipped = rows_of([both("Ember Press", "Ember Vale", "1", "Paperback", 17, far)])
+eq("a day more than two years ahead is a placeholder: left out", (rows, dict(skipped)), ([], {"too_far": 1}))
+rows, skipped = R.read_rows(book("embervale", page(18), "Ember Press", "Ember Vale", "1", "Paperback", "1975312345", "2026-01-20"),
+                            raw("embervale", page(18), "Ember Press", "Ember Press", "Ember Vale Vol. 1", "1", "Paperback",
+                                "1975312345", "2026-01-20"), SITES)
+eq("a ten-digit ISBN with a wrong check digit is left out, not repaired", (rows, dict(skipped)), ([], {"bad_isbn": 1}))
 rows, skipped = R.read_rows("only,three,cells\n" + keep[0], "short\n" + keep[1], SITES)
 eq("a malformed line is skipped, the rest read", ([r["isbn"] for r in rows], dict(skipped)), ([isbn(1)], {"malformed": 1}))
 
@@ -206,6 +217,23 @@ big, wee = line_of([("1", 101), ("2", 102), ("3", 103)]), line_of([("1", 101)], 
 R.attach([wee, big], E, e_isbn)
 eq("two list lines on one existing line: the one sharing more attaches, the other is its sibling",
    (big["role"], wee["role"], wee["target"]), ("attached", "sibling", "rl_a"))
+
+# one ISBN copied down onto two rows: existing_lines keeps one of them, whichever id sorts last
+for kept_row in ("7", "8"):
+    for number_ in ("7", "8"):
+        E3, e3 = E_of({"rl_a": {"7": isbn(107), "8": isbn(107)}})
+        e3[isbn(107)] = ("rl_a", "v_rl_a_" + kept_row)
+        ln = line_of([(number_, 107), ("9", 109)])
+        R.attach([ln], E3, e3)
+        eq("an ISBN on rows 7 and 8, volume %s in the list: it is that row, and volume 9 is still made (index on row %s)"
+           % (number_, kept_row), (ln["role"], [(v["number"], f, i) for v, f, i in R.plan(ln, E3, e3)]),
+           ("attached", [(number_, "attached", "v_rl_a_" + number_), ("9", "created", None)]))
+E3, e3 = E_of({"rl_a": {"8": isbn(107), "2": isbn(102)}})
+ln = line_of([("2", 102), ("7", 107)])
+R.attach([ln], E3, e3)
+eq("a book the catalogue has under another number is on record as that, never as the same volume",
+   (ln["role"], [(v["number"], f, i) for v, f, i in R.plan(ln, E3, e3)]),
+   ("numbering", [("2", "attached", "v_rl_a_2"), ("7", "other_number", "v_rl_a_8")]))
 
 # ---- 5. what happens to each volume -----------------------------------------------------------------
 print("plan")
@@ -381,6 +409,50 @@ eq("a row without an ISBN that a source gives another ISBN is left alone: the cl
    (None, [("number_clash", None)], 0))
 db.close()
 
+# an ISBN only a claim carries, on another volume: the book is that volume's, nothing is made or filled for it
+path = stage_catalogue("claimed-other")
+db = sqlite3.connect(path)
+db.executemany("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at,via)
+                  VALUES('volume',?,'isbn13',?,'publisher','facts_only','t','en')""",
+               [(vid("9"), isbn(104)), (vid("5"), isbn(103))])
+db.commit()
+db.close()
+R.run(path, lists=LISTS, texts=texts_of(VOLS))
+db = sqlite3.connect(path)
+eq("a book whose ISBN a claim gives to another volume is neither created nor filled",
+   (db.execute("SELECT number, fate, volume_id FROM list_member WHERE number IN ('3','4') ORDER BY number").fetchall(),
+    db.execute("SELECT COUNT(*) FROM volume WHERE id=?", (vid("4"),)).fetchone()[0],
+    db.execute("SELECT isbn13 FROM volume WHERE id=?", (vid("3"),)).fetchone()[0]),
+   ([("3", "claimed_elsewhere", vid("5")), ("4", "claimed_elsewhere", vid("9"))], 0, None))
+db.close()
+
+# a book under another number writes nothing: its day must not land on the wrong volume
+path = stage_catalogue("other-number")
+R.run(path, lists=LISTS, texts=texts_of((("1", 101, "2026-01-20"), ("2", 102, "2026-02-17"), ("7", 109, "2026-09-29"))))
+db = sqlite3.connect(path)
+eq("a book the catalogue numbers otherwise: no day filled, no claim",
+   (db.execute("SELECT release_date FROM volume WHERE id=?", (vid("9"),)).fetchone()[0],
+    db.execute("SELECT COUNT(*) FROM claim WHERE source='lnrelease' AND entity_id=?", (vid("9"),)).fetchone()[0],
+    db.execute("SELECT fate, date_note FROM list_member WHERE number='7'").fetchone()), (None, 0, ("other_number", None)))
+db.close()
+
+# a hand correction for a volume the list made is still applied (stage 5b runs after this one)
+import contextlib, io
+import corrections as CO
+path = stage_catalogue("corrected")
+R.run(path, lists=LISTS, texts=texts_of(VOLS))
+db = sqlite3.connect(path)
+with contextlib.redirect_stdout(io.StringIO()):
+    CO._apply_line_volumes(db.cursor(), {"line": EMBER, "source_url": "https://emberpress.example/titles/104", "checked": "2026-12-29",
+                                         "volumes": [{"number": "4", "release_date": "2026-06-02", "page_count": 200},
+                                                     {"number": "1", "release_date": "2026-06-02"}]}, 0)
+eq("a hand correction outranks the volume a list made, and is still superseded by one an article has",
+   (db.execute("SELECT release_date, page_count, isbn13 FROM volume WHERE id=?", (vid("4"),)).fetchone(),
+    db.execute("SELECT field, value FROM override WHERE entity_id=? ORDER BY 1", (vid("4"),)).fetchall(),
+    db.execute("SELECT COUNT(*) FROM override WHERE entity_id=?", (vid("1"),)).fetchone()[0]),
+   (("2026-06-02", 200, isbn(104)), [("page_count", "200"), ("release_date", "2026-06-02")], 0))
+db.close()
+
 # lines that are not attached write nothing but their record
 path = stage_catalogue("unattached")
 pairs = [both("Vale Books", "Hollow Road", n, "Paperback", k, "2026-03-03") for n, k in (("1", 301), ("2", 302))] + \
@@ -425,6 +497,36 @@ eq("the list ranks below every article and library, above the sources nobody ran
    (RES.RANK["wikipedia"] < RES.RANK["lnrelease"], RES.RANK["lnrelease"] < RES.RANK.get("openlibrary", 99)), (True, True))
 db.close()
 
+path = stage_catalogue("resolved-under")
+R.run(path, lists=LISTS, texts=texts_of(VOLS))
+db = sqlite3.connect(path)
+for number, day in (("4", "2026-08"), ("4.5", "2025-04-22"), ("6", "2027-06")):
+    db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
+                  VALUES('volume',?,'release_date',?,'openlibrary','noncommercial','t')""", (vid(number), day))
+# volume 12: a library's announced month, the list has the day
+db.execute("""INSERT INTO volume (id,release_line_id,number,isbn13,release_date,release_date_precision,
+              release_date_type,created_at,updated_at) VALUES(?,?,'12',?,'2027-05','month','projected','t','t')""",
+           (vid("12"), EMBER, isbn(112)))
+for source, value in (("loc", "2027-05"), ("lnrelease", "2027-05-18")):
+    db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
+                  VALUES('volume',?,'release_date',?,?,?,'t')""", (vid("12"), value, source, LICENCE[source]))
+db.commit()
+with contextlib.redirect_stdout(io.StringIO()):
+    RES.resolve(db)
+    RES.apply_resolved_dates(db)
+got = {n: db.execute("SELECT release_date, release_date_precision, release_date_type FROM volume WHERE id=?", (vid(n),)).fetchone()
+       for n in ("4", "4.5", "6", "12")}
+eq("resolved: Open Library's other month, and its week-aligned day a year before, do not displace the publisher's day",
+   (got["4"], got["4.5"]), (("2026-04-21", "day", "on_sale"), ("2026-04-28", "day", "on_sale")))
+eq("resolved: an Open Library month that agrees changes nothing", got["6"], ("2027-06-15", "day", "on_sale"))
+eq("resolved: a library's announced month is refined by the publisher's day, future as it is", got["12"],
+   ("2027-05-18", "day", "on_sale"))
+eq("resolved: what was set aside stays readable in the notes", "openlibrary=2026-08" in (db.execute(
+    "SELECT notes FROM resolution WHERE entity_id=? AND field='release_date'", (vid("4"),)).fetchone()[0] or ""), True)
+db.close()
+eq("without a list's day the date rules are as they were",
+   RES.pick_date([("2026-04-21", "wikipedia", "en"), ("2025-04-01", "openlibrary", "")])[1], "first_printing")
+
 # ---- 8. reading the files ------------------------------------------------------------------------------
 print("fetch")
 CFG = {"repo": "example/list.example", "branch": "main", "sites": SITES}
@@ -441,8 +543,22 @@ class Web:
         return self.files[url.rsplit("/", 1)[1]].encode("utf8")
 
 
+def files_of(n, first=1):
+    """A list's two files with n books in them."""
+    pairs = [both("Ember Press", "Ember Vale", str(k), "Paperback", k, "2026-01-20") for k in range(first, first + n)]
+    return {"books.csv": "".join(b for b, _ in pairs), "info.csv": "".join(i for _, i in pairs)}
+
+
+def attempt(*a, **kw):
+    try:
+        return R.fetch("lnrelease", CFG, *a, **kw)
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+
+
 cache = tempfile.mkdtemp(prefix="opentome-listcache-")
-web = Web({"books.csv": "b,1\n", "info.csv": "i,1\n"})
+F1, F2 = files_of(4), files_of(6)
+web = Web(F1)
 got = R.fetch("lnrelease", CFG, cache=cache, get=web, now="2026-12-29T10:00:00+00:00")
 eq("the first read asks for the two files once, by their raw address, and says who is asking",
    ([u for u, _ in web.asked], all("OpenTome" in ua for _, ua in web.asked)),
@@ -451,34 +567,61 @@ eq("the first read asks for the two files once, by their raw address, and says w
 import hashlib
 eq("... and returns them with their fingerprints and the time",
    (got["books"], got["info"], got["sha256"], got["fetched"], got["stale"]),
-   ("b,1\n", "i,1\n", {"books.csv": hashlib.sha256(b"b,1\n").hexdigest(), "info.csv": hashlib.sha256(b"i,1\n").hexdigest()},
+   (F1["books.csv"], F1["info.csv"], {f: hashlib.sha256(F1[f].encode("utf8")).hexdigest() for f in F1},
     "2026-12-29T10:00:00+00:00", False))
-web2 = Web({"books.csv": "b,2\n", "info.csv": "i,2\n"})
+web2 = Web(F2)
 got = R.fetch("lnrelease", CFG, cache=cache, get=web2, now="2027-01-03T09:00:00+00:00")
 eq("within the refresh days the kept copy is read: no request", (web2.asked, got["books"], got["fetched"]),
-   ([], "b,1\n", "2026-12-29T10:00:00+00:00"))
+   ([], F1["books.csv"], "2026-12-29T10:00:00+00:00"))
 got = R.fetch("lnrelease", CFG, cache=cache, get=web2, now="2027-01-05T10:00:00+00:00")
 eq("after them the files are read again", (len(web2.asked), got["books"], got["fetched"]),
-   (2, "b,2\n", "2027-01-05T10:00:00+00:00"))
+   (2, F2["books.csv"], "2027-01-05T10:00:00+00:00"))
 down = Web(fail=True)
 got = R.fetch("lnrelease", CFG, cache=cache, get=down, now="2027-02-01T10:00:00+00:00")
-eq("a site that cannot be reached: the kept copy is read and the run says so", (got["books"], got["stale"]), ("b,2\n", True))
+eq("a site that cannot be reached: the kept copy is read and the run says so", (got["books"], got["stale"]), (F2["books.csv"], True))
 asked = len(down.asked)
 got = R.fetch("lnrelease", CFG, cache=cache, get=down, now="2027-02-01T10:00:00+00:00", offline=True)
-eq("offline: the kept copy, and no request", (got["books"], len(down.asked) - asked), ("b,2\n", 0))
+eq("offline: the kept copy, and no request", (got["books"], len(down.asked) - asked), (F2["books.csv"], 0))
 for label, kw in (("offline with nothing kept", {"offline": True}), ("unreachable with nothing kept", {})):
-    try:
-        R.fetch("lnrelease", CFG, cache=tempfile.mkdtemp(prefix="opentome-listcache-"), get=down, now="2027-02-01T10:00:00+00:00", **kw)
-        eq(label + " is an error", "no error", "error")
-    except RuntimeError as e:
-        eq(label + " is an error", "lnrelease" in str(e), True)
-half = Web({"books.csv": "b,3\n"})
+    got = attempt(cache=tempfile.mkdtemp(prefix="opentome-listcache-"), get=down, now="2027-02-01T10:00:00+00:00", **kw)
+    eq(label + " is an error", str(got).startswith("RuntimeError") and "lnrelease" in got, True)
+
+LATER = "2027-03-01T10:00:00+00:00"
+
+
+class Raw(Web):
+    def __call__(self, url, ua):
+        return self.files[url.rsplit("/", 1)[1]]
+
+
+html = b"<!doctype html><title>Try again</title>"
+for label, bad in (("one file only", Web({"books.csv": F1["books.csv"]})), ("two empty files", Web({"books.csv": "", "info.csv": ""})),
+                   ("an error page for the files", Raw({"books.csv": html, "info.csv": html})),
+                   ("bytes that are not text", Raw({"books.csv": b"\xff\xfe\x00", "info.csv": b"\xff"})),
+                   ("fewer than half the books it had", Web(files_of(2)))):
+    got = attempt(cache=cache, get=bad, now=LATER)
+    again = attempt(cache=cache, get=down, now=LATER)
+    eq("%s: the kept pair is read, the run says so, and the pair stays" % label,
+       [(g["books"] == F2["books.csv"], g["stale"], g["fetched"]) if isinstance(g, dict) else g for g in (got, again)],
+       [(True, True, "2027-01-05T10:00:00+00:00")] * 2)
+got = attempt(cache=tempfile.mkdtemp(prefix="opentome-listcache-"), get=Web({"books.csv": "", "info.csv": ""}), now=LATER)
+eq("empty files with nothing kept are an error, never an empty list", str(got).startswith("RuntimeError"), True)
+CFG_FLOOR = dict(CFG, min_rows=5)
 try:
-    R.fetch("lnrelease", CFG, cache=cache, get=half, now="2027-03-01T10:00:00+00:00")
-except Exception:
-    pass
-got = R.fetch("lnrelease", CFG, cache=cache, get=Web(fail=True), now="2027-03-01T10:00:00+00:00")
-eq("a read that got one file only keeps the earlier pair", (got["books"], got["info"]), ("b,2\n", "i,2\n"))
+    got = R.fetch("lnrelease", CFG_FLOOR, cache=tempfile.mkdtemp(prefix="opentome-listcache-"), get=Web(F1), now=LATER)
+except RuntimeError:
+    got = "error"
+eq("a first read below the list's own floor is an error", got, "error")
+eq("the real list has a floor", all(cfg.get("min_rows", 0) >= 1000 for cfg in R.LISTS.values()), True)
+for label, name, body in (("a half-written state file", "lnrelease.json", b'{"fetched": "2027-'),
+                          ("a kept file that is not what the state says", "lnrelease-books.csv", b"x,1\n"),
+                          ("a kept file that is not text", "lnrelease-info.csv", b"\xff\xfe")):
+    R.fetch("lnrelease", CFG, cache=cache, get=Web(F2), now=LATER, refresh_days=0)
+    with open(os.path.join(cache, name), "wb") as out:
+        out.write(body)
+    got = attempt(cache=cache, get=Web(F2), now=LATER)
+    eq(label + " counts as no kept copy: the files are read again", isinstance(got, dict) and (got["books"], got["stale"]),
+       (F2["books.csv"], False))
 
 ST = {"fetched": "2026-12-29T10:00:00+00:00", "rows": 1, "skipped": {}, "roles": {}, "fates": {}, "dates": {}}
 said = []
@@ -536,6 +679,8 @@ eq("the stage reads exactly the sites the gate allows",
 eq("a publisher whose own site or data service turns robots away is not in the table (J-Novel Club: the list reads "
    "its data service, which does)", [h for h in R.LISTS["lnrelease"]["sites"].values() if "j-novel" in h], [])
 ONE = "(SELECT entity_id FROM claim WHERE source='lnrelease' AND field='volume_number' LIMIT 1)"
+ONLY_LISTED = """DELETE FROM volume WHERE id NOT IN (SELECT entity_id FROM claim WHERE source='lnrelease' AND field='volume_number');
+                 DELETE FROM claim WHERE entity_id NOT IN (SELECT id FROM volume);"""
 eq("gate: what the stage writes passes", gate(), [])
 eq("gate: a claim cited to a store's page fails",
    gate("UPDATE claim SET source_url='https://www.amazon.com/dp/1975300000' WHERE source='lnrelease' AND entity_id=" + ONE),
@@ -565,7 +710,12 @@ eq("gate: a value that is a link fails",
    gate("UPDATE claim SET value='https://yenpress.com/titles/1' WHERE source='lnrelease' AND field='volume_number' AND entity_id=" + ONE),
    ["release list claims whose value is a link"])
 eq("gate: a line only a list stands behind fails (a list makes volumes, never a line)",
-   gate("DELETE FROM claim WHERE source<>'lnrelease'"),
+   gate(ONLY_LISTED),
+   ["release lines no source but a release list stands behind"])
+eq("gate: ... and another source's date on the list's own volume does not stand behind the line",
+   gate(ONLY_LISTED + """
+           INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
+           SELECT 'volume', id, 'release_date', '2026-04', 'openlibrary', 'noncommercial', 't' FROM volume"""),
    ["release lines no source but a release list stands behind"])
 eq("gate: the artifact must credit the list it carries", gate(attribution="Bibliographic data: ..."),
    ["meta.attribution does not name a release list the catalogue carries"])

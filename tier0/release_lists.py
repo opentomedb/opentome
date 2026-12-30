@@ -30,7 +30,6 @@ import os
 import re
 import sqlite3
 import sys
-import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +46,7 @@ from load import LICENCE, _id
 LISTS = {
     "lnrelease": {
         "repo": "LNRelease/lnrelease.github.io", "branch": "main",
+        "min_rows": 1000,       # a read with fewer usable books is a broken read (2,800 on 2026-12-29)
         # NOT here, and why (design §2): J-Novel Club (the list reads its data service, whose robots.txt turns every
         # robot away), VIZ, TOKYOPOP, Hanashi Media, Square Enix, Denpa, Udon (their terms forbid robots or scraping),
         # Kodansha USA, Dark Horse, Titan, Ablaze (terms not readable), and every store, distributor and aggregator.
@@ -84,12 +84,15 @@ CREATE TABLE IF NOT EXISTS list_member (      -- one row per book of a line
 """
 
 PRINT = ("Physical", "Paperback", "Hardcover", "Hardback")     # the lists' print formats
-NUMBER = re.compile(r"(\d{1,4})(?:\.(\d))?")
+NUMBER = re.compile(r"(\d{1,4})(?:\.([05]))?")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+HOST = re.compile(r"https://(?:www\.)?([a-z0-9.-]+)/")
+MAX_AHEAD = 730                 # days: tier2/clean.py and resolve.py write_back drop a date further out
 
 
 def number(s):
-    """The list's volume number as the catalogue writes one: '7', '4.5'. None for a range, a label, anything else."""
+    """The list's volume number as the catalogue writes one: '7', '4.5'. None for a range, a label, another decimal
+    (a part of a volume: '4.1'), anything else."""
     m = NUMBER.fullmatch((s or "").strip())
     if not m:
         return None
@@ -102,16 +105,17 @@ def _num_key(n):
 
 
 def host(url):
-    try:
-        h = urllib.parse.urlsplit((url or "").strip()).hostname or ""
-    except ValueError:
-        return ""
-    return h[4:] if h.startswith("www.") else h
+    """The host of an https page, without www. ('' for anything else): as strict as the contract gate's
+    (export/test_artifact.py _host), so a link the gate would refuse is a skipped row, never a failed build."""
+    m = HOST.match((url or "").strip())
+    return m.group(1) if m else ""
 
 
 def _isbn(s):
     """-> the 13 digits when they are an ISBN with a right check digit, else None."""
-    i13, _ = I.normalise_isbn(s)
+    i13, i10 = I.normalise_isbn(s)
+    if i10 and sum((10 - k) * (10 if ch in "Xx" else int(ch)) for k, ch in enumerate(i10)) % 11:
+        return None         # normalise_isbn computes a new check digit: a mistyped ISBN-10 would become another book's
     return i13 if i13 and I.isbn13_check(i13) else None
 
 
@@ -133,6 +137,7 @@ def read_rows(books_text, info_text, sites):
     `sites`: {the list's name for a publisher's own scraper: that publisher's host}. A published row counts when
     a raw row of the scraper that owns the row's host has the same link, ISBN and day. `skipped` counts the rest
     by the first reason that applies."""
+    horizon = (datetime.date.today() + datetime.timedelta(days=MAX_AHEAD)).isoformat()
     owner = {h: name for name, h in sites.items()}
     own = collections.defaultdict(set)              # link -> {(isbn, day)} its site's own scraper recorded
     for r in csv.reader(io.StringIO(info_text)):
@@ -159,6 +164,8 @@ def read_rows(books_text, info_text, sites):
             skipped["foreign_isbn"] += 1
         elif _day(day) is None:
             skipped["no_date"] += 1
+        elif day > horizon:
+            skipped["too_far"] += 1             # a placeholder; claimed, it would empty the date another source gives
         elif (_isbn(isbn), day) not in own[link]:
             skipped["not_confirmed"] += 1
         else:
@@ -197,6 +204,20 @@ def lines(rows, source):
     return out
 
 
+def held(v, E, e_isbn, x=None):
+    """The existing volume that carries the book's ISBN -> (line, volume id, its number) or None: one of line `x`
+    before any other line's, and in a line the one under the list's own number before another. An ISBN copied down
+    onto two rows is on both, and e_isbn knows only one of them."""
+    hit = e_isbn.get(v["isbn"])
+    if not hit:
+        return None
+    for rid in ([x] if x else []) + [hit[0]]:
+        on = sorted((num != v["number"], vid, num) for num, (vid, i) in E[rid]["vols"].items() if i == v["isbn"])
+        if on:
+            return rid, on[0][1], on[0][2]
+    return None
+
+
 def attach(lines_, E, e_isbn):
     """Which English line each list line is (tier0/build_dnb.py assign_roles' test; E, e_isbn as
     tier0/krcn_identity.py existing_lines returns them). Sets on every line:
@@ -219,25 +240,28 @@ def attach(lines_, E, e_isbn):
             best[x].append((n, ln))
     for x, cands in best.items():
         cands.sort(key=lambda t: (-t[0], t[1]["key"]))
-        number_of = {vid: num for num, (vid, _) in E[x]["vols"].items()}
         for k, (n, ln) in enumerate(cands):
             ln["target"], ln["shared"] = x, n
             if k:
                 ln["role"] = "sibling"
                 continue
-            same = all(number_of.get(e_isbn[v["isbn"]][1]) == v["number"] for v in ln["vols"]
-                       if v["isbn"] in e_isbn and e_isbn[v["isbn"]][0] == x)
+            on = [(held(v, E, e_isbn, x), v["number"]) for v in ln["vols"]]
+            same = all(h[2] == number_ for h, number_ in on if h and h[0] == x)
             ln["role"] = "attached" if same else "numbering"
 
 
-def plan(ln, E, e_isbn, claimed=None):
+def plan(ln, E, e_isbn, claimed=None, on_claim=None):
     """What becomes of each volume of a list line -> [(volume, fate, the existing volume's id or None)].
-    `claimed`: {volume id: the ISBNs its claims give} -- a row can be without an ISBN while a source names one.
+    `claimed`: {volume id: the ISBNs its claims give} -- a row can be without an ISBN while a source names one;
+    `on_claim`: the same the other way round, {ISBN: the volumes whose claims give it}.
 
-    'attached'      the book is a volume of the line's target already;
-    'elsewhere'     the book is a volume of another existing line;
+    'attached'      the book is a volume of the line's target already, under the same number;
+    'elsewhere'     the book is a volume of another existing line, under the same number;
+    'other_number'  an existing volume carries the ISBN under another number: one of the two is wrong, or an ISBN was
+                    copied down a column. Reported: a day written there could be another volume's;
     'not_added'     the line is not attached (no target, a sibling, numbered otherwise): nothing is created;
     the volume's `unsure` reason: the list does not settle where the book belongs;
+    'claimed_elsewhere'  no row carries the ISBN, but a claim gives it to another volume: reported, nothing is made;
     'filled'        the target has the number without an ISBN, and no source gives it another: it gains this one;
     'number_clash'  the target has the number with another ISBN (an e-book's, a later printing's), in its row or in
                     a claim: reported;
@@ -246,13 +270,16 @@ def plan(ln, E, e_isbn, claimed=None):
     have = E[x]["vols"] if x else {}
     out = []
     for v in ln["vols"]:
-        hit = e_isbn.get(v["isbn"])
+        hit = held(v, E, e_isbn, x)
+        others = sorted(set((on_claim or {}).get(v["isbn"], ())) - {have.get(v["number"], (None,))[0]})
         if hit:
-            out.append((v, "attached" if hit[0] == x else "elsewhere", hit[1]))
+            out.append((v, "other_number" if hit[2] != v["number"] else "attached" if hit[0] == x else "elsewhere", hit[1]))
         elif ln["role"] != "attached":
             out.append((v, "not_added", None))
         elif v["unsure"]:
             out.append((v, v["unsure"], None))
+        elif others:
+            out.append((v, "claimed_elsewhere", others[0]))
         elif v["number"] in have:
             vid, isbn = have[v["number"]]
             other = (claimed or {}).get(vid, set()) - {v["isbn"]}
@@ -273,11 +300,13 @@ def _age_days(then, now):
 
 
 def fetch(name, cfg, cache=None, get=None, now=None, offline=None, refresh_days=None):
-    """A list's two files -> {"books", "info", "sha256": {file: hex}, "fetched": iso time, "stale": bool}.
+    """A list's two files -> {"books", "info", "sha256": {file: hex}, "fetched": iso time, "stale": bool, "why": text}.
 
     Two requests, at most once in `refresh_days` (the weekly build reads fresh files, a rebuild the same day reads
-    the kept copy); the pair is kept only when both arrived. A site that cannot be reached is not an error while a
-    kept pair exists (`stale`: the build says so); LISTS_OFFLINE=1 never asks."""
+    the kept copy). A new pair replaces the kept one only when it is usable: both files arrived, are text, and hold
+    at least the list's `min_rows` books and half of what the kept pair holds -- an error page or an emptied file
+    would take every volume the list made with it. Otherwise the kept pair is read and `stale` / `why` say so; with
+    nothing kept it is an error. A kept copy that does not match its state file counts as not kept."""
     cache = cache or CACHE
     get, now = get or _get, now or NOW
     offline = OFFLINE if offline is None else offline
@@ -285,36 +314,53 @@ def fetch(name, cfg, cache=None, get=None, now=None, offline=None, refresh_days=
     state_path = os.path.join(cache, name + ".json")
     paths = {f: os.path.join(cache, "%s-%s" % (name, f)) for f in FILES}
 
-    def kept(stale):
-        if not (os.path.exists(state_path) and all(os.path.exists(p) for p in paths.values())):
-            return None
-        state = json.load(open(state_path, encoding="utf8"))
-        text = {f: open(p, encoding="utf8", newline="").read() for f, p in paths.items()}
-        return {"books": text["books.csv"], "info": text["info.csv"], "sha256": state["sha256"],
-                "fetched": state["fetched"], "stale": stale}
+    def pair(raw, fetched):
+        text = {f: raw[f].decode("utf8") for f in FILES}
+        return {"books": text["books.csv"], "info": text["info.csv"], "fetched": fetched, "stale": False, "why": None,
+                "sha256": {f: hashlib.sha256(raw[f]).hexdigest() for f in FILES}}
 
-    have = kept(False)
+    def kept():
+        try:
+            with open(state_path, encoding="utf8") as f:
+                state = json.load(f)
+            raw = {}
+            for f, p in paths.items():
+                with open(p, "rb") as body:
+                    raw[f] = body.read()
+            got = pair(raw, state["fetched"])
+            return got if got["sha256"] == state["sha256"] else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def usable(p):
+        return len(read_rows(p["books"], p["info"], cfg["sites"])[0])
+
+    def put(path, body):
+        with open(path + ".new", "wb") as out:
+            out.write(body)
+        os.replace(path + ".new", path)
+
+    have = kept()
     if have and (offline or _age_days(have["fetched"], now) < refresh_days):
         return have
     if offline:
         raise RuntimeError("LISTS_OFFLINE=1 and no kept copy of the %s files in %s" % (name, cache))
     try:
         raw = {f: get(RAW % (cfg["repo"], cfg["branch"], f), UA) for f in FILES}
-    except Exception as e:      # no route, a timeout, an HTTP error: the kept pair, or nothing to build from
-        have = kept(True)
+        new = pair(raw, now)
+        n, floor = usable(new), max(cfg.get("min_rows", 1), (usable(have) + 1) // 2 if have else 0)
+        why = None if n >= floor else "%d usable books, at least %d expected" % (n, floor)
+    except Exception as e:      # no route, a timeout, an HTTP error, bytes that are not text
+        why = "%s: %s" % (type(e).__name__, e)
+    if why:
         if have:
-            return have
-        raise RuntimeError("the %s files could not be read (%s) and no copy is kept in %s" % (name, e, cache))
+            return dict(have, stale=True, why=why)
+        raise RuntimeError("the %s files could not be used (%s) and no copy is kept in %s" % (name, why, cache))
     os.makedirs(cache, exist_ok=True)
-    for f, body in raw.items():
-        with open(paths[f] + ".new", "wb") as out:
-            out.write(body)
     for f in FILES:
-        os.replace(paths[f] + ".new", paths[f])
-    state = {"fetched": now, "sha256": {f: hashlib.sha256(raw[f]).hexdigest() for f in FILES}}
-    with open(state_path, "w", encoding="utf8") as out:
-        json.dump(state, out)
-    return kept(False)
+        put(paths[f], raw[f])
+    put(state_path, json.dumps({"fetched": now, "sha256": new["sha256"]}).encode("utf8"))    # last: it vouches for them
+    return new
 
 
 # ---- the catalogue ---------------------------------------------------------------------------------------
@@ -384,12 +430,16 @@ def load(db, source, lines_, E, e_isbn, claimed=None):
     """Write one list's lines: the volumes it creates, the ISBNs and days it fills, its claims, its record.
     -> {"fates": {fate: n}, "dates": {note: n}, "roles": {role: n}}."""
     c = db.cursor()
+    on_claim = collections.defaultdict(set)
+    for vid, isbns in (claimed or {}).items():
+        for i in isbns:
+            on_claim[i].add(vid)
     fates, dates, roles = collections.Counter(), collections.Counter(), collections.Counter()
     for ln in lines_:
         roles[ln["role"] or "none"] += 1
         c.execute("INSERT OR REPLACE INTO list_line VALUES(?,?,?,?,?,?,?,?)",
                   (ln["key"], source, ln["name"], ln["publisher"], len(ln["vols"]), ln["role"], ln["target"], ln["shared"]))
-        for v, fate, vid in plan(ln, E, e_isbn, claimed):
+        for v, fate, vid in plan(ln, E, e_isbn, claimed, on_claim):
             note, isbn_filled = None, 0
             value, precision = _as_claimed(v["date"])
             if fate == "created":
@@ -443,7 +493,8 @@ def run(dbpath, lists=None, texts=None):
         st = load(db, name, ls, E, e_isbn, claimed_isbns(db))
         c.execute("INSERT OR REPLACE INTO meta(key, value) VALUES(?,?)", ("release_list:" + name, json.dumps(
             dict(got["sha256"], fetched=got["fetched"], rows=len(rows)), sort_keys=True)))
-        st.update(rows=len(rows), skipped=dict(skipped), stale=bool(got.get("stale")), fetched=got["fetched"])
+        st.update(rows=len(rows), skipped=dict(skipped), stale=bool(got.get("stale")), why=got.get("why"),
+                  fetched=got["fetched"])
         out[name] = st
     db.commit()
     db.close()
@@ -454,8 +505,8 @@ def report(stats):
     for name, st in stats.items():
         print("   %s: files of %s" % (name, st["fetched"][:10]))
         if st["stale"]:
-            print("::warning::the %s release list could not be reached: this build read the kept copy of %s -- no "
-                  "new volume or day from the list this build" % (name, st["fetched"][:10]))
+            print("::warning::the %s release list could not be read (%s): this build used the kept copy of %s -- no "
+                  "new volume or day from the list this build" % (name, st.get("why"), st["fetched"][:10]))
         print("      rows read from a publisher's own site: %s | left out: %s" % (
             format(st["rows"], ","), ", ".join("%s %s" % (k, format(n, ",")) for k, n in sorted(st["skipped"].items())) or "none"))
         print("      lines: %s" % ", ".join("%s %s" % (k, format(n, ",")) for k, n in sorted(st["roles"].items())))

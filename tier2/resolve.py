@@ -35,6 +35,7 @@ PRECEDENCE = ["override", "publisher", "dnb", "bnf", "loc", "openbd", "wikipedia
 # the libraries whose bare year never beats a finer date it disagrees with (the date branch below)
 LIBRARY_YEAR_SOURCES = ("dnb", "loc", "bnf")
 RANK = {s: i for i, s in enumerate(PRECEDENCE)}
+LIST_SOURCES = ("lnrelease",)       # the release lists (stage 3g): the publisher's own page, read by the list
 
 SEMANTIC_MAX_DAYS = 42          # 6 weeks; beyond this a week-multiple is an edition gap
 MINOR_MAX_DAYS    = 7           # sub-week disagreement: near-agreement we cannot explain
@@ -107,6 +108,18 @@ def dated_by_now(val, projected, today=None):
     return val <= today[:len(val)]
 
 
+def heard(claims):
+    """The release-date claims the date rules weigh. Where a release list names the publisher's own day, a source that
+    ranks below the list (Open Library: a store's pre-order month, an earlier plan) and disagrees with it is set
+    aside: otherwise its month or its earlier day would win by a rule made for equals (pick_date coarse_outranks,
+    first_printing). docs/release-lists-design.md §4."""
+    said = [v for v, s, _ in claims if s in LIST_SOURCES]
+    if not said:
+        return claims
+    floor = max(RANK[s] for s in LIST_SOURCES)
+    return [cl for cl in claims if RANK.get(cl[1], 99) <= floor or any(_compatible([cl[0], v]) for v in said)]
+
+
 def apply_resolved_dates(db):
     """A projected date never outranks a real one (the KR/CN lift, 2026-10-01): a volume born with a planned month
     (release_date_type 'projected': an announced LoC / BnF / DNB record) that has a resolved release_date takes it,
@@ -115,8 +128,18 @@ def apply_resolved_dates(db):
     edition's date must not become a published date; such a volume stays projected and the audit rule
     "projected volumes that also have a release_date claim" flags a past one). Reads `resolution`, so it is
     idempotent and can run again after stage 7b moves claim / resolution rows between volume ids
-    (tier2/resolve.py --dates). -> volumes converted."""
+    (tier2/resolve.py --dates).
+    A planned month whose resolution is the day a release list read on the publisher's page takes that day at once,
+    ahead of time as it is: it is the publisher's schedule, finer than the library's. -> volumes converted."""
     today, n = date.today().isoformat(), 0
+    n += db.execute("""UPDATE volume SET release_date_precision='day', release_date_type='on_sale', release_date=(
+                           SELECT r.value FROM resolution r WHERE r.entity='volume' AND r.entity_id=volume.id AND r.field='release_date')
+                       WHERE release_date_type='projected' AND EXISTS (
+                           SELECT 1 FROM resolution r JOIN claim c ON c.entity='volume' AND c.entity_id=r.entity_id
+                                AND c.field='release_date' AND c.value=r.value
+                           WHERE r.entity='volume' AND r.entity_id=volume.id AND r.field='release_date'
+                             AND length(r.value)=10 AND c.source IN (%s))""" % ",".join("?" * len(LIST_SOURCES)),
+                    LIST_SOURCES).rowcount
     rows = db.execute("""SELECT r.entity_id, r.value, v.release_date FROM resolution r JOIN volume v ON v.id=r.entity_id
                          WHERE r.entity='volume' AND r.field='release_date' AND v.release_date_type='projected'
                            AND v.release_date IS NOT NULL""").fetchall()
@@ -362,6 +385,9 @@ def resolve(db, verbose=False):
             out.append((e, eid, f, ov[(e, eid, f)], 1.0, "manual_override", 1, 1, None))
             stats["manual_override"] = stats.get("manual_override", 0) + 1
             continue
+        said = claims
+        if e == "volume" and f == "release_date":
+            claims = heard(claims)
         vals = {v for v, _, _ in claims}
         best = pick(claims)
         n_src = len({(s, via) for _, s, via in claims})
@@ -414,6 +440,9 @@ def resolve(db, verbose=False):
             others = [sum(1 for v, _, _ in claims if v == o) for o in vals if o != best[0]]
             basis, conf = ("majority", 0.75) if n_agree > 1 and n_agree > max(others) else ("conflict", 0.50)
             note = " | ".join(f"{label(cl)}={cl[0]}" for cl in claims)
+        if len(said) > len(claims):
+            note = (note or " | ".join(f"{label(cl)}={cl[0]}" for cl in claims)) + " | set aside: " + ", ".join(
+                f"{label(cl)}={cl[0]}" for cl in said if cl not in claims)
         out.append((e, eid, f, best[0], conf, basis, n_agree, n_src, note))
         stats[basis] = stats.get(basis, 0) + 1
     # the day next to a library month, against the line's own order (line_order)
