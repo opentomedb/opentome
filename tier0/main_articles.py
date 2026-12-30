@@ -88,6 +88,26 @@ def _unlink(v):
     return re.sub(r"\[\[([^\]]*)\]\]", r"\1", v)
 
 
+LINKED_TPL = re.compile(r"\{\{\s*(?:ill|interlanguage link(?: multi)?|lien)\s*\|([^{}]*)\}\}", re.I)
+
+
+def _linked_names(w):
+    """{{ill|Akio Tanaka|ja|たなか亜希夫}} -> Akio Tanaka: a name without an article on this Wikipedia, linked to another
+    language's (French {{Lien|langue=ja|trad=…|fr=…}}). The text the template shows (lt= / texte=) wins, else the title
+    without its disambiguator. Done on the whole text, before _clean drops every template and the name with it."""
+    def name(m):
+        named, positional = {}, []
+        for part in m.group(1).split("|"):
+            k, eq, v = part.partition("=")
+            if eq:
+                named[k.strip().lower()] = v.strip()
+            else:
+                positional.append(part.strip())
+        title = named.get("fr") or named.get("1") or (positional or [""])[0]
+        return named.get("lt") or named.get("texte") or re.sub(r"\s*\([^()]*\)\s*$", "", title)
+    return LINKED_TPL.sub(name, w or "")
+
+
 LIST_TPL = re.compile(r"^\s*\{\{\s*(?:ubl|unbulleted list|plain ?list|hlist|flatlist)\s*\|(.*)\}\}\s*$",
                       re.I | re.S)
 
@@ -270,6 +290,7 @@ def parse_main(w, list_article=None):
     (its `volume_list` names it), else the first one, plus the header's title,
     genres and image. Sword Art Online's first print infobox is the 2002 web
     novel (ended 2008); the light-novel one, ongoing, is the third."""
+    w = _linked_names(w)
     blocks = _print_blocks(w)
     if not blocks:
         return {}
@@ -350,7 +371,7 @@ def parse_main_fr(w):
     header. Plus `publisher_fr`, the first French publisher (éditeur_francophone), for the
     French lines. 2026-11-26: 407 works have no English article, so stage 3c had read nothing
     for them -- no author, no publisher, no dates."""
-    w = w or ""
+    w = _linked_names(w)
     blocks = [_fields(_block(w, m.start())) for m in INFOBOX_FR.finditer(w)]
     h = HEADER_FR.search(w)
     hf = _fields(_block(w, h.start())) if h else {}

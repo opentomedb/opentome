@@ -793,6 +793,27 @@ eq("fr infobox: the older 'éditeur' field is the original publisher, public_cib
    ("Kōdansha", None, "Seinen", "1996", None))
 eq("fr infobox: nothing on a page without one", MA.parse_main_fr("'''X''' est un manga."), {})
 
+# A name with no article on that Wikipedia is linked to another language's by a template ({{ill}}, French {{Lien}});
+# _clean drops templates, so 460 stored English articles gave no author (2026-12-30: a live series lost its own).
+_ill = lambda rows: MA.parse_main("{{Infobox animanga/Print\n| type = manga\n" + rows + "\n}}")
+eq("infobox: an author linked to another Wikipedia", _ill("| author = {{ill|Monsho Sakakibara|ja|榊原モンショー}}").get("author"), ["Monsho Sakakibara"])
+eq("... its disambiguator goes, the text the template shows (lt=) wins",
+   _ill("| author = {{Interlanguage link|Jun Ichikawa (writer)|ja|市川淳}}<br />{{ill|Haru Aki (artist)|ja|秋春|lt=Haru Aki}}").get("author"),
+   ["Jun Ichikawa", "Haru Aki"])
+eq("... beside a plain name, with its note, and in a list template",
+   (_ill("| author = {{ill|Akio Tanaka|ja|たなか亜希夫}}, Izo Hashimoto").get("author"),
+    _ill("| author = {{ubl|{{ill|Takaya Kagami|ja|鏡貴也}}|{{ill|Daisuke Furuya|ja|古屋大輔}} (storyboards)}}").get("author")),
+   (["Akio Tanaka", "Izo Hashimoto"], ["Takaya Kagami", "Daisuke Furuya (storyboards)"]))
+eq("... the same for the magazine and the imprint",
+   (_ill("| magazine = {{ill|Young Animal Zero|ja|ヤングアニマルZERO}}\n| imprint = {{ill|Jets Comics|ja}}").get("magazine"),
+    _ill("| magazine = {{ill|Young Animal Zero|ja|ヤングアニマルZERO}}\n| imprint = {{ill|Jets Comics|ja}}").get("imprint")),
+   ("Young Animal Zero", "Jets Comics"))
+eq("... a template without a name gives none", _ill("| author = {{ill|lang=ja}}").get("author"), None)
+_lien = lambda v: MA.parse_main_fr("{{Infobox Animation et bande dessinée asiatiques/Livre\n| type = manga\n| auteur = " + v + "\n}}").get("author")
+eq("fr infobox: {{Lien}} by fr=, by position, and by the text it shows",
+   [_lien("{{Lien|langue=ja|trad=漆原侑来|fr=Yura Urushibara}}"), _lien("{{Lien|Souryu|lang=ja|trad=双龍}}"),
+    _lien("{{lien|langue=ja|trad=肉丸|fr=Nikumaru (mangaka)|texte=Nikumaru}}")], [["Yura Urushibara"], ["Souryu"], ["Nikumaru"]])
+
 eq("infobox first/last", (mf.get("first"), mf.get("last")), ("2011-09-08", "2014-09-18"))
 eq("infobox volumes", mf.get("volumes"), 14)
 eq("infobox publisher (first of list)", mf.get("publisher"), "Shueisha")
