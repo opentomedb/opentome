@@ -11,6 +11,7 @@ stage simply has no such source, so a contributor can build without a key.
 """
 import collections
 import datetime
+import http.client
 import json
 import os
 import re
@@ -42,7 +43,7 @@ def facts(t):
     return {"isbn": str(t.get("isbn") or ""), "title": t.get("title"), "number": t.get("seriesNumber"),
             "onsale": t.get("onsale"), "pages": t.get("pages"), "format": (t.get("format") or {}).get("description"),
             "imprint": (t.get("imprint") or {}).get("description"), "language": t.get("language"),
-            "kind": t.get("graphicCategory"), "url": PAGE_OF + page if page.startswith("/books/") else None}
+            "kind": t.get("graphicCategory"), "url": PAGE_OF + page if re.fullmatch(r"/books/[^?#\s]+", page) else None}
 
 
 def split(title, number):
@@ -67,9 +68,12 @@ def split(title, number):
     return m.group("name") + (m.group("medium") or ""), n
 
 
-def read_rows(titles):
-    """-> (rows as release_lists.read_rows returns them, plus `pages`; {reason: titles left out})."""
+def read_rows(titles, read_on=None):
+    """-> (rows as release_lists.read_rows returns them, plus `pages`; {reason: titles left out}). `read_on`: the day
+    the service was asked (default today). A page count announced before the book is printed is a plan, often a round
+    one, and stays one however old the kept copy gets: only a book out by that day has a count."""
     today = datetime.date.today()
+    read_on = read_on or today.isoformat()
     horizon = (today + datetime.timedelta(days=R.MAX_AHEAD)).isoformat()
     rows, skipped = [], collections.Counter()
     for t in titles:
@@ -81,11 +85,19 @@ def read_rows(titles):
         if reason:
             skipped[reason] += 1
             continue
-        # a count announced before the book is printed is a plan (often a round one)
-        pages = t["pages"] if t["pages"] and PAGES[0] <= t["pages"] <= PAGES[1] and day <= today.isoformat() else None
+        pages = t["pages"] if t["pages"] and PAGES[0] <= t["pages"] <= PAGES[1] and day <= read_on else None
         rows.append({"series": "", "url": t["url"], "publisher": t["imprint"] or "", "title": name[0], "number": name[1],
                      "format": t["format"], "isbn": isbn, "date": day, "pages": pages})
     return rows, skipped
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The key is part of the address: it goes to the service and nowhere the service points."""
+    def redirect_request(self, *a):
+        return None
+
+
+OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def _get(params, key):
@@ -93,11 +105,11 @@ def _get(params, key):
     the key only there)."""
     url = SERVICE + "?" + urllib.parse.urlencode(list(params) + [("api_key", key)], doseq=True)
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": R.UA}), timeout=90) as r:
+        with OPENER.open(urllib.request.Request(url, headers={"User-Agent": R.UA}), timeout=90) as r:
             return json.loads(r.read().decode("utf8"))
     except urllib.error.HTTPError as e:
         raise RuntimeError("HTTP %d" % e.code) from None
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise RuntimeError(type(e).__name__) from None
 
 
@@ -114,17 +126,22 @@ def fetch(name, cfg, cache=None, get=None, now=None, key=None, offline=None, ref
         out = {}
         try:
             for division in sorted(cfg["divisions"]):
-                start = total = 0
-                while start < total or not start:
-                    if out or start:
+                read, start, total = {}, 0, None
+                while total is None or start < total:
+                    if out or read:
                         time.sleep(pause)
                     d = get([("divisionCode", division), ("formatFamily", ("Paperback", "Hardcover")), ("rows", cfg["page"]),
                              ("start", start), ("sort", "onsale"), ("dir", "asc"), ("suppressLinks", "true")], key)
-                    got, total = d["data"]["titles"], int(d["recordCount"])
-                    out.update((f["isbn"], f) for f in map(facts, got))
+                    got, before, total = d["data"]["titles"], total, int(d["recordCount"])
+                    read.update((f["isbn"], f) for f in map(facts, got))
                     start += len(got)
-                    if not got or (len(got) < cfg["page"] and start < total):
+                    if not got or before not in (None, total) or (len(got) < cfg["page"] and start < total):
                         raise RuntimeError("division %s: %d of %d titles" % (division, start, total))
+                # thousands of titles share an on-sale day, the only order there is: books that changed places
+                # between two pages are read twice, and others never
+                if len(read) != total:
+                    raise RuntimeError("division %s: %d different titles of %d" % (division, len(read), total))
+                out.update(read)
         except Exception as e:
             raise RuntimeError(("%s" % e or type(e).__name__).replace(key, "[key]")) from None
         return {FILES[0]: json.dumps([out[i] for i in sorted(out)], ensure_ascii=False).encode("utf8")}

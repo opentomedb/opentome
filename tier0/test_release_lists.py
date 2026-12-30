@@ -158,9 +158,21 @@ eq("one line per publisher and title, in order", [(l["key"], l["name"], l["publi
    [("lnrelease:ember press|ember vale", "Ember Vale", "Ember Press"),
     ("lnrelease:ember press|ember vale: year 2", "Ember Vale: Year 2", "Ember Press"),
     ("lnrelease:vale books|ember vale", "Ember Vale", "Vale Books")])
-eq("volumes in number order, a number with two editions marked: the list does not say which one the line's is",
+eq("volumes in number order; of two editions of a number the one published first is the volume",
    [(v["number"], v["isbn"], v["unsure"]) for v in ls[0]["vols"]],
-   [("1", isbn(21), "two_editions"), ("1", isbn(41), "two_editions"), ("2", isbn(22), None), ("10", isbn(30), None)])
+   [("1", isbn(21), None), ("1", isbn(41), "two_editions"), ("2", isbn(22), None), ("10", isbn(30), None)])
+def editions(*books_):
+    rows, _ = rows_of([both("Ember Press", "Ember Vale", "1", f, n, d) for f, n, d in books_])
+    return {v["isbn"]: v["unsure"] for v in R.lines(rows, "lnrelease")[0]["vols"]}
+
+
+eq("a hardcover published first stays the volume when the paperback is listed (its id, ISBN and day do not move)",
+   (editions(("Hardcover", 41, "2025-06-10")), editions(("Hardcover", 41, "2025-06-10"), ("Paperback", 21, "2026-01-20"))),
+   ({isbn(41): None}, {isbn(41): None, isbn(21): "two_editions"}))
+eq("both on one day: the paperback", editions(("Hardback", 41, "2026-01-20"), ("Paperback", 21, "2026-01-20")),
+   {isbn(41): "two_editions", isbn(21): None})
+eq("two paperbacks on one day: the list does not say which one the line's is",
+   editions(("Paperback", 41, "2026-01-20"), ("Paperback", 21, "2026-01-20")), {isbn(41): "two_editions", isbn(21): "two_editions"})
 rows, _ = rows_of([both("Ember Press", "Ember Vale", "1", "Paperback", 21, "2026-01-20"),
                    both("Ember Press", "Ember Vale", "1", "Paperback", 21, "2026-01-20")])
 eq("the same book listed twice is one volume", [(v["number"], v["unsure"]) for v in R.lines(rows, "lnrelease")[0]["vols"]],
@@ -245,7 +257,7 @@ ln = R.lines(rows, "lnrelease")[0]
 R.attach([ln], E, e_isbn)
 eq("each volume's fate", [(v["number"], v["isbn"] == isbn(606) and "hc" or "pb", fate, vid) for v, fate, vid in R.plan(ln, E, e_isbn)],
    [("1", "pb", "attached", "v_rl_a_1"), ("2", "pb", "attached", "v_rl_a_2"), ("3", "pb", "filled", "v_rl_a_3"),
-    ("4", "pb", "created", None), ("5", "pb", "number_clash", "v_rl_a_5"), ("6", "pb", "two_editions", None),
+    ("4", "pb", "created", None), ("5", "pb", "number_clash", "v_rl_a_5"), ("6", "pb", "created", None),
     ("6", "hc", "two_editions", None), ("7", "pb", "elsewhere", "v_rl_b_7")])
 ln["role"] = "sibling"
 eq("a sibling or a line numbered otherwise only meets the volumes it shares",
@@ -534,23 +546,36 @@ for number, day in (("4", "2026-08"), ("4.5", "2025-04-22"), ("6", "2027-06")):
 db.execute("""INSERT INTO volume (id,release_line_id,number,isbn13,release_date,release_date_precision,
               release_date_type,created_at,updated_at) VALUES(?,?,'12',?,'2027-05','month','projected','t','t')""",
            (vid("12"), EMBER, isbn(112)))
-for source, value in (("loc", "2027-05"), ("lnrelease", "2027-05-18")):
+# volume 13: announced for 2019 and never dated since; the list's day is another printing's
+db.execute("""INSERT INTO volume (id,release_line_id,number,isbn13,release_date,release_date_precision,
+              release_date_type,created_at,updated_at) VALUES(?,?,'13',?,'2019-05','month','projected','t','t')""",
+           (vid("13"), EMBER, isbn(113)))
+for number, source, field, value in (("12", "loc", "projected_date", "2027-05"), ("12", "lnrelease", "release_date", "2027-05-18"),
+                                     ("13", "loc", "projected_date", "2019-05"), ("13", "lnrelease", "release_date", "2023-07-25")):
     db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
-                  VALUES('volume',?,'release_date',?,?,?,'t')""", (vid("12"), value, source, LICENCE[source]))
+                  VALUES('volume',?,?,?,?,?,'t')""", (vid(number), field, value, source, LICENCE[source]))
 db.commit()
 with contextlib.redirect_stdout(io.StringIO()):
     RES.resolve(db)
     RES.apply_resolved_dates(db)
 got = {n: db.execute("SELECT release_date, release_date_precision, release_date_type FROM volume WHERE id=?", (vid(n),)).fetchone()
-       for n in ("4", "4.5", "6", "12")}
+       for n in ("4", "4.5", "6", "12", "13")}
 eq("resolved: Open Library's other month, and its week-aligned day a year before, do not displace the publisher's day",
    (got["4"], got["4.5"]), (("2026-04-21", "day", "on_sale"), ("2026-04-28", "day", "on_sale")))
 eq("resolved: an Open Library month that agrees changes nothing", got["6"], ("2027-06-15", "day", "on_sale"))
 eq("resolved: a library's announced month is refined by the publisher's day, future as it is", got["12"],
    ("2027-05-18", "day", "on_sale"))
+eq("resolved: a list's day more than a year from the announced month is not that announcement's", got["13"],
+   ("2019-05", "month", "projected"))
 eq("resolved: what was set aside stays readable in the notes", "openlibrary=2026-08" in (db.execute(
     "SELECT notes FROM resolution WHERE entity_id=? AND field='release_date'", (vid("4"),)).fetchone()[0] or ""), True)
 db.close()
+heard = lambda *claims: sorted(s for _, s, _ in RES.heard([(v, s, "") for v, s in claims]))
+eq("two sources of the stage disagree: the higher-ranked one's day decides, whatever Open Library says beside the other",
+   (heard(("2026-05-05", "mangarelease"), ("2026-06-02", "prh"), ("2026-06", "openlibrary")),
+    heard(("2021-05-18", "mangarelease"), ("2019-05-21", "prh"))), (["mangarelease"], ["mangarelease"]))
+eq("... and one that agrees with it is heard", heard(("2026-05-05", "mangarelease"), ("2026-05-05", "prh"), ("2026-05", "openlibrary")),
+   ["mangarelease", "openlibrary", "prh"])
 eq("without a list's day the date rules are as they were",
    RES.pick_date([("2026-04-21", "wikipedia", "en"), ("2025-04-01", "openlibrary", "")])[1], "first_printing")
 

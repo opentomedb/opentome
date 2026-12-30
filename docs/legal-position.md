@@ -84,7 +84,8 @@ Having actually read the terms, the honest numbers are:
    on descriptions, cover images or promotional material, and are silent on keeping or publishing
    facts. We keep facts only (ISBN, on-sale day, volume number, page count, series name to match on),
    credit the service, and hold its claims out of `clean_claim` (label `noncommercial`). If the service
-   objects, the source is one entry in a table: removing it removes its claims from the next build.
+   objects, the source is one entry in a table: removing it removes its claims from the next build (the
+   volumes only it made then retire, which the retired-ids gate asks a person to confirm).
 
 ## Practical consequences
 

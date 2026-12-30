@@ -75,7 +75,7 @@ LISTS = {
 }
 FILES = ("books.csv", "info.csv")
 RAW = "https://raw.githubusercontent.com/%s/%s/%s"
-UA = ("OpenTome/0.1 (open manga/light-novel catalogue; reads two list files a week; "
+UA = ("OpenTome/0.1 (open manga/light-novel catalogue; reads release lists once a week; "
       "https://github.com/opentomedb/opentome)")
 CACHE = os.environ.get("LISTS_CACHE", os.path.join(ROOT, ".cache", "release-lists"))
 REFRESH_DAYS = float(os.environ.get("LISTS_REFRESH_DAYS", "6") or 6)
@@ -197,12 +197,21 @@ def _fold(s):
     return " ".join((s or "").split()).casefold()
 
 
+def _edition(vols):
+    """Of a list's books under one number of one line, the ISBN that is the volume: the one published first, of a
+    hardcover and a paperback on one day the paperback. So a later binding or printing moves nothing: the volume made
+    while the first was the only one keeps its id, ISBN and day. None when two are left: the list does not say."""
+    rank = lambda v: (v["date"], bool(re.match("hard", v["format"] or "", re.I)))
+    first = [v["isbn"] for v in vols if rank(v) == min(map(rank, vols))]
+    return first[0] if len(first) == 1 else None
+
+
 def lines(rows, source):
     """The list's lines, one per publisher and title, each with its volumes in number order.
 
     A volume is marked `unsure` when the list itself does not settle where the book belongs: 'two_numbers' (one
-    ISBN under two numbers of the line), 'two_editions' (two ISBNs under one number: a hardcover beside the
-    paperback), 'two_lines' (one ISBN in two of the list's lines). Such a book is never created."""
+    ISBN under two numbers of the line), 'two_editions' (another ISBN of the same number is the volume: _edition),
+    'two_lines' (one ISBN in two of the list's lines). Such a book is never created."""
     by, first = collections.defaultdict(dict), {}
     for r in sorted(rows, key=lambda r: (_fold(r["publisher"]), _fold(r["title"]), _num_key(r["number"]), r["isbn"])):
         k = "%s:%s|%s" % (source, _fold(r["publisher"]), _fold(r["title"]))
@@ -212,10 +221,13 @@ def lines(rows, source):
     out = []
     for k in sorted(by):
         vols = [dict(r) for r in by[k].values()]
-        numbers = collections.Counter(v["number"] for v in vols)
+        under = collections.defaultdict(list)
+        for v in vols:
+            under[v["number"]].append(v)
+        volume = {n: _edition(vs) for n, vs in under.items()}
         isbns = collections.Counter(v["isbn"] for v in vols)
         for v in vols:
-            v["unsure"] = ("two_numbers" if isbns[v["isbn"]] > 1 else "two_editions" if numbers[v["number"]] > 1
+            v["unsure"] = ("two_numbers" if isbns[v["isbn"]] > 1 else "two_editions" if volume[v["number"]] != v["isbn"]
                            else "two_lines" if in_lines[v["isbn"]] > 1 else None)
         vols.sort(key=lambda v: (_num_key(v["number"]), v["isbn"]))
         out.append({"key": k, "source": source, "name": first[k]["title"], "publisher": first[k]["publisher"],
@@ -527,7 +539,7 @@ def run(dbpath, lists=None, texts=None):
         if got is None:
             out[name] = None
             continue
-        rows, skipped = (prh_titles.read_rows(got["titles"]) if service
+        rows, skipped = (prh_titles.read_rows(got["titles"], got["fetched"][:10]) if service
                          else read_rows(got["books"], got["info"], lists[name]["sites"]))
         E, e_isbn = KI.existing_lines(db, "EN")
         ls = lines(rows, name)

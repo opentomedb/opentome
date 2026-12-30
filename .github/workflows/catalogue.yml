@@ -251,7 +251,8 @@ jobs:
           # Unreachable: a warning, and the build reads the cache.
           WIKI_REFRESH_BUDGET: "4000"
           # Penguin Random House's title data service (stage 3g, tier0/prh_titles.py): about 20 requests a week.
-          # Absent, expired or refused: the build reads the kept copy and warns.
+          # Absent, expired or refused: the build reads the kept copy and warns; refused with nothing kept
+          # stops it (docs/release-lists-design.md §9).
           PRH_API_KEY: ${{ secrets.PRH_API_KEY }}
         # 0 means "no refresh" to tier0/dnb_sru.py, so the number somebody types to re-read everything now
         # would re-read nothing, and say nothing: a window is a whole number of days, 1 or more.

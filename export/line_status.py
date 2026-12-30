@@ -67,7 +67,7 @@ def has_holes(numbers):
 def thick_books(page_counts):
     """True when a line's books are thick enough to hold several volumes each: at least three known page counts
     with a median of 320 or more (the figure collects_by_count uses when it has nothing to compare with). Measured
-    on the candidates of the second way to stall (2026-12-08; only French volumes carry counts, the national
+    on the candidates of the second way to stall (2026-12-08, when only French volumes carried counts, the national
     library's): editions that ran beside their original have medians of 120 to 279, the collected editions that
     began after it ended 275 to 432."""
     known = sorted(p for p in page_counts if p)

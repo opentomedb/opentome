@@ -73,7 +73,9 @@ Open Licence), **DNB** (CC0; the German primary source — see
 only — see `docs/krcn-market.md`), **Wikipedia** as a *citation index* — facts only,
 never prose, every value attributed to the primary source the article itself cites —
 **openBD** and **Open Library** (both non-commercial by their terms, which is why the
-full build is). **Google Books, MangaDex and Rakuten** forbid database-building
+full build is), the **LNRelease** and **mangarelease** release lists (MIT) and **Penguin
+Random House**'s title data service for English release days, ISBNs and page counts (plain
+facts only — see `docs/release-lists-design.md`). **Google Books, MangaDex and Rakuten** forbid database-building
 and/or commercial use and are not used. Every claim carries a `licence`; the verified
 record of each source's terms is [`docs/legal-position.md`](docs/legal-position.md).
 English KR/CN (Korean/Chinese) coverage is Ize/Yen-heavy: LoC records created by

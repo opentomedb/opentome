@@ -87,7 +87,8 @@ Each book of the list has one fate (`list_member.fate`):
 | `created` | the line lacks the number | a volume (`v_` id from the line and the number, as everywhere), with ISBN, day (type `on_sale`), and three claims |
 | `filled` | the line has the number without an ISBN and no source gives it another | the ISBN in the row, an ISBN claim, a day claim (§4) |
 | `number_clash` | the line has the number with another ISBN (in the row or in a claim) | nothing: usually the e-book's ISBN on the print line |
-| `two_numbers`, `two_editions`, `two_lines` | the list itself places the book twice | nothing |
+| `two_numbers`, `two_lines` | the list itself places the book twice | nothing |
+| `two_editions` | the list has another ISBN under the number that is the volume: the one published first, of a hardcover and a paperback on one day the paperback (two left over: neither) | nothing: a later binding or printing never moves the id, ISBN or day of a volume the first one made |
 | `not_added` | the list line is not attached | nothing |
 
 Every book is recorded in `list_member` whatever its fate, and every line in `list_line`: the stage's
@@ -115,8 +116,10 @@ article and library and **above** the sources nobody ranked (Open Library). In p
   stays readable in the resolution's notes;
 - a library's bare year loses to the list's day (the existing library-year rule); a library's month two
   or more months away does not;
-- a library's announced month (`projected`) with the list's day inside it: the day is published,
-  ahead of time as it is.
+- a library's announced month (`projected`) and a list's day no more than a year from it (by calendar
+  year): the day is published, ahead of time as it is. Further away it is another printing's;
+- two sources of this stage disagree: the higher-ranked one's day counts, and the other's is set aside
+  like any lower-ranked date.
 
 A January 1st in a list is stored as a year, as everywhere in the catalogue. A row dated more than two
 years ahead is not read at all: the existing cutoff (`tier2/clean.py`) would drop the date, and with it
@@ -182,18 +185,27 @@ the answer as a third list: the same attaching, fates, day rule (§3, §4) and g
 language, kind, and the address of the title's public page. Everything else in the answer (descriptions,
 prices, covers, links) is dropped as it is read and never reaches the cache. The key comes from the
 environment (`PRH_API_KEY`, a repository secret in CI), is never written anywhere, and no error message
-names the address it travels in. Without a key the kept copy is read; without either, the build goes on
-without the source and says so.
+names the address it travels in; a redirect is refused, since the key would travel with it. Without a key
+the kept copy is read; without either, the stage goes on without the source and says so. That is meant
+for a contributor's own build: a build that carries published ids then misses the volumes only the
+service made, and the retired-ids gate (`MAX_RETIRED_VOLUMES`) stops it rather than publish without them.
+With a key, no kept copy and no usable answer the build stops.
+
+**A complete answer** is one where every division returns as many different titles as it counts, and the
+count does not move while it is read (titles are paged in on-sale order, and thousands share a day).
+Anything less leaves the kept copy in place with a warning. A division that empties for good (an
+imprint changes distributor) therefore needs its entry removed from the table.
 
 **Series name and number** come from the title: "Ember Vale Vol. 3" says it is a volume; "Ember Vale 3"
 counts only when the service's own series number is 3 as well; with a subtitle behind the number both
 must agree. Special and limited editions, box sets and omnibus volumes named by range are left out.
 
-**Days.** On 838 of 842 novels and 4,127 of 4,403 manga that a release list also has, the day is the same.
+**Days.** Of the numbered books a release list also has, the day is the same on 784 of 788 (LNRelease) and
+3,884 of 4,142 (mangarelease), 2026-12-29.
 Where they differ the lists rank first: they read the publisher's page, the service sometimes gives a
 reissue's day or the day it took a title over (*A Certain Scientific Railgun* 5: 2023, out since 2012).
 For a released book, a day a year or more after another source's date is set aside for that reason.
 
-**Page counts** are the one field beyond the lists': a claim for a released book only (before that the
-count is a plan), between 20 and 2,000. Before this source 11 of 26,580 English volumes had a count the
+**Page counts** are the one field beyond the lists': a claim only for a book that was out on the day the
+service was asked (before that the count is a plan), between 20 and 2,000. Before this source 11 of 26,580 English volumes had a count the
 export trusts.
