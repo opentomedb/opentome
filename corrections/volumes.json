@@ -138,6 +138,14 @@
   },
   {
     "volume": "v_3b48c219f613",
+    "field": "cover_url",
+    "value": "https://covers.openlibrary.org/b/id/15238149.jpg",
+    "source_url": "https://openlibrary.org/books/OL57595185M",
+    "reason": "Open Library's cover for this ISBN; covers are looked up before the ISBN correction above is applied",
+    "checked": "2026-12-29"
+  },
+  {
+    "volume": "v_3b48c219f613",
     "field": "release_date",
     "value": "2025-06-17",
     "precision": "day",
