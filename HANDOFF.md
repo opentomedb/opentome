@@ -1,5 +1,36 @@
 # HANDOFF — OpenTome
 
+## 2026-12-30 (34) — English release lists, Penguin Random House, Japan's Media Arts Database, and a novel listed as a comic (one publish; live sha b8d49d31)
+
+Build-only run 52795658553 at 32d6974, publish run 52803309965: `opentome-2026-12-30`, sha256
+b8d49d3134371f9797e7bd85027c105da054cc70b745180c317d13d100a7a831, 37,597,184 B; 13,239 editions / 124,456 volumes.
+Read in three steps against the live release: run 52748348813 (the English sources), 52785675824 (with the Media Arts
+Database), 52795658553 (with the Solo Leveling fix). No id was lost.
+
+- **English print volumes** (stage 3g, `docs/release-lists-design.md`): LNRelease, mangarelease and Penguin Random House's
+  title data (key in the repository secret `PRH_API_KEY`; the build runs without it). 642 dates come from them, on volumes
+  that had a year or nothing, or were missing. New series are only listed (stage 3h, `new-series.tsv`): none is added until the maintainer has
+  seen a first, hand-checked batch.
+- **Japanese volumes** (stages 3i and 7b2, `docs/madb-design.md`): 38,600 page counts, 223 volumes, 38 ISBNs. 47 Japanese
+  lines read as collected editions now, by their page counts. Expect in later lists that a licensed
+  line's `status` moves when the Japanese list grows (Ninja Slayer en -> stalled, Negima! doubles fr -> ongoing).
+- **Solo Leveling** (typ.null, "ISBN" thread, 12-28): the Korean "manga" line rl_9ac62e07c593 was the web novel's books
+  loaded a second time. `tier0/comic_medium.py listed_prose` folds a KR/CN/TW 'manga' line with no book of its own into the
+  prose line that has them; the ids redirect. rl_4c22c776e701, redirected there earlier, comes back from the French
+  article every build and folds the same way.
+
+**Next (mine, no ask):**
+- Eight more lines look like the novel under a comic's medium, all outside that rule's markets: ja rl_d00d67eaf539
+  (Irregular at Magic High School, the origin of 27 lines), rl_6a44514c5973 (High School DxD), rl_9daf57b02613 (Goblin
+  Slayer), rl_45198aab0be4 (Empty Box and Zeroth Maria), rl_ff2aa733d6a8 (Wandering Witch), rl_7f6a6be8765e (No Game No
+  Life), rl_fea793cfe297 (Tsukimichi); en rl_d3ed6e36a992 (The Deer King). Each needs reading on its own.
+- The infobox author `{{ill|Name|ja|...}}` is not read: The Reincarnated Elf ... lost its author this build.
+- A Wikipedia cell with "<date> (digital)<br><date> (physical)" gives the first date (Classroom of the Elite: Year 3 en 3).
+- `MAIN_LOSS_OK["rl_0d5369548353"]` in `export/test_artifact.py` can go now that this release is the carry.
+- 238 Japanese dates are four months or more from the Media Arts Database's; some of ours are wrong.
+
+**Waits on the maintainer** (unchanged): auto-publish after the shadow weeks; German-only works; deleting old branches.
+
 ## 2026-12-27 (33) — two reader corrections, published the same day (live sha 3af14c5e)
 
 TypNull's "ISBN" thread in #corrections (12-25, 12-27). Build-only run 52188831437 at d2c5e4b, publish run 52190588104:
