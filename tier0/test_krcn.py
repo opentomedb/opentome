@@ -1148,7 +1148,7 @@ def fake_loc(req, timeout=None):
         raise http.client.RemoteDisconnected("Remote end closed connection without response")
     if "raw" in LRULE and query in LRULE["raw"]:
         return _R(LRULE["raw"][query])
-    if size > 1 and LRULE["fail"](query, start, size, LSEEN[key]):
+    if (size > 1 or LRULE.get("count")) and LRULE["fail"](query, start, size, LSEEN[key]):
         return _R(DIAG61 % (len(ids), LRULE["code"]))
     if start > 1 and start > len(ids):                  # the real gateway: past the end is 61
         return _R(DIAG61 % (len(ids), "61"))
@@ -1207,7 +1207,30 @@ try:
     eq("a non-61 diagnostic is not laddered", "no exception", "SourceIncomplete")
 except SRU.SourceIncomplete as e:
     eq("a non-61 diagnostic is not laddered (no cached set: the stage fails)", "diagnostic 10" in str(e), True)
-LRULE["code"] = "61"
+# 5b. "Query feature unsupported" (48) is the gateway's hiccup too: on 2026-12-30 it refused two stems whose twins it
+#     had just answered, and the same requests worked by hand an hour later
+LRULE["code"] = "48"
+for what, on_count in (("a page", False), ("the count", True)):
+    LRULE["count"] = on_count
+    LSEEN.clear()
+    LRULE["fail"] = lambda q, start, size, seen, one=on_count: (size == 1) == one and seen <= 2
+    LS.LOC.degraded, LS.LOC.degraded_queries = None, []
+    try:
+        n, pages = LS.LOC.search("bath.isbn=979885540*", force=True, pager=LS.pager)
+        got_ = (n, LS.LOC.distinct(pages), LS.LOC.degraded)
+    except Exception as e:
+        got_ = "%s: %s" % (type(e).__name__, e)
+    eq("diagnostic 48 on %s: asked again, then the whole set" % what, got_, (64, 64, None))
+LRULE["fail"], LRULE["count"], _k48 = (lambda q, start, size, seen: True), True, len(LCALLS)
+try:
+    LS.search_set("bath.isbn=9798855*")
+    eq("diagnostic 48 every time", "no exception", "SourceIncomplete")
+except SRU.SourceIncomplete as e:
+    eq("diagnostic 48 every time: a query the gateway does not know costs three requests, then fails",
+       ("diagnostic 48" in str(e), len(LCALLS) - _k48), (True, 3))
+LRULE["code"], LRULE["count"] = "61", False
+LSEEN.clear()
+LS.LOC.degraded, LS.LOC.degraded_queries = None, []
 # 6. subject channel exhausted, YEAR_INDEX unconfirmed: no slices -> no cached set -> fails;
 #    with a previous complete set and a refresh -> degraded, the cached set kept whole
 FLIP = [CLOCK[0] + 3600]                                   # paging below takes seconds, not an hour

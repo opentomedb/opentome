@@ -46,8 +46,9 @@ LOC.transport_stops = True
 SIZES = (100, 50, 25)
 RETRIES = 3
 RETRY_WAIT = 10
-# diagnostic 61, a short page, a crossed page (foreign) and a malformed one go down the ladder; others raise
-LADDERED = ("61", "short", "crossed", "malformed")
+# diagnostics 61 and 48 ("Query feature unsupported", drawn on 2026-12-30 by queries whose twins had just been
+# answered; the same requests worked later), a short, a crossed (foreign) and a malformed page go down the ladder
+LADDERED = ("61", "48", "short", "crossed", "malformed")
 MAX_DEPTH = 2
 WINDOW = 500                       # reachable positions per result set (R7, diag 61 past ~500); a larger
                                    # ISBN stem is sliced before any page (C0 ruling 2026-09-29)

@@ -126,6 +126,7 @@ All three sources share the following:
   - `978159182*` page 1 and `9781975*` at 1501 later succeeded unchanged.
   - The one page that never recovered, `97988554*` records 301–400 (5 attempts), was only ever tried at 100 per page. The spike's `97988554*` set is therefore short by up to 100 records, and the spike's EN counts are a lower bound.
   - Slicing alone cannot fix a failure at `startRecord=1` on a 63-record set.
+  - Since 2026-12-30 diagnostic 48 ("Query feature unsupported") goes down the same ladder: two builds that evening drew it on two `9781975*` slices whose twins had just been answered, and the same requests worked by hand. A query the gateway really does not know costs three count requests and then fails as before.
 - **The paging ladder (R7).** For each page:
   1. Retry at the same size: at most 3 attempts, 10 s apart.
   2. Then page the same record range at a smaller size: 100 → 50 → 25. Each size gets the same bounded retry.
