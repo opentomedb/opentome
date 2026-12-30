@@ -127,5 +127,31 @@
     "source_url": "https://yenpress.com/titles/9781975327477-goblin-slayer-vol-3-manga",
     "reason": "publisher page; Wikipedia has 2018-01-19, before volume 2",
     "checked": "2026-12-29"
+  },
+  {
+    "volume": "v_3b48c219f613",
+    "field": "isbn13",
+    "value": "9798888771068",
+    "source_url": "https://www.penguinrandomhouse.com/books/741020/codename-sailor-v-1-naoko-takeuchi-collection-by-naoko-takeuchi/9798888771068",
+    "reason": "Penguin Random House's title data service (the publisher's distributor); a Wikipedia revert of 2026-12-29 left no ISBN",
+    "checked": "2026-12-29"
+  },
+  {
+    "volume": "v_3b48c219f613",
+    "field": "release_date",
+    "value": "2025-06-17",
+    "precision": "day",
+    "source_url": "https://www.penguinrandomhouse.com/books/741020/codename-sailor-v-1-naoko-takeuchi-collection-by-naoko-takeuchi/9798888771068",
+    "reason": "Penguin Random House's title data service (the publisher's distributor); a Wikipedia revert of 2026-12-29 left the bare year",
+    "checked": "2026-12-29"
+  },
+  {
+    "volume": "v_c0c0e437162c",
+    "field": "release_date",
+    "value": "2025-06-17",
+    "precision": "day",
+    "source_url": "https://www.penguinrandomhouse.com/books/741019/codename-sailor-v-2-naoko-takeuchi-collection-by-naoko-takeuchi/9798888771075",
+    "reason": "Penguin Random House's title data service (the publisher's distributor); a Wikipedia revert of 2026-12-29 left the bare year",
+    "checked": "2026-12-29"
   }
 ]
