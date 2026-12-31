@@ -1,5 +1,26 @@
 # HANDOFF — OpenTome
 
+## 2026-12-31 (35) — authors linked to another Wikipedia, and a main line that keeps its slot (merged; NOT published, live is still b8d49d31)
+
+Build-only run 52988146856 at 72fa53f is green (sha256 46e0dfdd...), equal to run 52984385896 (732bb14), whose change list was
+read in full: 1,437 rows against the live release, no line changed work, no id lost. The Sunday 01-03 build carries it.
+
+- **`{{ill|Name|ja|...}}` / French `{{Lien|...}}`** in an infobox is read as the name it shows (`tier0/main_articles._linked_names`):
+  1,021 lines of 452 works gain an author, 19 show the first author instead of a co-credit. It links one more German
+  line: Heyne's Y + M (rl_9014d5290e80) to The Yagyu Ninja Scrolls.
+- **The main line keeps its slot** (`export/to_mangarr.py pick_main`). Run 52970982119 went red on E1 through a Wikipedia edit, not
+  through the branch: volume 12 of Re:Zero's fourth manga arc was announced, the third arc (11) lost the slot and the titles.
+  A carried main now stays when a carried line only outgrew it and did not ship first (years are compared where days are
+  missing). It still moves, and E1 stops the build, when the other line shipped earlier or has no date, when the main lost
+  volumes, or when the other has more than twice as many. The log says "main line kept:" for each; this build has one.
+
+**Next (mine, no ask), new here:**
+- 33 English volumes went from `on_sale` to `unknown` in `release_date_type` because Wikipedia now gives the same day a release list
+  gave: the type should stay when a source that agrees on the day states it.
+- Sword Art Online: Kiss & Fly became "Kiss and Fly" upstream; the ids redirect, but the old spelling is no alias of the new lines.
+- Link templates still not read: `{{ill|A{{!}}B|...}}` (about 20 uses), `{{illm|...}}` (2), `{{Lien|trad=...}}` without `fr=` (6). They give no name, as before.
+- `meta.loc_degraded` in this build: 9 carried ISBNs could not be asked for at the Library of Congress.
+
 ## 2026-12-30 (34) — English release lists, Penguin Random House, Japan's Media Arts Database, and a novel listed as a comic (one publish; live sha b8d49d31)
 
 Build-only run 52795658553 at 32d6974, publish run 52803309965: `opentome-2026-12-30`, sha256
@@ -24,7 +45,6 @@ Database), 52795658553 (with the Solo Leveling fix). No id was lost.
   (Irregular at Magic High School, the origin of 27 lines), rl_6a44514c5973 (High School DxD), rl_9daf57b02613 (Goblin
   Slayer), rl_45198aab0be4 (Empty Box and Zeroth Maria), rl_ff2aa733d6a8 (Wandering Witch), rl_7f6a6be8765e (No Game No
   Life), rl_fea793cfe297 (Tsukimichi); en rl_d3ed6e36a992 (The Deer King). Each needs reading on its own.
-- The infobox author `{{ill|Name|ja|...}}` is not read: The Reincarnated Elf ... lost its author this build.
 - A Wikipedia cell with "<date> (digital)<br><date> (physical)" gives the first date (Classroom of the Elite: Year 3 en 3).
 - `MAIN_LOSS_OK["rl_0d5369548353"]` in `export/test_artifact.py` can go now that this release is the carry.
 - 238 Japanese dates are four months or more from the Media Arts Database's; some of ours are wrong.
