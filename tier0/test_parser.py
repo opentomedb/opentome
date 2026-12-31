@@ -809,6 +809,10 @@ eq("... the same for the magazine and the imprint",
     _ill("| magazine = {{ill|Young Animal Zero|ja|ヤングアニマルZERO}}\n| imprint = {{ill|Jets Comics|ja}}").get("imprint")),
    ("Young Animal Zero", "Jets Comics"))
 eq("... a template without a name gives none", _ill("| author = {{ill|lang=ja}}").get("author"), None)
+_piped = _ill("| author = {{ill|Jin Foo|ja|フー|lt=[[Jin Foo (artist)|Jin Foo]]}}\n| publisher = Shueisha\n| first = September 8, 2011")
+eq("... a piped link inside the template does not swallow the fields after it",
+   (_piped.get("author"), _piped.get("publisher"), _piped.get("first")), (["Jin Foo"],) + tuple(
+       _ill("| author = Jin Foo\n| publisher = Shueisha\n| first = September 8, 2011").get(k) for k in ("publisher", "first")))
 _lien = lambda v: MA.parse_main_fr("{{Infobox Animation et bande dessinée asiatiques/Livre\n| type = manga\n| auteur = " + v + "\n}}").get("author")
 eq("fr infobox: {{Lien}} by fr=, by position, and by the text it shows",
    [_lien("{{Lien|langue=ja|trad=漆原侑来|fr=Yura Urushibara}}"), _lien("{{Lien|Souryu|lang=ja|trad=双龍}}"),

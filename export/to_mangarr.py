@@ -641,7 +641,7 @@ def export(src_path, out_path, carry_ids_from=None):
 
     # reuse existing id assignments if a prior artifact is supplied
     mapping, taken, prev_status = {}, set(), {}
-    carry_main = set()      # the lines the carry shipped as main
+    carry_main = {}         # the lines the carry shipped as main: tome_id -> (work, medium, volume_count)
     carry_names = {}        # round C report: the name a merged-away line shipped with (its claims are gone)
     carry_rc_names = {}     # ... or the name the carry's round_c_merges recorded for it (5th element)
     carry_pairs = set()     # round C: (market, family, lower(name)) that two works' lines share in the carry
@@ -670,7 +670,8 @@ def export(src_path, out_path, carry_ids_from=None):
         try:
             prev_status = dict(old.execute("SELECT tome_id, status FROM series"))
             carry_names = dict(old.execute("SELECT tome_id, name FROM series"))
-            carry_main = {t for (t,) in old.execute("SELECT tome_id FROM series WHERE is_main=1")}
+            carry_main = {t: tuple(r) for t, *r in old.execute(
+                "SELECT tome_id, tome_work_id, medium, volume_count FROM series WHERE is_main=1")}
         except sqlite3.OperationalError:
             pass
         try:
@@ -922,19 +923,37 @@ def export(src_path, out_path, carry_ids_from=None):
                                                               first or "", rid))
     held_back = {k for k, v in by_group.items() if any(r in carried for *_, r in v)}
 
-    def pick_main(ranked):
-        """The first of the ranked lines -- unless the carry's main line is among them and the first is a carried line
-        that only outgrew it and shipped later: then the carried main stays (2026-12-31). An arc or a sequel gains
-        volumes every season; the work's titles moving with each lead change is what E1 refuses. A name, an earlier
-        first volume, or a first volume without a day or month to compare still decides as ranked."""
-        top = ranked[0]
-        if top[-1] in carried and top[-1] not in carry_main and top[4]:
-            for e in ranked[1:]:
-                if e[-1] in carry_main and e[:2] == top[:2] and e[4] and e[4] < top[4]:
-                    return e[-1]
-        return top[-1]
+    # What pick_main compares: the numbered volumes, and the first that has shipped, at whatever precision is known
+    # (DNB gives a German volume its year only); None = only announced; a line without any date is not in it.
+    numbered = dict(src.execute("""SELECT release_line_id, COUNT(*) FROM volume
+                                   WHERE number GLOB '[0-9]*' AND number NOT GLOB '*[^0-9]*' GROUP BY 1"""))
+    first_known = dict(src.execute("""SELECT release_line_id, MIN(CASE WHEN COALESCE(release_date_type, '') <> 'projected'
+                                             AND release_date <= DATE('now') THEN release_date END)
+                                      FROM volume WHERE release_date IS NOT NULL GROUP BY 1"""))
 
-    main_of = {k: pick_main(sorted(v, key=lambda e: (k in held_back and new_lib(e[-1]),) + e)) for k, v in by_group.items()}
+    def pick_main(group, ranked):
+        """The first of the ranked lines -- unless the carry's main line of the group is among them and the first is a
+        carried line that only outgrew it, not one that shipped before it: then the carried main stays (2026-12-31).
+        An arc or a sequel gains volumes every season; the work's titles moving with each lead change is what E1
+        refuses. The slot moves as ranked, and E1 sees it, when a line has the work's own name, shipped earlier or has
+        no date at all, when the carried main lost volumes, or when the other has more than twice as many."""
+        top = ranked[0][-1]
+        if top not in carried or top in carry_main:
+            return top
+        for e in ranked[1:]:
+            rid = e[-1]
+            if e[:2] != ranked[0][:2] or carry_main.get(rid, ())[:2] != (group[0], group[2]):
+                continue
+            mine, theirs = first_known.get(rid), first_known.get(top, "")
+            k = min(len(mine or ""), len(theirs or ""))
+            if mine and (theirs is None or (theirs and theirs[:k] >= mine[:k])) \
+                    and numbered.get(rid, 0) >= carry_main[rid][2] and 2 * numbered[rid] >= numbered.get(top, 0):
+                print("  main line kept: %s (%d volumes) of %s, outgrown by %s (%d)"
+                      % (rid, numbered[rid], group, top, numbered.get(top, 0)))
+                return rid
+        return top
+
+    main_of = {k: pick_main(k, sorted(v, key=lambda e: (k in held_back and new_lib(e[-1]),) + e)) for k, v in by_group.items()}
 
     # For the status rule: a licensed line's counterpart in the work's original
     # market -- the same-named line there, else that market's main line -- and

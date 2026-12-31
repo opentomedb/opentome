@@ -3,7 +3,7 @@
 Run: python3 export/test_to_mangarr.py
 """
 import datetime
-import contextlib, io, json, os, shutil, sqlite3, sys, tempfile
+import contextlib, io, json, os, re, shutil, sqlite3, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
@@ -411,8 +411,18 @@ def run():
     eq("... without a carry the bigger line is main, as before", (mk["cold"]["rl_arc3"], mk["cold"]["rl_arc4"]), (0, 1))
     eq("... an EARLIER edition that outgrows it takes the slot", (mk["now"]["rl_de_late"], mk["now"]["rl_de_first"]), (0, 1))
     eq("... and so does a line now named after the work", (mk["now"]["rl_fr_late"], mk["now"]["rl_fr_named"]), (0, 1))
-    eq("... one with no day or month to compare takes it too, and the gate asks for a look",
-       (mk["now"]["rl_es_main"], mk["now"]["rl_es_year"], mk["gate"]), (0, 1, [("rl_es_main", "is_main lost")]))
+    eq("... years are compared where a day is missing (most German volumes): the later line does not take it",
+       (mk["now"]["rl_it_2015"], mk["now"]["rl_it_2018"]), (1, 0))
+    eq("... nor does a bigger line of which nothing has shipped yet", (mk["now"]["rl_ko_main"], mk["now"]["rl_ko_soon"]), (1, 0))
+    eq("... nor one whose first volume came out the same day", (mk["now"]["rl_cn_a"], mk["now"]["rl_cn_b"]), (1, 0))
+    eq("what still moves is shown by the gate: an earlier edition known by its year, an undated line",
+       [(mk["now"][a], mk["now"][b]) for a, b in (("rl_es_main", "rl_es_year"), ("rl_tw_main", "rl_tw_undated"))], [(0, 1), (0, 1)])
+    eq("a main that LOST volumes is not kept: the gate has to see it", (mk["now"]["rl_zz_a"], mk["now"]["rl_zz_b"]), (0, 1))
+    eq("... nor one the other line has more than twice the volumes of", (mk["now"]["rl_yy_a"], mk["now"]["rl_yy_b"]), (0, 1))
+    eq("... nor a line that was another work's main", (mk["now"]["rl_xx_moved"], mk["now"]["rl_xx_first"]), (0, 1))
+    eq("the gate names each of those", mk["gate"], [(t, "is_main lost") for t in ("rl_es_main", "rl_tw_main", "rl_yy_a", "rl_zz_a")])
+    eq("every kept slot is printed", sorted(re.findall(r"main line kept: (\S+)", mk["log"])),
+       ["rl_arc3", "rl_cn_a", "rl_it_2015", "rl_ko_main"])
 
     # ---- E1 and the tie-break: a carried main that lost the slot to an earlier-shipped sibling ----
     import test_artifact as TA
@@ -1379,29 +1389,50 @@ def fixture_main_kept():
         ("rl_fr_named", "FR", "fr", "Zanka (Simple)", "Zanka", ["2018-01-01"], []),
         ("rl_es_main", "ES", "es", "Zanka (Norma)", None, ["2015-01-01", "2015-06-01"], []),
         ("rl_es_year", "ES", "es", "Zanka (Planeta)", None, ["2003"], ["2004", "2005"]),
+        ("rl_it_2015", "IT", "it", "Zanka (Prima parte)", None, ["2015", "2015"], []),
+        ("rl_it_2018", "IT", "it", "Zanka (Seconda parte)", None, ["2018", "2019"], ["2020"]),
+        ("rl_ko_main", "KR", "ko", "Zanka (1)", None, ["2015-01-01", "2015-06-01"], []),
+        ("rl_ko_soon", "KR", "ko", "Zanka (2)", None, ["2099-01-01"], ["2099-02-01", "2099-03-01"]),
+        ("rl_cn_a", "CN", "zh", "Zanka (A)", None, ["2015-01-01", "2015-06-01"], []),
+        ("rl_cn_b", "CN", "zh", "Zanka (B)", None, ["2015-01-01"], ["2015-06-01", "2015-09-01"]),
+        ("rl_tw_main", "TW", "zh-TW", "Zanka (A)", None, ["2015-01-01", "2015-06-01"], []),
+        ("rl_tw_undated", "TW", "zh-TW", "Zanka (B)", None, [None], [None, None]),
+        # the volumes since: None = a line that loses all but its first
+        ("rl_zz_a", "PT", "pt", "Zanka (Arc 3)", None, ["2015-01-01", "2015-06-01", "2016-01-01"], None),
+        ("rl_zz_b", "PT", "pt", "Zanka (Arc 4)", None, ["2018-01-01", "2018-06-01"], []),
+        ("rl_yy_a", "PL", "pl", "Zanka (Special)", None, ["2015-01-01"], []),
+        ("rl_yy_b", "PL", "pl", "Zanka (Series)", None, ["2015-03-01"], ["2015-06-01", "2015-09-01"]),
+        # the 2005 edition outgrows the 2015 one, and a line that was the main one of another work joins the group
+        ("rl_xx_main", "RU", "ru", "Zanka (2015)", None, ["2015-01-01", "2015-06-01"], []),
+        ("rl_xx_first", "RU", "ru", "Zanka (2005)", None, ["2005-01-01", ], ["2005-06-01", "2006-01-01"]),
+        ("rl_xx_moved", "RU", "ru", "Zanka (Vorher)", None, ["2001-01-01", "2001-02-01"], []),
     ]
 
     def build(name, grown, carry=None):
         src_path, out = os.path.join(tmp, name + ".db"), os.path.join(tmp, name + ".sqlite")
         db = sqlite3.connect(src_path)
         db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
-        db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_z','Zanka','x','x')")
+        db.executemany("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES(?,?,'x','x')",
+                       [("w_z", "Zanka"), ("w_other", "Vorher")])
         for rid, market, lang, was, now, dates, more in LINES:
             db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
-                          VALUES(?,'w_z','manga',?,?,'x','x')""", (rid, market, lang))
-            for n, date in enumerate(dates + (more if grown else []), 1):
+                          VALUES(?,?,'manga',?,?,'x','x')""",
+                       (rid, "w_other" if rid == "rl_xx_moved" and not grown else "w_z", market, lang))
+            for n, date in enumerate(dates if not grown else dates[:1] if more is None else dates + more, 1):
                 db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,
                               release_date_type,created_at,updated_at) VALUES(?,?,?,?,?,'published','x','x')""",
-                           ("v_%s_%d" % (rid, n), rid, str(n), date, "year" if len(date) == 4 else "day"))
+                           ("v_%s_%d" % (rid, n), rid, str(n), date, {4: "year", 10: "day"}.get(len(date or ""))))
             db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
                           VALUES('release_line',?,'line_name',?,'wikipedia','facts_only','x')""",
                        (rid, now if grown and now else was))
         db.commit()
         db.close()
-        with contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()) as log:
             export(src_path, out, carry)
+        logs[name] = log.getvalue()
         return out
 
+    logs = {}
     mains = lambda path: dict(sqlite3.connect(path).execute("SELECT tome_id, is_main FROM series"))
     real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-", dir=tmp)
     try:
@@ -1409,9 +1440,10 @@ def fixture_main_kept():
         now, cold = build("now", True, carry), build("cold", True)
     finally:
         corr.DIR = real_dir
-    gate = sorted(r[:2] for r in TA.carried_regressions(sqlite3.connect(now), sqlite3.connect(carry)) if r[1] == "is_main lost"
+    gate = sorted(r[:2] for r in TA.carried_regressions(sqlite3.connect(now), sqlite3.connect(carry), rehomed=("rl_xx_moved",))
+                  if r[1] == "is_main lost"
                   and r[0] != "rl_fr_late")       # a renamed line: only this fixture renames one
-    return {"carry": mains(carry), "now": mains(now), "cold": mains(cold), "gate": gate}
+    return {"carry": mains(carry), "now": mains(now), "cold": mains(cold), "gate": gate, "log": logs["now"]}
 
 
 def fixture_export_fixes():

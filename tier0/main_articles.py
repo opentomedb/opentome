@@ -97,7 +97,7 @@ def _linked_names(w):
     without its disambiguator. Done on the whole text, before _clean drops every template and the name with it."""
     def name(m):
         named, positional = {}, []
-        for part in m.group(1).split("|"):
+        for part in _unlink(m.group(1)).split("|"):
             k, eq, v = part.partition("=")
             if eq:
                 named[k.strip().lower()] = v.strip()
