@@ -641,6 +641,7 @@ def export(src_path, out_path, carry_ids_from=None):
 
     # reuse existing id assignments if a prior artifact is supplied
     mapping, taken, prev_status = {}, set(), {}
+    carry_main = set()      # the lines the carry shipped as main
     carry_names = {}        # round C report: the name a merged-away line shipped with (its claims are gone)
     carry_rc_names = {}     # ... or the name the carry's round_c_merges recorded for it (5th element)
     carry_pairs = set()     # round C: (market, family, lower(name)) that two works' lines share in the carry
@@ -669,6 +670,7 @@ def export(src_path, out_path, carry_ids_from=None):
         try:
             prev_status = dict(old.execute("SELECT tome_id, status FROM series"))
             carry_names = dict(old.execute("SELECT tome_id, name FROM series"))
+            carry_main = {t for (t,) in old.execute("SELECT tome_id FROM series WHERE is_main=1")}
         except sqlite3.OperationalError:
             pass
         try:
@@ -919,7 +921,20 @@ def export(src_path, out_path, carry_ids_from=None):
         by_group.setdefault((wid, market, medium), []).append((rid in retagged_plan, not named, -n, first is None,
                                                               first or "", rid))
     held_back = {k for k, v in by_group.items() if any(r in carried for *_, r in v)}
-    main_of = {k: sorted(v, key=lambda e: (k in held_back and new_lib(e[-1]),) + e)[0][-1] for k, v in by_group.items()}
+
+    def pick_main(ranked):
+        """The first of the ranked lines -- unless the carry's main line is among them and the first is a carried line
+        that only outgrew it and shipped later: then the carried main stays (2026-12-31). An arc or a sequel gains
+        volumes every season; the work's titles moving with each lead change is what E1 refuses. A name, an earlier
+        first volume, or a first volume without a day or month to compare still decides as ranked."""
+        top = ranked[0]
+        if top[-1] in carried and top[-1] not in carry_main and top[4]:
+            for e in ranked[1:]:
+                if e[-1] in carry_main and e[:2] == top[:2] and e[4] and e[4] < top[4]:
+                    return e[-1]
+        return top[-1]
+
+    main_of = {k: pick_main(sorted(v, key=lambda e: (k in held_back and new_lib(e[-1]),) + e)) for k, v in by_group.items()}
 
     # For the status rule: a licensed line's counterpart in the work's original
     # market -- the same-named line there, else that market's main line -- and

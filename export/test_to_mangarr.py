@@ -403,6 +403,17 @@ def run():
     eq("a line the display plan writes in another medium is no candidate while the group has one it keeps",
        (mt["_medium"]["rl_j_novel"], mt["rl_j_novel"], mt["rl_b_orig"]), ("novel", 0, 1))
 
+    # ---- a carried main keeps its slot against a later line that only outgrew it (2026-12-31) ----
+    mk = fixture_main_kept()
+    eq("the fixture's carry: the line that shipped first, or the bigger one, is main",
+       [mk["carry"][t] for t in ("rl_arc3", "rl_arc4", "rl_de_late", "rl_fr_late", "rl_es_main")], [1, 0, 1, 1, 1])
+    eq("a new volume on a LATER arc does not move the slot", (mk["now"]["rl_arc3"], mk["now"]["rl_arc4"]), (1, 0))
+    eq("... without a carry the bigger line is main, as before", (mk["cold"]["rl_arc3"], mk["cold"]["rl_arc4"]), (0, 1))
+    eq("... an EARLIER edition that outgrows it takes the slot", (mk["now"]["rl_de_late"], mk["now"]["rl_de_first"]), (0, 1))
+    eq("... and so does a line now named after the work", (mk["now"]["rl_fr_late"], mk["now"]["rl_fr_named"]), (0, 1))
+    eq("... one with no day or month to compare takes it too, and the gate asks for a look",
+       (mk["now"]["rl_es_main"], mk["now"]["rl_es_year"], mk["gate"]), (0, 1, [("rl_es_main", "is_main lost")]))
+
     # ---- E1 and the tie-break: a carried main that lost the slot to an earlier-shipped sibling ----
     import test_artifact as TA
     mt_art = fixture_main_tie(artifact=True)
@@ -1351,6 +1362,56 @@ def fixture_main_tie(artifact=False):
     main["_medium"] = dict(o.execute("SELECT tome_id, medium FROM series"))
     o.close()
     return main
+
+
+def fixture_main_kept():
+    """The carried main line and a sibling that grew (2026-12-31: Re:Zero's third manga arc, 11 volumes, lost the slot
+    and the work's titles when a twelfth volume of the fourth was announced, and E1 stopped the build).
+    -> is_main per line in the carry, in the build after it, and in the same build without a carry."""
+    import test_artifact as TA
+    tmp = tempfile.mkdtemp(prefix="opentome-mainkept-", dir=os.path.join(ROOT, "build"))
+    LINES = [  # rid, market, lang, line name in the carry / now, dates in the carry, dates added since
+        ("rl_arc3", "EN", "en", "Zanka (Arc 3)", None, ["2017-10-31", "2018-01-30"], []),
+        ("rl_arc4", "EN", "en", "Zanka (Arc 4)", None, ["2021-01-26", "2021-12-28"], ["2099-06-22"]),
+        ("rl_de_late", "DE", "de", "Zanka (Neuauflage)", None, ["2015-01-01", "2015-06-01"], []),
+        ("rl_de_first", "DE", "de", "Zanka (Erstausgabe)", None, ["2005-01-01"], ["2005-06-01", "2006-01-01"]),
+        ("rl_fr_late", "FR", "fr", "Zanka (Perfect)", None, ["2015-01-01", "2015-06-01"], []),
+        ("rl_fr_named", "FR", "fr", "Zanka (Simple)", "Zanka", ["2018-01-01"], []),
+        ("rl_es_main", "ES", "es", "Zanka (Norma)", None, ["2015-01-01", "2015-06-01"], []),
+        ("rl_es_year", "ES", "es", "Zanka (Planeta)", None, ["2003"], ["2004", "2005"]),
+    ]
+
+    def build(name, grown, carry=None):
+        src_path, out = os.path.join(tmp, name + ".db"), os.path.join(tmp, name + ".sqlite")
+        db = sqlite3.connect(src_path)
+        db.executescript(open(os.path.join(ROOT, "schema", "schema.sql"), encoding="utf8").read())
+        db.execute("INSERT INTO work(id,primary_title,created_at,updated_at) VALUES('w_z','Zanka','x','x')")
+        for rid, market, lang, was, now, dates, more in LINES:
+            db.execute("""INSERT INTO release_line(id,work_id,medium,market,language,created_at,updated_at)
+                          VALUES(?,'w_z','manga',?,?,'x','x')""", (rid, market, lang))
+            for n, date in enumerate(dates + (more if grown else []), 1):
+                db.execute("""INSERT INTO volume(id,release_line_id,number,release_date,release_date_precision,
+                              release_date_type,created_at,updated_at) VALUES(?,?,?,?,?,'published','x','x')""",
+                           ("v_%s_%d" % (rid, n), rid, str(n), date, "year" if len(date) == 4 else "day"))
+            db.execute("""INSERT INTO claim(entity,entity_id,field,value,source,licence,retrieved_at)
+                          VALUES('release_line',?,'line_name',?,'wikipedia','facts_only','x')""",
+                       (rid, now if grown and now else was))
+        db.commit()
+        db.close()
+        with contextlib.redirect_stdout(io.StringIO()):
+            export(src_path, out, carry)
+        return out
+
+    mains = lambda path: dict(sqlite3.connect(path).execute("SELECT tome_id, is_main FROM series"))
+    real_dir, corr.DIR = corr.DIR, tempfile.mkdtemp(prefix="opentome-nocorr-", dir=tmp)
+    try:
+        carry = build("carry", False)
+        now, cold = build("now", True, carry), build("cold", True)
+    finally:
+        corr.DIR = real_dir
+    gate = sorted(r[:2] for r in TA.carried_regressions(sqlite3.connect(now), sqlite3.connect(carry)) if r[1] == "is_main lost"
+                  and r[0] != "rl_fr_late")       # a renamed line: only this fixture renames one
+    return {"carry": mains(carry), "now": mains(now), "cold": mains(cold), "gate": gate}
 
 
 def fixture_export_fixes():
